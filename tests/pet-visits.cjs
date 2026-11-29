@@ -107,7 +107,7 @@ async function checkCareGrowth() {
 
   // The wish alone reaches the first stage's goal, so the next form is cherished.
   assert.ok(state.pet.care >= pet.cherishGoal(pet.petView(state.pet, hatch)));
-  const firstGrowth = hatch + 30 * 60_000;
+  const firstGrowth = hatch + pet.PET_FIRST_GROWTH_MS;
   const grown = pet.petView(state.pet, firstGrowth);
   assert.equal(grown.stage, 2);
   assert.deepEqual(grown.cherished, [grown.form]);
@@ -130,6 +130,18 @@ async function checkCareGrowth() {
   const careAfterVisit = visit.pet.care;
   pet.applyPetAction(visit, 'pet', later + 60_000);
   assert.equal(visit.pet.care, careAfterVisit, 'petting a content pet again earns no care');
+
+  const finalTime = firstGrowth + pet.PET_SECOND_GROWTH_MS;
+  const final = pet.petEvolution(evolved.pet, finalTime).pet;
+  const finalView = pet.petView(final, finalTime);
+  assert.equal(finalView.growth, 100);
+  const grave = pet.petEvolution(final, finalView.farewellAt).pet;
+  const nextVisit = {pet: pet.validatePet(JSON.parse(JSON.stringify(grave)))};
+  assert.deepEqual(nextVisit.pet.cherished, evolved.pet.cherished);
+  assert.equal(pet.applyMemoCare(nextVisit, 'write', '2050-01-10', finalView.farewellAt), '');
+  assert.deepEqual(nextVisit.pet, grave);
+  pet.applyPetAction(nextVisit, 'newEgg', finalView.farewellAt + HOUR);
+  assert.deepEqual(nextVisit.pet.cherished, evolved.pet.cherished);
 
   // Records written before these fields still validate without gaining them.
   const old = {...evolved.pet};
