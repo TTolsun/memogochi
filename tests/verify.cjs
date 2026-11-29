@@ -490,6 +490,10 @@ async function run() {
     await require('./memo-pet.cjs').checkFoundNotes(session);
     assert.deepEqual(session.external, []);
     await session.context.close();
+    session = await launch(path.join(directory, 'garden-days-profile'));
+    await require('./pet-days.cjs').checkGardenDays(session);
+    assert.deepEqual(session.external, []);
+    await session.context.close();
     session = await launch(path.join(directory, 'folder-profile'));
     await require('./folder.cjs').checkFolder(session);
     assert.deepEqual(session.external,[]);

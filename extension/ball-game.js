@@ -1,28 +1,35 @@
 const DIRECTIONS = ['left', 'center', 'right'];
+const HEIGHTS = ['low', 'high'];
 const TURNS = DIRECTIONS.length;
 
 export function createBallGame(random = Math.random) {
-  const first = Math.floor(random() * TURNS);
-  const step = random() < 0.5 ? 1 : TURNS - 1;
-  const targets = DIRECTIONS.map((_, index) => DIRECTIONS[(first + step * index) % TURNS]);
+  const pick = options => options[Math.floor(random() * options.length)];
+  const targets = [pick(DIRECTIONS), pick(DIRECTIONS)];
+  targets.push(pick(targets[0] === targets[1] ? DIRECTIONS.filter(key => key !== targets[0]) : DIRECTIONS));
   return {
     phase: 'ready', turn: 0, turns: TURNS, direction: 'left', target: null,
-    hits: 0, lastHit: null, targets
+    hits: 0, lastHit: null, targets, height: pick(HEIGHTS), heightTurn: pick([2, 3]), usedHeight: false
   };
+}
+
+export function throwOptions(game) {
+  return HEIGHTS.includes(game.target) ? HEIGHTS : DIRECTIONS;
 }
 
 function startTurn(game) {
   const turn = game.turn + 1;
+  const height = game.lastHit && !game.usedHeight && turn >= game.heightTurn;
   return {
-    ...game, phase: 'aim', turn, direction: 'left', target: game.targets[turn - 1], lastHit: null
+    ...game, phase: 'aim', turn, direction: height ? 'low' : 'left',
+    target: height ? game.height : game.targets[turn - 1], usedHeight: game.usedHeight || Boolean(height), lastHit: null
   };
 }
 
 export function pressBallGame(game, button) {
   if (!game || button === 'c') return null;
   if (game.phase === 'aim' && button === 'a') {
-    const index = DIRECTIONS.indexOf(game.direction);
-    return { ...game, direction: DIRECTIONS[(index + 1) % TURNS] };
+    const options = throwOptions(game);
+    return { ...game, direction: options[(options.indexOf(game.direction) + 1) % options.length] };
   }
   if (button !== 'b') return game;
   switch (game.phase) {

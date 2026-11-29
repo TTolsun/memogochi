@@ -154,7 +154,7 @@
               <div class="pet-lcd-header">
                 <span id="pet-screen-label">정원</span>
                 <span id="pet-lcd-name"></span>
-                <span id="pet-attention" hidden><span aria-hidden="true">!</span> 돌봄이 필요해요</span>
+                <span id="pet-attention" hidden><span aria-hidden="true">!</span> <span id="pet-attention-label">돌봄이 필요해요</span></span>
               </div>
               <div id="pet-habitat" class="pet-habitat">
                 <div class="pet-stage">
@@ -163,6 +163,7 @@
                     <img id="pet-sprite" src="art/egg.png" alt="">
                   </button>
                   <span id="pet-effect" aria-hidden="true"></span>
+                  <img id="pet-souvenir" alt="" hidden>
                   <span id="pet-need-symbol" aria-hidden="true" hidden></span>
                   <span id="pet-game-ball" aria-hidden="true" hidden></span>
                 </div>
@@ -194,6 +195,8 @@
                     <button type="button" data-pet-action="snack">간식 주기</button>
                     <button type="button" data-pet-action="play">공놀이</button>
                     <button type="button" data-pet-action="explore">정원 탐색</button>
+                    <button type="button" data-pet-action="grass">풀숲 헤치기</button>
+                    <button type="button" data-pet-action="water">물가 따라가기</button>
                     <button type="button" data-pet-action="pet">쓰다듬기</button>
                     <button type="button" data-pet-action="clean">청소하기</button>
                     <button type="button" data-pet-action="sleep">불 끄고 재우기</button>
@@ -215,6 +218,7 @@
                 <div id="pet-game" class="pet-screen-panel pet-game" hidden aria-labelledby="pet-game-title">
                   <h2 id="pet-game-title" class="visually-hidden">공놀이</h2>
                   <p id="pet-game-message" aria-live="polite"></p>
+                  <span id="pet-game-cue" class="visually-hidden" role="status"></span>
                   <div id="pet-game-lanes" class="pet-game-lanes" role="group" aria-label="공 던질 방향">
                     <button type="button" data-ball-direction="left">왼쪽</button>
                     <button type="button" data-ball-direction="center">가운데</button>
@@ -259,6 +263,7 @@
       </details>
       <div id="pet-popover" popover="manual" role="region" aria-label="확대된 정원 기기" hidden>
         <div class="pet-popover-notes">
+          <button type="button" id="pet-remember" hidden></button>
           <p id="pet-condition" hidden></p>
           <p id="pet-status" role="status"></p>
           <blockquote id="pet-memo-excerpt" hidden></blockquote>
