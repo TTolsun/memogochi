@@ -190,7 +190,7 @@ mark { color: var(--ink); background: #fbe6a2; padding: 0 1px; border-radius: 2p
     background: var(--canvas);
     border-right: 1px solid var(--line);
   }
-  .workspace:has(#pet-collection-guide[open]) { --garden-width: clamp(224px, calc(100vw - 660px), 480px); }
+  .workspace:has(#pet-collection-guide[open]) { --garden-width: clamp(288px, calc(100vw - 660px), 480px); }
   #journal { width: min(100%, 1120px); justify-self: center; }
 }
 .today-date { color: var(--muted); font-size: .86rem; }
