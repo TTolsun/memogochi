@@ -25,7 +25,7 @@ function node(tag, className, text) {
   return item;
 }
 
-function entry(form, current, discovered) {
+function entry(form, current, discovered, cherished) {
   const details = PET_FORM_DETAILS[form];
   const card = document.createElement('li');
   card.dataset.discoveredForm = form;
@@ -35,6 +35,10 @@ function entry(form, current, discovered) {
   const copy = document.createElement('div');
   const title = node('h4', 'collection-name', details.name);
   if (form === current) title.append(node('span', 'collection-current', '돌보는 중'));
+  if (cherished.includes(form)) {
+    card.dataset.cherished = 'true';
+    title.append(node('span', 'collection-cherished', '✦ 정성'));
+  }
   copy.append(title);
   if (details.stage > 1 && FAMILY_NAMES[details.lineage]) {
     copy.append(node('p', 'collection-path', familyPath(form, discovered)));
@@ -50,6 +54,7 @@ export function bindPetCollection() {
   const book = element('pet-collection');
   const progress = element('pet-discovery-progress');
   let discovered = [];
+  let cherished = [];
   let current;
   let selected;
   let lastKey;
@@ -74,7 +79,7 @@ export function bindPetCollection() {
       section.append(heading);
       if (seen.length) {
         const list = document.createElement('ul');
-        list.append(...seen.map(form => entry(form, current, discovered)));
+        list.append(...seen.map(form => entry(form, current, discovered, cherished)));
         section.append(list);
       } else {
         section.append(node('p', 'collection-unseen', '아직 만나지 못한 모습이에요.'));
@@ -112,18 +117,20 @@ export function bindPetCollection() {
     element('pet-collection-open').focus();
   });
 
-  function update(nextDiscovered, activeForm) {
-    const key = [activeForm, ...nextDiscovered].join('|');
+  function update(nextDiscovered, activeForm, nextCherished = []) {
+    const key = [activeForm, ...nextDiscovered, '/', ...nextCherished].join('|');
     if (key === lastKey) return;
     lastKey = key;
     const followingCurrent = selected === groupOf(current);
     current = activeForm;
     discovered = nextDiscovered;
+    cherished = nextCherished;
     const groups = new Set(discovered.map(groupOf));
     const total = forms.filter(form => groupOf(form) !== 'legacy' || groups.has('legacy')).length;
     const count = `${discovered.length} / ${total} 발견`;
     element('pet-collection-count').textContent = count;
-    element('pet-discovery-total').textContent = `전체 ${total}종 중 ${discovered.length}종 발견`;
+    element('pet-discovery-total').textContent = `전체 ${total}종 중 ${discovered.length}종 발견`
+      + (cherished.length ? ` · 정성 ${cherished.length}종` : '');
     progress.max = total;
     progress.value = discovered.length;
     filters.hidden = groups.size < 2;
@@ -138,6 +145,7 @@ export function bindPetCollection() {
     guide.open = false;
     lastKey = current = selected = undefined;
     discovered = [];
+    cherished = [];
     book.replaceChildren();
     filters.hidden = true;
     for (const button of filters.children) {

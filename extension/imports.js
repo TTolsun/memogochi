@@ -146,8 +146,10 @@ export function mergeImport(state, backup, date) {
     } else {
       const current = petEvolution(state.pet, now)?.pet ?? state.pet;
       const discovered = incoming.discovered.filter(form => !current.discovered.includes(form));
-      if (discovered.length) {
+      const cherished = (incoming.cherished ?? []).filter(form => !current.cherished?.includes(form));
+      if (discovered.length || cherished.length) {
         const restored = { ...current, discovered: [...current.discovered, ...discovered] };
+        if (cherished.length) restored.cherished = [...(current.cherished ?? []), ...cherished];
         undo.pet = { before: current, after: restored };
         state.pet = restored;
         summary.pet = '도감에 추가';

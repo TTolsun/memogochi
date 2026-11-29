@@ -69,6 +69,16 @@ export function bindPetDevice(act, editorReturn) {
     return action === 'back' || (pet?.available || ['adopt']).includes(action);
   }
 
+  // Say why a menu is closed instead of a bare refusal.
+  function blockedReason() {
+    if (pet?.sleeping) return '자고 있어요. 조명에서 깨울 수 있어요.';
+    if (menuKey === 'food' && pet?.hunger < 8) return '배가 불러요. 조금 있다가 다시 챙겨 주세요.';
+    if (menuKey === 'activity' && pet?.energy < 10) return '기력이 없어요. 조명에서 재워 주세요.';
+    if (menuKey === 'clean' && !pet?.poop) return '정원이 깨끗해요.';
+    if (menuKey === 'heal' && pet?.health >= 100) return '아픈 곳이 없어요.';
+    return '지금은 할 수 없어요.';
+  }
+
   function place(lifting = false) {
     if (!expanded || motion) return;
     const viewport = window.visualViewport;
@@ -249,11 +259,13 @@ export function bindPetDevice(act, editorReturn) {
       button.hidden = !options.includes(action);
       button.setAttribute('aria-disabled', String(working || !available(action)));
       button.setAttribute('aria-pressed', String(action === selectedAction));
+      button.dataset.wish = String(Boolean(pet?.wish) && pet.wish === action);
     }
     if (mode === 'menu') {
       element('pet-menu-title').textContent = MENUS[menuKey].title;
       element('pet-menu-help').textContent = working ? '저장 중'
-        : !options.some(action => action !== 'back' && available(action)) ? '지금은 할 수 없어요.' : '';
+        : !options.some(action => action !== 'back' && available(action)) ? blockedReason()
+          : options.includes(pet?.wish) ? '✦ 표시는 오늘의 바람이에요.' : '';
     }
     confirmButtons.forEach((button, index) => button.setAttribute('aria-pressed', String(confirm === index)));
     if (mode === 'clock') {
