@@ -55,13 +55,21 @@ folder.js  ── jjokmun-vault.json in the user-selected directory (File System
 
 `crypto.js` (PBKDF2 + AES-GCM via WebCrypto) seals both the encrypted vault and exported backups; the `purpose` argument (`'vault'` vs `'backup'`) is bound into the AES-GCM additional data (`memo-alley:<purpose>:1:<salt>`) and sets the size limit, so a ciphertext of one kind cannot be opened as the other. Backup envelope format name is `memo-alley-encrypted`; keep accepting older backups. `imports.js` `mergeImport` returns a summary plus an undo journal stored in `payload.undo`; `undoImport` reverses it only where data is unchanged since import.
 
+### Folder documents and copies
+
+`documents.js` links memos to `.md`/`.txt`/`.puml`/`.mmd` files in the vault folder (`scanFiles` in `folder.js` walks the tree). `payload.documents` maps memo id to `{ path, hash, size }`; writes compare the SHA digest and throw `DocumentConflictError` when the file changed elsewhere. Paths are `/`-separated and reject empty, `.`, `..`, and `\` components. `vault-copy.js` copies an encrypted vault into a new empty folder as a plain vault plus document files: it first writes a `jjokmun-folder-copy` placeholder record (`COPY_FORMAT`) with a fingerprint so an interrupted copy can resume, then re-reads and verifies everything before writing the final format 2 record.
+
+### Diagram rendering
+
+Markdown uses vendored `markdown-it` with `html: false`. Mermaid and PlantUML run only inside the manifest `sandbox` pages (`mermaid-sandbox.html`, `plantuml-sandbox.html`), which have their own CSP (`'wasm-unsafe-eval'`, inline styles allowed). `ui/mermaid.js` and `ui/plantuml.js` talk to them through `postMessage` and receive SVG strings back. Vendored libraries live in `extension/vendor/` with license and provenance files; update those files together with the library.
+
 ### Pet garden
 
 `pet.js` defines the care actions, elapsed-time updates, habit-based growth, and collection. `ui/pet.js` renders the garden and saves elapsed-time growth when the garden first shows the new form. Ordinary display updates calculate status from the last saved record. Backups include the pet and its collection. The bookshop validators in `shop.js` and `business.js` keep older records readable.
 
 ### Security constraints
 
-The manifest CSP is `default-src 'none'` with `connect-src 'none'`: no inline scripts/styles, no network, no remote assets. Render user text with DOM APIs (`textContent`), never `innerHTML`.
+The extension-page CSP is `default-src 'none'` with `script-src 'self'`, `style-src 'self'`, and `connect-src 'none'`: no inline scripts/styles, no network, no remote assets. Only the sandbox pages relax this, so keep untrusted rendering there. Render user text with DOM APIs (`textContent`), never `innerHTML`.
 
 ## Compatibility checklist
 
