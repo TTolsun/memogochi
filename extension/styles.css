@@ -190,6 +190,7 @@ mark { color: var(--ink); background: #fbe6a2; padding: 0 1px; border-radius: 2p
     background: var(--canvas);
     border-right: 1px solid var(--line);
   }
+  .workspace:has(#pet-collection-guide[open]) { --garden-width: clamp(288px, calc(100vw - 660px), 480px); }
   #journal { width: min(100%, 1120px); justify-self: center; }
 }
 .today-date { color: var(--muted); font-size: .86rem; }
@@ -511,7 +512,7 @@ dialog button:disabled, #unlock-submit:disabled { opacity: .56; }
   /* Shared by the lifted popover and the docked device so both lay out the screen identically. */
   --pet-popover-width: min(350px, calc(var(--pet-view-width, 100vw) - 24px), max(120px, calc((var(--pet-view-height, 100dvh) - 54px) * .8 + 20px)));
   grid-area: pet;
-  width: min(100%, 285px);
+  width: min(100%, 480px);
   margin: 0 auto;
   padding: 0 0 12px;
   color: var(--garden-ink);
@@ -924,6 +925,7 @@ dialog button:disabled, #unlock-submit:disabled { opacity: .56; }
   border: 1px solid var(--garden-line);
   border-radius: 10px;
 }
+#pet-collection-guide[open] { width: 100%; }
 .collection-progress { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px; border-top: 1px solid var(--garden-line); color: var(--garden-muted); font-size: .82rem; }
 .collection-progress progress { width: min(110px, 30%); height: 6px; appearance: none; }
 .collection-progress progress::-webkit-progress-bar { background: #c8d3bf; border-radius: 8px; }
@@ -944,12 +946,11 @@ dialog button:disabled, #unlock-submit:disabled { opacity: .56; }
 .collection-stage-count { order: 1; font: 500 .76rem/1.4 system-ui, sans-serif; color: var(--garden-muted); }
 #pet-collection ul { list-style: none; margin: 8px 0 0; padding: 0; }
 #pet-collection li { display: grid; grid-template-columns: 48px minmax(0, 1fr); gap: 8px; align-items: center; padding-block: 7px; }
-#pet-collection li img { width: 100%; aspect-ratio: 1; object-fit: contain; padding: 4px; border: 1px solid #dfe2d1; border-radius: 14px; background: #f0f2e7; }
 #pet-collection li.collection-evolution { display: block; }
-.collection-portraits { display: flex; align-items: center; gap: 4px; margin-top: 6px; }
-#pet-collection .collection-portraits img, .collection-unknown { width: min(23%, 56px); }
-.collection-arrow, .collection-unknown { color: var(--garden-muted); }
-.collection-unknown { display: grid; aspect-ratio: 1; place-items: center; border: 1px dashed var(--garden-line); border-radius: 14px; }
+#pet-collection li img { width: 100%; aspect-ratio: 1; object-fit: contain; padding: 4px; border: 1px solid #dfe2d1; border-radius: 14px; background: #f0f2e7; }
+.collection-portraits { display: flex; align-items: center; gap: 4px; margin-top: 6px; color: var(--garden-muted); }
+#pet-collection .collection-portraits img, .collection-unknown { width: 40px; }
+.collection-unknown { display: grid; place-items: center; aspect-ratio: 1; border: 1px dashed var(--garden-line); border-radius: 14px; }
 .collection-name { margin: 0; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 1rem; }
 .collection-current { padding: 2px 6px; border-radius: 5px; background: #e3eddd; color: var(--garden-green); font-size: .7rem; }
 .collection-cherished { padding: 2px 6px; border-radius: 5px; background: #fbefd2; color: #8a5a17; font-size: .7rem; }

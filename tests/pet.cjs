@@ -528,7 +528,15 @@ async function checkPet(session) {
     assert.equal(await collection.locator('li[data-discovered-form="egg"]').count(), 1);
     await page.setViewportSize({width: 320, height: 520});
     await filters.getByRole('button', {name: '불 강아지'}).click();
-    assert.equal(await collection.evaluate(book => book.scrollWidth <= book.clientWidth), true);
+    for (const width of [320, 861, 1280]) {
+      await page.setViewportSize({width, height: 840});
+      const entry = collection.locator('[data-discovered-form="fire-runner-scout"]');
+      const singleLine = node => node.getBoundingClientRect().height <= parseFloat(getComputedStyle(node).lineHeight) + 1;
+      assert.ok(await entry.locator('.collection-path').evaluate(singleLine), 'growth path fits at ' + width);
+      assert.equal(await entry.locator('img').evaluateAll(images => new Set(images.map(img => img.getBoundingClientRect().top)).size), 1);
+      if (width === 1280) assert.ok(await entry.locator('.collection-description').evaluate(singleLine));
+      assert.ok(await collection.evaluate(book => book.scrollWidth <= book.clientWidth));
+    }
     await openCollection.click();
     assert.equal(await collection.isVisible(), false);
     await page.setViewportSize({width: 1280, height: 840});
