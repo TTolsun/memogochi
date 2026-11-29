@@ -161,10 +161,12 @@ export function bindPet(change, saveError, editorReturn) {
     current = value;
     const now = Date.now();
     const pet = petView(current, now);
-    const evolved = pet?.form !== current?.form || pet?.startedAt !== current?.startedAt;
+    const evolved = pet?.form !== current?.form;
     if (evolved && !pending && now >= retryGrowthAt) void saveGrowth();
     scheduleGrowth(evolved && !pending ? retryGrowthAt : pet?.nextGrowthAt ?? pet?.farewellAt, now);
     const form = pet?.form || 'egg';
+    const atGrave = form === 'memorial';
+    if (atGrave) clearEffect();
     const stage = pet?.stage ?? 0;
     const motion = habitat.dataset.motion;
     const available = pet?.available || ['adopt'];
@@ -174,7 +176,10 @@ export function bindPet(change, saveError, editorReturn) {
       : stage > 1 && ADULT_NEED_SYMBOLS[pet.needs[0]] || (stage > 0 && WISHES[pet.wish]?.[0]) || '';
     needSymbol.dataset.wish = String(Boolean(pet?.wish) && !(stage > 1 && ADULT_NEED_SYMBOLS[pet.needs[0]]));
     needSymbol.hidden = !needSymbol.textContent;
-    const name = pet ? formName(form) : '낯선 알';
+    const grave = element('pet-memorial');
+    grave.hidden = !atGrave;
+    const name = atGrave ? formName(pet.memorial) + '의 무덤' : pet ? formName(form) : '낯선 알';
+    grave.alt = atGrave ? name : '';
     offeredFind = !pet?.sleeping && rememberedFind(pet, now);
     const souvenir = element('pet-souvenir');
     const remember = element('pet-remember');
@@ -193,7 +198,7 @@ export function bindPet(change, saveError, editorReturn) {
     element('pet-name').textContent = name;
     element('pet-lcd-name').textContent = name;
     const stageLabel = element('pet-stage-label');
-    stageLabel.hidden = !pet;
+    stageLabel.hidden = !pet || atGrave;
     stageLabel.textContent = stage > 0 && FAMILY_NAMES[pet?.lineage] ? FAMILY_NAMES[pet.lineage] + ' · ' + STAGE_NAMES[stage]
       : STAGE_NAMES[stage];
     const path = element('pet-path');
@@ -229,14 +234,18 @@ export function bindPet(change, saveError, editorReturn) {
     const pose = stage === 1 ? (pet.sleeping ? 'sleep' : actionPose || idlePose)
       : stage === 2 && preview ? 'habit-' + shown
         : modern && shown === 'play' ? 'play' : '';
-    const source = `art/${form}${pose ? '-' + pose : ''}.png`;
-    if (sprite.getAttribute('src') !== source) sprite.src = source;
+    spriteButton.hidden = atGrave;
+    if (atGrave) sprite.removeAttribute('src');
+    else {
+      const source = `art/${form}${pose ? '-' + pose : ''}.png`;
+      if (sprite.getAttribute('src') !== source) sprite.src = source;
+    }
     sprite.alt = name;
     spriteButton.disabled = !available.includes('pet');
     spriteButton.setAttribute('aria-disabled', String(Boolean(pending) || spriteButton.disabled));
     spriteButton.setAttribute('aria-label', form === 'egg' ? '알 쓰다듬기' : name + ' 쓰다듬기');
     element('pet-poop').hidden = !pet?.poop;
-    element('pet-meters').hidden = !pet;
+    element('pet-meters').hidden = !pet || atGrave;
     for (const [key, meter] of meters) {
       const score = Math.round(pet?.[key] ?? 0);
       meter.closest('div').hidden = form === 'egg' && key !== 'growth';
@@ -323,6 +332,10 @@ export function bindPet(change, saveError, editorReturn) {
 
   function showEvolution(previousForm, event, cherished) {
     const form = current?.form;
+    if (form === 'memorial') {
+      status.textContent = event;
+      return;
+    }
     status.textContent = FAMILY_NAMES[PET_FORM_DETAILS[form]?.lineage] && FAMILY_NAMES[PET_FORM_DETAILS[previousForm]?.lineage]
       ? `${formName(previousForm)}에서 ${formName(form)} 모습으로 ${cherished ? '반짝이며 ' : ''}자랐어요. `
         + (cherished ? '정성껏 돌본 덕분에 도감에 정성 표시가 남았어요.' : '앞서 함께 지낸 날들은 그대로 이어져요.')
@@ -433,6 +446,8 @@ export function bindPet(change, saveError, editorReturn) {
     element('pet-need-symbol').textContent = '';
     element('pet-need-symbol').hidden = true;
     element('pet-poop').hidden = true;
+    element('pet-memorial').hidden = true;
+    element('pet-memorial').alt = '';
     element('pet-meters').hidden = true;
     for (const [, meter] of meters) {
       meter.removeAttribute('value');

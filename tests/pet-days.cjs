@@ -1,5 +1,5 @@
 const assert = require('node:assert/strict');
-const {petAction, petButton, liftPet, finishBallGame} = require('./pet-controls.cjs');
+const {petAction, petButton, liftPet, finishBallGame, confirmNewEgg} = require('./pet-controls.cjs');
 
 async function checkGardenDays(session) {
   const day = 24 * 60 * 60_000;
@@ -38,14 +38,7 @@ async function checkGardenDays(session) {
     assert.equal(await memory.isVisible(), false);
     await play([true, false, true]);
 
-    const skippedDay = await page.evaluate(async now => {
-      const {rememberedFind} = await import('./pet-finds.js');
-      const {petView} = await import('./pet.js');
-      const {pet} = await (await import('./vault.js')).transact();
-      return rememberedFind(petView(pet, now), now).when;
-    }, first + day + 15 * 60_000);
-    assert.equal(skippedDay, '지난번');
-    await visit(day / 2);
+    await visit(day);
     assert.match(await memory.innerText(), new RegExp('어제 물가에서 찾은 ' + firstGift));
     await page.locator('#pet-souvenir').waitFor();
     await page.locator('#pet-souvenir').evaluate(img => img.decode());
@@ -57,7 +50,7 @@ async function checkGardenDays(session) {
     }
     assert.match(await memory.innerText(), new RegExp(firstGift));
     peer = await session.tab();
-    await visit(day / 2, peer);
+    await visit(day, peer);
     await peer.locator('#pet-remember').waitFor();
     await memory.click();
     await page.locator('#pet-status').getByText(new RegExp(firstGift)).waitFor();
@@ -67,7 +60,7 @@ async function checkGardenDays(session) {
     assert.equal(await memory.isVisible(), false);
     await play(true);
 
-    await visit(day + 15 * 60_000);
+    await visit(day + 45 * 60_000);
     assert.match(await memory.innerText(), new RegExp('어제 풀숲에서 찾은 ' + today.at(-1)));
     await memory.click();
     await page.locator('#pet-status').getByText(new RegExp(today.at(-1))).waitFor();
@@ -75,7 +68,8 @@ async function checkGardenDays(session) {
     const thirdGift = await walk('water');
     assert.equal(thirdGift, firstGift);
     await play(false);
-    await visit(2 * day + 15 * 60_000);
+    await visit(3 * day + 2 * 60_000);
+    await page.locator('#pet-habitat[data-stage="3"]').waitFor();
     assert.match(await memory.innerText(), new RegExp('어제 물가에서 찾은 ' + thirdGift));
     await memory.click();
     await page.locator('#pet-status').getByText(/이번에는 먼저 들어 보래요/).waitFor();
@@ -86,21 +80,62 @@ async function checkGardenDays(session) {
       return [[state.pet.finds, state.pet.familiarFinds], [restored.pet.finds, restored.pet.familiarFinds]];
     });
     assert.deepEqual(snapshot[0], snapshot[1]);
-    const farewell = 2 * day + 32 * 60_000;
-    await visit(farewell);
-    await page.locator('#pet-habitat[data-form="egg"]').waitFor();
+    const finalForm = await page.locator('#pet-habitat').getAttribute('data-form');
+    const farewell = first + 4 * day + 2 * 60_000;
+    await page.clock.setFixedTime(farewell);
+    await page.locator('#pet-habitat[data-form="memorial"]').waitFor();
     assert.equal(await memory.isVisible(), false);
-    await visit(farewell, peer);
-    const readPet = target => target.evaluate(async () => (await (await import('./vault.js')).transact()).pet);
-    const egg = await readPet(page);
-    assert.equal(egg.form, 'egg');
-    assert.equal(egg.startedAt, first + farewell);
-    assert.deepEqual(await readPet(peer), egg);
-    console.log('PASS  four calendar days of shared souvenirs, growth, backups and automatic succession across tabs');
+    await page.locator('#pet-memorial').waitFor();
+    await page.reload();
+    await liftPet(page);
+    await page.locator('#pet-memorial').waitFor();
+    assert.equal(await page.locator('#pet-sprite-button').isVisible(), false);
+    const grave = await page.evaluate(async () => (await (await import('./vault.js')).transact()).pet);
+    assert.equal(grave.form, 'memorial');
+    assert.equal(grave.memorial, finalForm);
+    await peer.locator('#pet-habitat[data-form="memorial"] #pet-memorial').waitFor({state: 'attached'});
+    console.log('PASS  four calendar days of shared souvenirs, evolution, backups and a grave at the lifespan boundary');
+    return grave;
   } finally {
     if (peer) await peer.close();
     await page.close();
   }
 }
 
-module.exports = {checkGardenDays};
+async function checkReopenedGrave(session, grave) {
+  const page = await session.tab();
+  const later = grave.startedAt + 14 * 86_400_000;
+  await page.clock.setFixedTime(later);
+  await page.reload();
+  await liftPet(page);
+  const read = () => page.evaluate(async () => (await (await import('./vault.js')).transact()).pet);
+  await page.locator('#pet-memorial').waitFor();
+  assert.deepEqual(await read(), grave);
+  assert.deepEqual(await page.locator('#pet-icon-strip button:visible').evaluateAll(
+    buttons => buttons.map(button => button.dataset.petMenu)), ['restart']);
+  assert.equal(await page.locator('#pet-sprite-button').isVisible(), false);
+  await petAction(page, 'newEgg');
+  await page.locator('[data-pet-keep]').click();
+  assert.deepEqual(await read(), grave);
+  const peer = await session.tab();
+  await peer.clock.setFixedTime(later);
+  await petAction(peer, 'newEgg');
+  await peer.locator('#pet-confirm').waitFor();
+  await petAction(page, 'newEgg');
+  await confirmNewEgg(page);
+  await page.locator('#pet-habitat[data-form="egg"]').waitFor();
+  const egg = await read();
+  assert.equal(egg.startedAt, later);
+  assert.deepEqual(egg.discovered, grave.discovered);
+  assert.equal(await page.locator('[data-pet-menu="restart"]').isVisible(), false);
+  await peer.locator('#pet-habitat[data-form="egg"]').waitFor();
+  assert.equal(await peer.locator('#pet-confirm').isVisible(), false);
+  await peer.close();
+  await page.clock.setFixedTime(later + 120_000);
+  await page.reload();
+  await liftPet(page);
+  await page.locator('#pet-habitat[data-stage="1"]').waitFor();
+  console.log('PASS  full browser restart preserves grave until explicit adoption, followed by a fresh two-minute hatch');
+}
+
+module.exports = {checkGardenDays, checkReopenedGrave};

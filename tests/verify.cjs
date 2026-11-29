@@ -491,7 +491,12 @@ async function run() {
     assert.deepEqual(session.external, []);
     await session.context.close();
     session = await launch(path.join(directory, 'garden-days-profile'));
-    await require('./pet-days.cjs').checkGardenDays(session);
+    const {checkGardenDays, checkReopenedGrave} = require('./pet-days.cjs');
+    const grave = await checkGardenDays(session);
+    assert.deepEqual(session.external, []);
+    await session.context.close();
+    session = await launch(path.join(directory, 'garden-days-profile'));
+    await checkReopenedGrave(session, grave);
     assert.deepEqual(session.external, []);
     await session.context.close();
     session = await launch(path.join(directory, 'folder-profile'));

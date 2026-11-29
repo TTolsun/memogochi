@@ -9,8 +9,8 @@ const stages = [['runner', 'play'], ['scout', 'explore'], ['cuddler', 'pet']];
 const clock = '2050-01-01T12:00:00+09:00';
 const MINUTE = 60_000;
 const HATCH_MS = 2 * MINUTE;
-const FIRST_GROWTH_MS = 30 * MINUTE;
-const SECOND_GROWTH_MS = 24 * 60 * MINUTE;
+const FIRST_GROWTH_MS = 24 * 60 * MINUTE;
+const SECOND_GROWTH_MS = 48 * 60 * MINUTE;
 
 function legacyPet(now, form = 'egg', discovered = ['egg']) {
   return {
@@ -57,10 +57,9 @@ async function checkPetClock() {
   }
   for (const later of [farewell, noon + 7 * 24 * 60 * MINUTE]) {
     const successor = petView(tired, later);
-    assert.equal(successor.form, 'egg');
-    assert.equal(successor.hunger, 0);
+    assert.equal(successor.form, 'memorial');
     assert.deepEqual(successor.needs, []);
-    assert.ok(!successor.available.includes('feed'));
+    assert.deepEqual(successor.available, ['newEgg']);
   }
   console.log('PASS  automatic two-minute hatching, digestion, cleaning and overnight sleep');
 }
@@ -101,6 +100,14 @@ async function checkGrowthPaths() {
         assert.equal(state.pet.form, evolved);
         assert.equal(state.pet.startedAt, finalAt);
         assert.equal(petView(state.pet, finalAt).nextGrowthAt, null);
+        const farewell = finalAt + 24 * 60 * MINUTE;
+        assert.equal(petView(state.pet, finalAt).farewellAt, farewell);
+        assert.equal(petEvolution(state.pet, farewell - 1), null);
+        const grave = petEvolution(state.pet, farewell).pet;
+        assert.equal(grave.form, 'memorial');
+        assert.equal(grave.memorial, evolved);
+        assert.deepEqual(grave.discovered, state.pet.discovered);
+        assert.equal(petEvolution(grave, farewell + HATCH_MS), null);
         assert.equal(PET_FORM_DETAILS[evolved].parent, firstForm);
         assert.deepEqual(state.pet.discovered, ['egg', child, firstForm, evolved]);
         const rested = {pet: {...state.pet, energy: 100}};
@@ -108,7 +115,10 @@ async function checkGrowthPaths() {
 
         const [nextFamily, nextDraw] = families[(index + 1) % families.length];
         const discovered = [...state.pet.discovered];
-        assert.ok(applyPetAction(state, 'newEgg', finalAt, () => nextDraw).changed);
+        assert.equal(applyPetAction(state, 'newEgg', farewell - 1).changed, false);
+        state.pet = grave;
+        assert.ok(applyPetAction(state, 'newEgg', farewell, () => nextDraw).changed);
+        assert.equal(applyPetAction(state, 'newEgg', farewell).changed, false);
         assert.equal(state.pet.lineage, nextFamily);
         assert.deepEqual(state.pet.discovered, discovered);
       }
@@ -159,8 +169,7 @@ async function checkGrowthStability() {
     const state = {};
     applyPetAction(state, 'adopt', noon, () => i / 90);
     const egg = structuredClone(state.pet);
-    const farewell = finalAt + 24 * 60 * MINUTE;
-    const absentUntil = farewell - 1;
+    const absentUntil = finalAt + 23 * 60 * MINUTE;
     const absent = petEvolution(egg, absentUntil).pet;
     const warm = petEvolution(petEvolution(petEvolution(egg, hatchedAt).pet, firstAt).pet, finalAt).pet;
     assert.equal(absent.form, warm.form);
@@ -172,16 +181,14 @@ async function checkGrowthStability() {
     absentFirst.add(absent.discovered[2]);
     absentFinal.add(absent.form.split('-').at(-1));
     assert.equal(state.pet.form, 'egg', 'projecting a long absence leaves the original record intact');
-
-    for (const returnAt of [farewell, finalAt + 72 * 60 * MINUTE]) {
-      const successor = petEvolution(egg, returnAt).pet;
-      assert.equal(successor.form, 'egg');
-      assert.equal(successor.startedAt, returnAt);
-      assert.deepEqual(successor.discovered, warm.discovered);
-      assert.deepEqual(petEvolution(warm, returnAt).pet, successor);
-      assert.equal(petEvolution(successor, returnAt), null);
-      assert.equal(petView(successor, returnAt + HATCH_MS).stage, 1);
-    }
+    const returnAt = finalAt + 7 * SECOND_GROWTH_MS;
+    const successor = petEvolution(egg, returnAt).pet;
+    assert.equal(successor.form, 'memorial');
+    assert.equal(successor.startedAt, finalAt + 24 * 60 * MINUTE);
+    assert.equal(successor.memorial, warm.form);
+    assert.deepEqual(successor.discovered, warm.discovered);
+    assert.deepEqual(validatePet(JSON.parse(JSON.stringify(successor))), successor);
+    assert.deepEqual(petEvolution(warm, returnAt).pet, successor);
 
     applyPetAction(state, 'play', hatchedAt);
     applyPetAction(state, 'explore', hatchedAt);
@@ -338,6 +345,7 @@ async function checkPet(session) {
   const later = async elapsed => {
     await page.clock.setFixedTime(startedAt + elapsed);
     await page.reload();
+    await page.locator('.workspace:visible').waitFor();
   };
   const collection = page.locator('#pet-collection');
   const openCollection = page.locator('#pet-collection-open');
@@ -547,6 +555,9 @@ async function checkPet(session) {
     }
 
     const recorded = (await readPet(page)).discovered;
+    await liftPet(page);
+    assert.equal(await page.locator('[data-pet-menu="restart"]').isVisible(), false);
+    await later(finalGrowth + 24 * 60 * MINUTE);
     await action('newEgg');
     await layPet(page);
     assert.deepEqual((await readPet(page)).discovered, recorded);
@@ -556,6 +567,7 @@ async function checkPet(session) {
     assert.equal((await readPet(page)).lineage, 'fire');
     assert.deepEqual((await readPet(page)).discovered, recorded);
 
+    await later(wake - startedAt);
     const reversed = {
       ...legacyPet(wake, 'fire-scout-runner', ['egg', 'fire-pup', 'fire-scout', 'fire-scout-runner']),
       lineage: 'fire'
@@ -592,6 +604,7 @@ async function checkPet(session) {
     assert.equal(await collection.locator('[data-discovered-form="grass-cuddler-cuddler"] img').count(), 2);
     assert.equal(await page.locator('[data-group="legacy"]').count(), 0);
     await page.keyboard.press('Escape');
+    await later(wake - startedAt + 24 * 60 * MINUTE);
     await action('newEgg');
     await confirmNewEgg(page);
     await page.locator('#pet-habitat[data-form="egg"]').waitFor({state:'attached'});
