@@ -37,7 +37,9 @@ export function bindPetDevice(act, editorReturn) {
   const shell = element('pet-device');
   const trigger = element('pet-expand');
   const popover = element('pet-popover');
-  const summarySprite = element('pet-summary-sprite');
+  const dock = element('pet-dock');
+  const garden = element('pet');
+  const notes = popover.querySelector('.pet-popover-notes');
   const habitat = element('pet-habitat');
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const buttonB = element('pet-b');
@@ -69,19 +71,21 @@ export function bindPetDevice(act, editorReturn) {
     return action === 'back' || (pet?.available || ['adopt']).includes(action);
   }
 
-  function place(lifting = false) {
-    if (!expanded || motion) return;
+  function measureView() {
     const viewport = window.visualViewport;
-    const margin = 10;
     const width = viewport?.width ?? window.innerWidth;
     const height = viewport?.height ?? window.innerHeight;
-    popover.style.setProperty('--pet-view-width', `${width}px`);
-    popover.style.setProperty('--pet-view-height', `${height}px`);
+    garden.style.setProperty('--pet-view-width', `${width}px`);
+    garden.style.setProperty('--pet-view-height', `${height}px`);
+    return { viewport, width, height };
+  }
+
+  function place(lifting = false) {
+    if (!expanded || motion) return;
+    const margin = 10;
+    const { viewport, width, height } = measureView();
     const viewLeft = (viewport?.offsetLeft ?? 0) + margin;
     const viewTop = (viewport?.offsetTop ?? 0) + margin;
-    const anchor = summarySprite.getBoundingClientRect();
-    const anchorX = anchor.left + anchor.width / 2;
-    const anchorY = faceY(anchor, summarySprite, false);
     const box = popover.getBoundingClientRect();
     const screen = habitat.getBoundingClientRect();
     if (lifting) {
@@ -89,8 +93,16 @@ export function bindPetDevice(act, editorReturn) {
       const spriteBox = element('pet-sprite-button').getBoundingClientRect();
       faceHeightFraction = (faceY(spriteBox, element('pet-sprite'), true) - screen.top) / (screen.height || 1);
     }
-    const originX = screen.left + screen.width / 2 - box.left;
-    const originY = screen.top + screen.height * faceHeightFraction - box.top;
+    const faceX = screen.left + screen.width / 2;
+    const faceTop = screen.top + screen.height * faceHeightFraction;
+    // The docked device is this device scaled down, so the same face sits at the same fraction of the dock.
+    const mini = trigger.getBoundingClientRect();
+    const full = shell.getBoundingClientRect();
+    const scale = mini.width / (full.width || 1);
+    const anchorX = mini.left + (faceX - full.left) * scale;
+    const anchorY = mini.top + (faceTop - full.top) * scale;
+    const originX = faceX - box.left;
+    const originY = faceTop - box.top;
     const lastLeft = width + viewLeft - box.width - 2 * margin;
     const lastTop = height + viewTop - box.height - 2 * margin;
     const left = Math.max(viewLeft, Math.min(anchorX - originX, lastLeft));
@@ -117,11 +129,32 @@ export function bindPetDevice(act, editorReturn) {
     });
   }
 
+  function fitDock() {
+    if (shell.parentElement !== dock || !shell.offsetWidth) return;
+    dock.style.setProperty('--pet-mini-scale', String(trigger.clientWidth / shell.offsetWidth));
+  }
+
+  // One device serves both sizes: docked it only shows the screen, lifted it takes input.
+  function dockDevice() {
+    shell.inert = true;
+    shell.setAttribute('aria-hidden', 'true');
+    if (shell.parentElement !== dock) dock.prepend(shell);
+    measureView();
+    fitDock();
+  }
+
+  function liftDevice() {
+    if (shell.parentElement !== popover) popover.insertBefore(shell, notes);
+    shell.inert = false;
+    shell.removeAttribute('aria-hidden');
+  }
+
   function open() {
     if (!active || !popover.hidden) return;
     editorReturn.capture();
     expanded = true;
     trigger.setAttribute('aria-expanded', 'true');
+    liftDevice();
     popover.hidden = false;
     popover.inert = false;
     popover.showPopover();
@@ -144,10 +177,14 @@ export function bindPetDevice(act, editorReturn) {
       motion.cancel();
       motion = undefined;
     }
-    game = gameOwner = undefined;
-    idle();
+    // A finished game has nothing left to resume; anything else stays on screen while docked.
+    if (game?.phase === 'complete') {
+      game = gameOwner = undefined;
+      idle();
+    }
     popover.hidePopover();
     popover.hidden = true;
+    dockDevice();
     trigger.setAttribute('aria-expanded', 'false');
     render();
     if (restoreFocus) {
@@ -224,7 +261,6 @@ export function bindPetDevice(act, editorReturn) {
     shell.dataset.mode = mode;
     shell.setAttribute('aria-busy', String(working));
     buttonB.querySelector('span').textContent = mode === 'idle' ? '시계' : '결정';
-    element('pet-c').querySelector('span').textContent = game && game.phase !== 'complete' ? '끝내고 닫기' : '닫기';
     const spriteButton = element('pet-sprite-button');
     spriteButton.tabIndex = mode === 'game' ? -1 : 0;
     spriteButton.setAttribute('aria-hidden', String(mode === 'game'));
@@ -375,12 +411,22 @@ export function bindPetDevice(act, editorReturn) {
   }
 
   trigger.addEventListener('click', open);
-  const reposition = () => place();
+  const reposition = () => {
+    if (expanded) place();
+    else {
+      measureView();
+      fitDock();
+    }
+  };
   window.addEventListener('scroll', reposition, { passive: true });
   window.addEventListener('resize', reposition);
   window.visualViewport?.addEventListener('scroll', reposition);
   window.visualViewport?.addEventListener('resize', reposition);
   const geometry = new ResizeObserver(reposition);
+  const docking = new ResizeObserver(fitDock);
+  docking.observe(trigger);
+  docking.observe(shell);
+  measureView();
   geometry.observe(popover);
   geometry.observe(document.querySelector('.workspace'));
 
@@ -440,5 +486,5 @@ export function bindPetDevice(act, editorReturn) {
     element('pet-clock-time').removeAttribute('datetime');
   }
 
-  return { update, reset, isIdle: () => expanded && (mode === 'idle' || mode === 'select') };
+  return { update, reset, isIdle: () => mode === 'idle' || mode === 'select' };
 }

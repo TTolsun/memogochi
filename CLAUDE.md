@@ -57,7 +57,7 @@ folder.js  ── jjokmun-vault.json in the user-selected directory (File System
 
 ### Pet garden
 
-`pet.js` defines the care actions, elapsed-time updates, habit-based growth, and collection. `ui/pet.js` renders the garden and saves elapsed-time growth when the garden first shows the new form. Ordinary display updates calculate status from the last saved record. Backups include the pet and its collection. The bookshop validators in `shop.js` and `business.js` keep older records readable.
+`pet.js` defines the care actions, elapsed-time updates, habit-based growth, and collection. `ui/pet.js` renders the garden and saves elapsed-time growth when the garden first shows the new form. `ui/pet-device.js` keeps a single `#pet-device`: collapsed, it sits in `#pet-dock` scaled down, `inert` and `aria-hidden`; expanded, it moves into `#pet-popover`. Closing keeps the screen mode and any unfinished ball game, and habit events run in both sizes. The last care pose stays until the next care action or a change in sleep, needs or form. Ordinary display updates calculate status from the last saved record. Backups include the pet and its collection. The bookshop validators in `shop.js` and `business.js` keep older records readable.
 
 ### Security constraints
 

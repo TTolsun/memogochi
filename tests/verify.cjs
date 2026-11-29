@@ -295,7 +295,7 @@ async function checkVault(session, a) {
   await owner.clock.setFixedTime(egg.startedAt + 120_000);
   await owner.reload();
   await unlock(owner);
-  await pet.locator('#pet-summary-sprite[src$="/fire-pup.png"]').waitFor();
+  await pet.locator('#pet-dock #pet-habitat[data-form="fire-pup"]').waitFor();
   await owner.locator('#pet-collection-open').click();
   await owner.locator('#pet-collection [data-discovered-form="fire-pup"]').waitFor();
   await liftPet(owner);

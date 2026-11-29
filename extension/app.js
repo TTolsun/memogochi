@@ -363,7 +363,7 @@ function renderFoundNote(date) {
   const { memo, answered } = note;
   const name = petSubject(petName());
   card.classList.toggle('answered', answered);
-  element('found-note-pet').src = element('pet-summary-sprite').getAttribute('src') || 'art/egg.png';
+  element('found-note-pet').src = `art/${element('pet-habitat').dataset.form || 'egg'}.png`;
   element('found-note-title').textContent = answered
     ? `${name} 찾아온 쪽지에 오늘 답장했어요`
     : `${name} 정원에서 묻어 둔 쪽지를 찾아왔어요`;
