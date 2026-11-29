@@ -709,6 +709,7 @@ dialog button:disabled, #unlock-submit:disabled { opacity: .56; }
 .pet-habitat[data-motion="evolve"] #pet-sprite { animation: pet-evolve 1.6s ease-out; }
 #pet-effect, #pet-poop { position: absolute; z-index: 1; bottom: 15%; left: 70%; font-size: clamp(1.25rem, 4vw, 2.4rem); }
 #pet-need-symbol { position: absolute; z-index: 1; top: 10%; right: 7%; padding: 6px 9px; border: 1px solid #7a815a; border-radius: 50%; background: #fffcf3; font-size: 1rem; }
+#pet-need-symbol[data-wish="true"] { border-style: dashed; border-color: #b5832f; }
 #pet-effect {
   bottom: 55%;
   left: 66%;
@@ -767,6 +768,8 @@ dialog button:disabled, #unlock-submit:disabled { opacity: .56; }
 .pet-menu-actions button[aria-pressed="true"], .pet-game-lanes button[aria-pressed="true"] { background: #314a40; color: #f6fcf8; }
 .pet-menu-actions button[aria-disabled="true"] { color: #475952; background: #d1e3d9; border-style: dashed; cursor: default; }
 .pet-menu-actions button[aria-disabled="true"][aria-pressed="true"] { outline: 1px solid var(--lcd-edge); }
+.pet-menu-actions button[data-wish="true"]::after { content: " ✦"; color: #b5832f; }
+.pet-menu-actions button[data-wish="true"][aria-pressed="true"]::after { color: #ffd98a; }
 .pet-game {
   inset: auto 0 0;
   display: grid;
@@ -901,6 +904,8 @@ dialog button:disabled, #unlock-submit:disabled { opacity: .56; }
 #pet-collection li img { width: 100%; aspect-ratio: 1; object-fit: contain; padding: 4px; border: 1px solid #dfe2d1; border-radius: 14px; background: #f0f2e7; }
 .collection-name { margin: 0; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 1rem; }
 .collection-current { padding: 2px 6px; border-radius: 5px; background: #e3eddd; color: var(--garden-green); font-size: .7rem; }
+.collection-cherished { padding: 2px 6px; border-radius: 5px; background: #fbefd2; color: #8a5a17; font-size: .7rem; }
+#pet-collection li[data-cherished="true"] img { border-color: #e2bd6c; background: #fdf6e3; }
 #pet-collection p { margin: 4px 0 0; font-size: .85rem; line-height: 1.5; word-break: keep-all; overflow-wrap: anywhere; }
 #pet-collection .collection-path { color: var(--garden-muted); font-size: .76rem; }
 #pet-collection .collection-unseen, #pet-collection .collection-tip, #pet-collection .collection-empty { padding-block: 9px; color: var(--garden-muted); }

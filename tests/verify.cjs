@@ -449,6 +449,8 @@ async function run() {
   await require('./pet.cjs').checkAdoptionBackups();
   await require('./pet.cjs').checkLegacyPetBackups();
   await require('./memo-pet.cjs').checkMemoCareRules();
+  await require('./pet-visits.cjs').checkVisitRhythm();
+  await require('./pet-visits.cjs').checkCareGrowth();
   const manifest=JSON.parse(await fs.readFile(path.join(extension,'manifest.json'),'utf8'));
   assert.equal(manifest.chrome_url_overrides,undefined);
   assert.equal(manifest.host_permissions,undefined);
