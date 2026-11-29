@@ -13,11 +13,6 @@ const CARE_STATUS = {
 };
 const EFFECTS = { feed: '♪', snack: '♪', play: '✦', explore: '✧', clean: '✧', sleep: 'z z', wake: '☀', heal: '✚', pet: '♥', memo: '♥' };
 const BABY_POSES = { feed: 'feed', snack: 'feed', play: 'play', explore: 'explore', pet: 'pet', memo: 'pet' };
-const HABITS = {
-  play: { action: 'play' },
-  explore: { action: 'explore' },
-  affection: { action: 'pet' }
-};
 const FIRE_PUP_HABITS = {
   play: { action: 'play', reaction: 'pup-tap' },
   explore: { action: 'explore', reaction: 'sniff' },
@@ -112,6 +107,7 @@ function growthTime(pet, now) {
 }
 
 export function bindPet(change, saveError, editorReturn) {
+  const garden = element('pet');
   const habitat = element('pet-habitat');
   const sprite = element('pet-sprite');
   const summarySprite = element('pet-summary-sprite');
@@ -154,8 +150,7 @@ export function bindPet(change, saveError, editorReturn) {
     const details = PET_FORM_DETAILS[pet?.form];
     const leading = details?.stage === 1 ? dominantPetHabit(pet) : undefined;
     if (pet?.form === 'fire-pup') return FIRE_PUP_HABITS[leading];
-    if (FAMILY_NAMES[details?.lineage]) return familyHabit(pet, leading);
-    return HABITS[details?.stage === 1 ? dominantPetHabit(pet) : details?.habit];
+    if (details?.lineage) return familyHabit(pet, leading);
   }
 
   function render(value) {
@@ -167,7 +162,7 @@ export function bindPet(change, saveError, editorReturn) {
     if (evolved && !pending && now >= retryGrowthAt) void saveGrowth();
     scheduleGrowth(evolved && !pending ? retryGrowthAt : pet?.nextGrowthAt, now);
     const form = pet?.form || 'egg';
-    const stage = pet?.stage ?? (form === 'egg' ? 0 : form === 'baby' ? 1 : 3);
+    const stage = pet?.stage ?? 0;
     const motion = habitat.dataset.motion;
     const available = pet?.available || ['adopt'];
     const conditions = pet?.needs.map(need => (stage > 1 || motion) && ADULT_NEEDS[need] || NEEDS[need]).filter(Boolean).slice(0, 2).join(' ');
@@ -182,7 +177,7 @@ export function bindPet(change, saveError, editorReturn) {
     const stageLabel = element('pet-stage-label');
     stageLabel.hidden = !pet;
     stageLabel.textContent = stage > 0 && FAMILY_NAMES[pet?.lineage] ? FAMILY_NAMES[pet.lineage] + ' · ' + STAGE_NAMES[stage]
-      : form !== 'egg' && form !== 'baby' ? '새싹이 가족 · 성장 완료' : STAGE_NAMES[stage];
+      : STAGE_NAMES[stage];
     const path = element('pet-path');
     path.textContent = stage > 1 ? familyPath(form) : '';
     path.hidden = !path.textContent;
@@ -197,6 +192,8 @@ export function bindPet(change, saveError, editorReturn) {
     }
     condition.hidden = !condition.textContent;
     habit = pet?.sleeping || pet?.needs.includes('heal') ? undefined : habitOf(pet);
+    if (stage > 1 && habit) garden.dataset.preference = PET_FORM_DETAILS[form].habit;
+    else delete garden.dataset.preference;
     habitat.dataset.form = form;
     habitat.dataset.stage = stage;
     habitat.classList.toggle('pet-night', Boolean(pet?.night));
@@ -403,6 +400,7 @@ export function bindPet(change, saveError, editorReturn) {
     habitat.classList.remove('pet-night', 'pet-sleeping', 'pet-sick');
     delete habitat.dataset.form;
     delete habitat.dataset.stage;
+    delete garden.dataset.preference;
     sprite.removeAttribute('src');
     sprite.alt = '';
     summarySprite.removeAttribute('src');

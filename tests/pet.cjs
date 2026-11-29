@@ -100,8 +100,8 @@ async function checkGrowthPaths() {
   assert.deepEqual([clean.pet.play, clean.pet.explore, clean.pet.affection], [0, 0, 0]);
   assert.equal(petView(clean.pet, firstAt - 1).form, 'fire-pup');
   assert.equal(PET_FORM_DETAILS[petView(clean.pet, firstAt).form].stage, 2);
-  assert.equal(Object.values(PET_FORM_DETAILS).filter(form => form.lineage !== 'legacy').length, 40);
-  assert.equal(Object.values(PET_FORM_DETAILS).filter(form => form.lineage !== 'legacy' && form.stage === 3).length, 27);
+  assert.equal(Object.keys(PET_FORM_DETAILS).length, 40);
+  assert.equal(Object.values(PET_FORM_DETAILS).filter(form => form.stage === 3).length, 27);
   console.log('PASS  exact growth boundaries for all 40 forms and 27 ordered final paths');
 }
 
@@ -225,12 +225,21 @@ async function checkLegacyPetBackups() {
   seed.pet = legacyPet(now, 'baby', ['egg', 'baby', 'runner']);
   seed.memos.push({id: 'old-pet-note', text: '예전 새싹이 기록', createdOn: day, updatedAt: 1, replies: []});
   const legacy = validateBackup(seed);
-  assert.equal(legacy.pet.form, 'baby');
+  const discoveries = ['egg', 'grass-hamster', 'grass-runner-runner'];
+  assert.equal(legacy.pet.form, 'grass-hamster');
+  assert.equal(legacy.pet.lineage, 'grass');
+  assert.deepEqual(validateBackup(legacy), legacy);
+  const overlap = {...seed.pet, discovered: [...seed.pet.discovered, 'grass-hamster', 'grass-runner-runner']};
+  assert.deepEqual(validateBackup({...seed, pet: overlap}).pet.discovered, discoveries);
+  for (const key of ['runner', 'scout', 'cuddler']) {
+    const old = {...seed.pet, form: key, lineage: 'legacy', discovered: ['egg', 'baby', key]};
+    assert.equal(validateBackup({...seed, pet: old}).pet.form, 'grass-' + key + '-' + key);
+  }
   const empty = emptyState();
   const restored = mergeImport(empty, legacy, day);
-  assert.equal(empty.pet.form, 'baby');
+  assert.equal(empty.pet.form, 'grass-hamster');
   assert.deepEqual(empty.memos, seed.memos);
-  assert.deepEqual(empty.pet.discovered, seed.pet.discovered);
+  assert.deepEqual(empty.pet.discovered, discoveries);
   assert.equal(undoImport(empty, restored.undo, day).conflicts, 0);
   assert.equal(empty.pet, undefined);
   assert.deepEqual(empty.memos, []);
@@ -241,7 +250,7 @@ async function checkLegacyPetBackups() {
   const merged = mergeImport(active, legacy, day);
   assert.equal(active.pet.form, 'egg');
   assert.equal(active.pet.lineage, 'fire');
-  assert.deepEqual(active.pet.discovered, ['egg', 'baby', 'runner']);
+  assert.deepEqual(active.pet.discovered, discoveries);
   assert.ok(merged.undo);
   undoImport(active, merged.undo, day);
   assert.deepEqual(active.pet, original);
@@ -250,8 +259,9 @@ async function checkLegacyPetBackups() {
   const cherishedSeed = emptyState();
   cherishedSeed.pet = {...legacyPet(now, 'baby', ['egg', 'baby', 'runner']), cherished: ['runner']};
   const cherishedMerge = mergeImport(active, validateBackup(cherishedSeed), day);
-  assert.deepEqual(active.pet.cherished, ['runner']);
-  assert.deepEqual(active.pet.discovered, ['egg', 'baby', 'runner']);
+  assert.deepEqual(active.pet.cherished, ['grass-runner-runner']);
+  assert.deepEqual(active.pet.discovered, discoveries);
+  assert.deepEqual(validateBackup(active).pet, active.pet);
   undoImport(active, cherishedMerge.undo, day);
   assert.deepEqual(active.pet, original);
 
@@ -260,15 +270,15 @@ async function checkLegacyPetBackups() {
   applyPetAction(grass, 'pet', now + HATCH_MS);
   mergeImport(grass, legacy, day);
   assert.equal(grass.pet.form, 'grass-hamster');
-  assert.deepEqual(grass.pet.discovered, ['egg', 'grass-hamster', 'baby', 'runner']);
+  assert.deepEqual(grass.pet.discovered, discoveries);
 
-  const egg = {pet: legacyPet(now)};
+  const egg = validateBackup({...emptyState(), pet: legacyPet(now)});
   applyPetAction(egg, 'play', now + HATCH_MS);
-  assert.equal(egg.pet.form, 'baby');
+  assert.equal(egg.pet.form, 'grass-hamster');
   assert.equal(egg.pet.play, 2);
   applyPetAction(egg, 'pet', now + HATCH_MS + FIRST_GROWTH_MS);
-  assert.equal(egg.pet.form, 'runner');
-  console.log('PASS  old eggs still hatch into legacy pets, and old backups preserve pets, discoveries and memos');
+  assert.equal(egg.pet.form, 'grass-runner');
+  console.log('PASS  retired forms migrate once to grass pets, including eggs, mixed discoveries and backup undo');
 }
 
 async function checkPet(session) {
@@ -418,6 +428,7 @@ async function checkPet(session) {
     await page.clock.setFixedTime(startedAt + firstGrowth);
     await page.evaluate(() => window.dispatchEvent(new Event('focus')));
     await showForm('fire-runner');
+    assert.equal(await page.locator('#pet').getAttribute('data-preference'), 'play');
     await page.locator('#pet-game').waitFor({state:'hidden'});
     assert.equal(await page.locator('#pet-game').getAttribute('data-phase'), null);
     assert.equal((await readPet(page)).play, 0);
@@ -431,6 +442,7 @@ async function checkPet(session) {
     await showForm('fire-runner');
     await later(finalGrowth);
     await showForm('fire-runner-scout');
+    assert.equal(await page.locator('#pet').getAttribute('data-preference'), 'explore');
     assert.ok((await readPet(peer)).discovered.includes('fire-runner-scout'));
     assert.match(await page.locator('#pet-collection-count').innerText(), /4 \/ 40/);
 
@@ -443,6 +455,12 @@ async function checkPet(session) {
     await openCollection.click();
     await collection.locator('[data-discovered-form="fire-runner-scout"]').getByText('돌보는 중').waitFor();
     await collection.getByText('불뭉이 → 불달이 → 봉홧불이').waitFor();
+    const portraits = collection.locator('[data-discovered-form="fire-runner-scout"] img');
+    assert.deepEqual(await portraits.evaluateAll(images => images.map(img => img.getAttribute('src'))),
+      ['art/fire-pup.png', 'art/fire-runner.png', 'art/fire-runner-scout.png']);
+    const bounds = await portraits.evaluateAll(images => images.map(img => img.getBoundingClientRect().toJSON()));
+    assert.ok(bounds.every(box => box.width >= 40 && box.y === bounds[0].y));
+    assert.ok(bounds[0].right <= bounds[1].left && bounds[1].right <= bounds[2].left);
     await collection.getByText('꼬리 끝의 불을 높이 들어 길을 살펴요.', {exact: true}).waitFor();
     assert.equal(await collection.locator('li').count(), 3);
     const filters = page.getByRole('group', {name: '계열 선택'});
@@ -504,17 +522,21 @@ async function checkPet(session) {
       await transact(state => { state.pet = oldPet; });
     }, old);
     await page.reload();
-    await page.locator('#pet-summary-sprite[src$="/cuddler.png"]').evaluate(img => img.decode());
-    assert.deepEqual((await readPet(page)).discovered, old.discovered);
-    assert.match(await page.locator('#pet-collection-count').innerText(), /3 \/ 44/);
+    await page.locator('#pet-summary-sprite[src$="/grass-cuddler-cuddler.png"]').evaluate(img => img.decode());
+    assert.equal(await page.locator('#pet').getAttribute('data-preference'), 'affection');
+    const migrated = ['egg', 'grass-hamster', 'grass-cuddler-cuddler'];
+    assert.deepEqual((await readPet(page)).discovered, migrated);
+    assert.match(await page.locator('#pet-collection-count').innerText(), /3 \/ 40/);
     await openCollection.click();
-    await collection.locator('[data-discovered-form="cuddler"]').getByText('돌보는 중').waitFor();
+    await collection.locator('[data-discovered-form="grass-cuddler-cuddler"]').getByText('돌보는 중').waitFor();
+    assert.equal(await collection.locator('[data-discovered-form="grass-cuddler-cuddler"] img').count(), 2);
+    assert.equal(await page.locator('[data-group="legacy"]').count(), 0);
     await page.keyboard.press('Escape');
     await action('newEgg');
     await confirmNewEgg(page);
     await page.locator('#pet-habitat[data-form="egg"]').waitFor({state:'attached'});
     assert.equal((await readPet(page)).lineage, 'fire');
-    assert.deepEqual((await readPet(page)).discovered, old.discovered);
+    assert.deepEqual((await readPet(page)).discovered, migrated);
     console.log('PASS  three-button menus, cancel and commit ball game, fire pet care, two timed stages, reaction image, cross-tab persistence, memo reading, legacy pets, collection and responsive layout');
   } finally {
     await peer.close();
