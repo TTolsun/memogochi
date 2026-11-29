@@ -89,9 +89,10 @@ export const PET_TICK_MS = 20 * 60_000;
 export const PET_HATCH_MS = 2 * 60_000;
 export const PET_FIRST_GROWTH_MS = 30 * 60_000;
 export const PET_SECOND_GROWTH_MS = 24 * 60 * 60_000;
+const FINAL_STAGE_MS = 24 * 60 * 60_000;
 
 const FAMILY_KEYS = Object.keys(PET_FAMILIES);
-const STAGE_DURATIONS = [PET_HATCH_MS, PET_FIRST_GROWTH_MS, PET_SECOND_GROWTH_MS];
+const STAGE_DURATIONS = [PET_HATCH_MS, PET_FIRST_GROWTH_MS, PET_SECOND_GROWTH_MS, FINAL_STAGE_MS];
 const SEED_SPACE = 2 ** 32;
 const HABIT_SCORE_MAX = Number.MAX_SAFE_INTEGER;
 const BRANCHES = { play: 'runner', explore: 'scout', affection: 'cuddler' };
@@ -175,16 +176,20 @@ function advance(pet, now) {
   }
   if (elapsed <= 0) return;
   pet.tickAt += elapsed * PET_TICK_MS;
-  // After a long absence, keep the pet recoverable and bound the catch-up work.
+  // Quiet ticks settle toward a rested pet with room for one meal.
+  // Even an old, depleted save reaches those levels within the last 72 ticks.
   for (let index = Math.min(elapsed, 72) - 1; index >= 0; index -= 1) {
     const tick = pet.tickAt - index * PET_TICK_MS;
     const asleep = tick > pet.sleepStartedAt && tick <= pet.sleepUntil;
-    pet.hunger = clamp(pet.hunger + (asleep ? 1 : 8));
-    if (!asleep) pet.energy = clamp(pet.energy - (isNight(tick) ? 9 : 5));
-    pet.happiness = clamp(pet.happiness - (asleep ? 1 : 4));
-    if (pet.digestion > 0 && --pet.digestion === 0) pet.poop = Math.min(3, pet.poop + 1);
-    if (pet.hunger >= (asleep ? 90 : 75) || pet.poop >= 2) pet.health = Math.max(15, pet.health - 5);
-    else if (asleep && pet.hunger <= 55) pet.health = clamp(pet.health + 2);
+    pet.hunger += Math.min(asleep ? 1 : 4, Math.max(-4, 56 - pet.hunger));
+    if (!asleep && pet.energy < 76) pet.energy = Math.min(76, pet.energy + 5);
+    pet.happiness += Math.min(3, Math.max(-1, 72 - pet.happiness));
+    if (pet.digestion > 0) {
+      pet.digestion--;
+      pet.poop = Math.min(3, pet.poop + 1);
+    } else if (pet.poop > 0) pet.poop--;
+    if (pet.hunger >= 75) pet.health = Math.max(15, pet.health - 2);
+    else pet.health = clamp(pet.health + 3);
   }
 }
 
@@ -230,6 +235,7 @@ function growthDeadline(pet) {
 }
 
 function growthProgress(pet, now) {
+  if (PET_FORM_DETAILS[pet.form].stage === 3) return 100;
   const duration = STAGE_DURATIONS[PET_FORM_DETAILS[pet.form].stage];
   return duration ? Math.floor(clamp(100 * (now - pet.startedAt) / duration)) : 100;
 }
@@ -267,22 +273,26 @@ function mature(pet, now) {
   return event;
 }
 
-function settle(pet, now) {
+function settle(value, now) {
+  const pet = { ...value, discovered: [...value.discovered] };
   let event = null;
   for (let deadline = growthDeadline(pet); Number.isFinite(deadline) && deadline <= now; deadline = growthDeadline(pet)) {
     pet.growthSeed ??= seedForExistingPet(pet);
+    if (PET_FORM_DETAILS[pet.form].stage === 3) {
+      // Every tab sees the same successor. After an absence, give the returning user the full egg stage.
+      const roll = mixSeed(pet.growthSeed + seedForExistingPet(pet) + 1) / SEED_SPACE;
+      return { pet: adoptEgg(now, () => roll, pet.discovered), event: '정원에 새 알이 왔어요.' };
+    }
     advance(pet, deadline);
     event = mature(pet, deadline);
   }
   advance(pet, now);
-  return event;
+  return { pet, event };
 }
 
 export function petEvolution(pet, now = Date.now()) {
   if (!pet || growthDeadline(pet) > now) return null;
-  const next = { ...pet, discovered: [...pet.discovered] };
-  const event = settle(next, now);
-  return event ? { pet: next, event } : null;
+  return settle(pet, now);
 }
 
 function actionList(pet, now) {
@@ -306,8 +316,7 @@ function actionList(pet, now) {
 
 export function petView(pet, now = Date.now()) {
   if (!pet) return null;
-  const next = { ...pet, discovered: [...pet.discovered] };
-  settle(next, now);
+  const { pet: next } = settle(pet, now);
   const needs = [];
   if (next.hunger >= 55) needs.push('feed');
   if (next.happiness <= 30) needs.push('play');
@@ -318,7 +327,8 @@ export function petView(pet, now = Date.now()) {
   return {
     ...next, stage: PET_FORM_DETAILS[next.form].stage,
     lineage: next.form === 'egg' ? undefined : next.lineage ?? 'legacy',
-    nextGrowthAt: Number.isFinite(deadline) ? deadline : null,
+    nextGrowthAt: PET_FORM_DETAILS[next.form].stage < 3 && Number.isFinite(deadline) ? deadline : null,
+    farewellAt: PET_FORM_DETAILS[next.form].stage === 3 && Number.isFinite(deadline) ? deadline : null,
     sleeping: next.sleepUntil > now, night: isNight(now),
     growth: growthProgress(next, now), needs, available: actionList(next, now)
   };
@@ -330,8 +340,7 @@ export function applyPetAction(state, action, now = Date.now(), random = Math.ra
     state.pet = adoptEgg(now, random);
     return { changed: true, event: '따뜻한 알을 데려왔어요.' };
   }
-  const pet = { ...state.pet, discovered: [...state.pet.discovered] };
-  const evolution = settle(pet, now);
+  const { pet, event: evolution } = settle(state.pet, now);
   if (!actionList(pet, now).includes(action)) {
     if (evolution) state.pet = pet;
     return { changed: Boolean(evolution), event: evolution || '' };
@@ -424,8 +433,7 @@ export function petSubject(name) {
 export function applyMemoCare(state, kind, date, now = Date.now()) {
   const key = MEMO_CARE_DATES[kind];
   if (!state.pet || !key) return '';
-  const pet = { ...state.pet, discovered: [...state.pet.discovered] };
-  const evolution = settle(pet, now);
+  const { pet, event: evolution } = settle(state.pet, now);
   if (pet.form === 'egg' || pet[key] === date) {
     if (evolution) state.pet = pet;
     return '';

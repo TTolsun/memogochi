@@ -159,7 +159,8 @@ async function checkGrowthStability() {
     const state = {};
     applyPetAction(state, 'adopt', noon, () => i / 90);
     const egg = structuredClone(state.pet);
-    const absentUntil = finalAt + 72 * 60 * MINUTE;
+    const farewell = finalAt + 24 * 60 * MINUTE;
+    const absentUntil = farewell - 1;
     const absent = petEvolution(egg, absentUntil).pet;
     const warm = petEvolution(petEvolution(petEvolution(egg, hatchedAt).pet, firstAt).pet, finalAt).pet;
     assert.equal(absent.form, warm.form);
@@ -171,6 +172,16 @@ async function checkGrowthStability() {
     absentFirst.add(absent.discovered[2]);
     absentFinal.add(absent.form.split('-').at(-1));
     assert.equal(state.pet.form, 'egg', 'projecting a long absence leaves the original record intact');
+
+    for (const returnAt of [farewell, finalAt + 72 * 60 * MINUTE]) {
+      const successor = petEvolution(egg, returnAt).pet;
+      assert.equal(successor.form, 'egg');
+      assert.equal(successor.startedAt, returnAt);
+      assert.deepEqual(successor.discovered, warm.discovered);
+      assert.deepEqual(petEvolution(warm, returnAt).pet, successor);
+      assert.equal(petEvolution(successor, returnAt), null);
+      assert.equal(petView(successor, returnAt + HATCH_MS).stage, 1);
+    }
 
     applyPetAction(state, 'play', hatchedAt);
     applyPetAction(state, 'explore', hatchedAt);

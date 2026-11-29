@@ -149,9 +149,9 @@ export function bindPet(change, saveError, editorReturn) {
     current = value;
     const now = Date.now();
     const pet = petView(current, now);
-    const evolved = pet?.form !== current?.form;
+    const evolved = pet?.form !== current?.form || pet?.startedAt !== current?.startedAt;
     if (evolved && !pending && now >= retryGrowthAt) void saveGrowth();
-    scheduleGrowth(evolved && !pending ? retryGrowthAt : pet?.nextGrowthAt, now);
+    scheduleGrowth(evolved && !pending ? retryGrowthAt : pet?.nextGrowthAt ?? pet?.farewellAt, now);
     const form = pet?.form || 'egg';
     const stage = pet?.stage ?? (form === 'egg' ? 0 : form === 'baby' ? 1 : 3);
     const motion = habitat.dataset.motion;
