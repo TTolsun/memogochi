@@ -25,10 +25,9 @@ const FORMAT_DAY = new Intl.DateTimeFormat('ko-KR', { month: 'long', day: 'numer
 
 function keysFor(pet) {
   if (!pet) return ['egg'];
+  if (pet.form === 'memorial') return ['restart'];
   if (pet.form === 'egg') return ['egg', 'status'];
-  const keys = ['food', 'activity', 'clean', 'lamp', 'heal', 'status'];
-  if (pet.available.includes('newEgg')) keys.push('restart');
-  return keys;
+  return ['food', 'activity', 'clean', 'lamp', 'heal', 'status'];
 }
 
 // Both sprites use object-fit: contain. The miniature centers the art; the full sprite rests on the floor.
@@ -107,8 +106,7 @@ export function bindPetDevice(act, editorReturn, startGame) {
     const screen = habitat.getBoundingClientRect();
     if (lifting) {
       // Remember the idle pose so the overlay stays put while the pet plays or changes panels.
-      const spriteBox = element('pet-sprite-button').getBoundingClientRect();
-      faceHeightFraction = (faceY(spriteBox, element('pet-sprite'), true) - screen.top) / (screen.height || 1);
+      faceHeightFraction = (gardenFocus().y - screen.top) / (screen.height || 1);
     }
     const faceX = screen.left + screen.width / 2;
     const faceTop = screen.top + screen.height * faceHeightFraction;
@@ -128,13 +126,18 @@ export function bindPetDevice(act, editorReturn, startGame) {
     popover.style.top = `${top}px`;
   }
 
+  function gardenFocus() {
+    const memorial = pet?.form === 'memorial';
+    const image = element(memorial ? 'pet-memorial' : 'pet-sprite');
+    const box = (memorial ? image : element('pet-sprite-button')).getBoundingClientRect();
+    return { x: box.left + box.width / 2, y: faceY(box, image, true) };
+  }
+
   function animateDevice(direction) {
     const mini = trigger.getBoundingClientRect();
     const full = shell.getBoundingClientRect();
     const box = popover.getBoundingClientRect();
-    const sprite = element('pet-sprite-button').getBoundingClientRect();
-    const x = sprite.left + sprite.width / 2;
-    const y = faceY(sprite, element('pet-sprite'), true);
+    const { x, y } = gardenFocus();
     popover.style.transformOrigin = `${x - box.left}px ${y - box.top}px`;
     const scale = mini.width / full.width;
     // Scaling around the face moves the shell edges. Land them on the miniature.
