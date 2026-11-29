@@ -42,6 +42,26 @@ async function checkPetClock() {
   assert.equal(petView(state.pet, evening + PET_TICK_MS).sleeping, true);
   assert.equal(petView(state.pet, morning).sleeping, false);
   assert.ok(petView(state.pet, evening + PET_TICK_MS).energy > state.pet.energy);
+  const tired = {...legacyPet(noon, 'grass-runner-runner', ['egg', 'grass-runner-runner']), lineage: 'grass'};
+  Object.assign(tired, {energy: 0, hunger: 100, health: 15, happiness: 0, poop: 3, digestion: 1});
+  const farewell = noon + 24 * 60 * MINUTE;
+  for (const later of [noon + 18 * 60 * MINUTE, farewell - 1]) {
+    const rested = petView(tired, later);
+    assert.equal(rested.form, tired.form);
+    assert.deepEqual(rested.needs, ['feed']);
+    assert.ok(rested.available.includes('play'));
+    assert.equal(rested.health, 100);
+    const returned = {pet: tired};
+    assert.ok(applyPetAction(returned, 'feed', later).changed);
+    assert.deepEqual(petView(returned.pet, later).needs, []);
+  }
+  for (const later of [farewell, noon + 7 * 24 * 60 * MINUTE]) {
+    const successor = petView(tired, later);
+    assert.equal(successor.form, 'egg');
+    assert.equal(successor.hunger, 0);
+    assert.deepEqual(successor.needs, []);
+    assert.ok(!successor.available.includes('feed'));
+  }
   console.log('PASS  automatic two-minute hatching, digestion, cleaning and overnight sleep');
 }
 
@@ -441,7 +461,15 @@ async function checkPet(session) {
     assert.equal(await collection.locator('li[data-discovered-form="egg"]').count(), 1);
     await page.setViewportSize({width: 320, height: 520});
     await filters.getByRole('button', {name: '불 강아지'}).click();
-    assert.equal(await collection.evaluate(book => book.scrollWidth <= book.clientWidth), true);
+    for (const width of [320, 861, 1280]) {
+      await page.setViewportSize({width, height: 840});
+      const entry = collection.locator('[data-discovered-form="fire-runner-scout"]');
+      const singleLine = node => node.getBoundingClientRect().height <= parseFloat(getComputedStyle(node).lineHeight) + 1;
+      assert.ok(await entry.locator('.collection-path').evaluate(singleLine), 'growth path fits at ' + width);
+      assert.equal(await entry.locator('img').evaluateAll(images => new Set(images.map(img => img.getBoundingClientRect().top)).size), 1);
+      if (width === 1280) assert.ok(await entry.locator('.collection-description').evaluate(singleLine));
+      assert.ok(await collection.evaluate(book => book.scrollWidth <= book.clientWidth));
+    }
     await openCollection.click();
     assert.equal(await collection.isVisible(), false);
     await page.setViewportSize({width: 1280, height: 840});
