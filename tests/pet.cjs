@@ -42,6 +42,18 @@ async function checkPetClock() {
   assert.equal(petView(state.pet, evening + PET_TICK_MS).sleeping, true);
   assert.equal(petView(state.pet, morning).sleeping, false);
   assert.ok(petView(state.pet, evening + PET_TICK_MS).energy > state.pet.energy);
+  const tired = {...legacyPet(noon, 'grass-runner-runner', ['egg', 'grass-runner-runner']), lineage: 'grass'};
+  Object.assign(tired, {energy: 0, hunger: 100, health: 15, happiness: 0, poop: 3, digestion: 1});
+  for (const days of [1, 7]) {
+    const later = noon + days * SECOND_GROWTH_MS;
+    const rested = petView(tired, later);
+    assert.deepEqual(rested.needs, ['feed']);
+    assert.ok(rested.available.includes('play'));
+    assert.equal(rested.health, 100);
+    const returned = {pet: tired};
+    assert.ok(applyPetAction(returned, 'feed', later).changed);
+    assert.deepEqual(petView(returned.pet, later).needs, []);
+  }
   console.log('PASS  automatic two-minute hatching, digestion, cleaning and overnight sleep');
 }
 
@@ -433,8 +445,10 @@ async function checkPet(session) {
     assert.equal(await page.locator('#pet-memo-excerpt').textContent(), memo);
     assert.equal((await readPet(page)).memoVisits, 1);
 
-    for (let i = 0; i < 2; i++) {
-      await play();
+    for (const catchBall of [false, true]) {
+      await action('play');
+      await finishBallGame(page, catchBall);
+      if (!catchBall) await page.locator('#pet-status').getByText(/손등에 툭/).waitFor();
       await closeGame();
     }
     assert.equal((await readPet(page)).play, 6);
@@ -452,7 +466,8 @@ async function checkPet(session) {
     assert.equal((await readPet(page)).play, 0);
     assert.ok((await readPet(peer)).discovered.includes('fire-runner'));
     for (let i = 0; i < 3; i++) await action('explore');
-    await page.locator('#pet-status').getByText(/^(오늘의 바람을 들어줬어요\. )?정원 탐색을 마쳤어요\.$/).waitFor();
+    const lastFind = (await readPet(page)).finds.at(-1);
+    await page.locator('#pet-habitat[data-discovery="' + lastFind.item + '"]').waitFor();
     await page.locator('#pet-habitat[data-preview="true"]').waitFor();
     await page.locator('#pet-sprite[src$="fire-runner-habit-explore.png"]').evaluate(img => img.decode());
     assert.equal((await readPet(page)).explore, 6);
@@ -495,7 +510,7 @@ async function checkPet(session) {
     assert.ok(wake > startedAt + finalGrowth);
     await later(wake - startedAt);
     await play();
-    await page.locator('#pet-status').getByText(/^(오늘의 바람을 들어줬어요\. )?공놀이를 마쳤어요\.$/).waitFor();
+    await page.locator('#pet-status').getByText(/봉홧불이가 멈춰 서서/).waitFor();
     await page.locator('#pet-habitat[data-reaction="beacon"]').waitFor();
     await page.locator('#pet-sprite[src$="fire-runner-scout-play.png"]').evaluate(img => img.decode());
     await closeGame();
@@ -529,7 +544,7 @@ async function checkPet(session) {
     await page.locator('#pet-path').getByText('불뭉이 → 잿코 → 펄럭귀').waitFor();
     await petButton(page, 'c');
     await play();
-    await page.locator('#pet-status').getByText(/^(오늘의 바람을 들어줬어요\. )?공놀이를 마쳤어요\.$/).waitFor();
+    await page.locator('#pet-status').getByText(/펄럭귀가 귀를 활짝/).waitFor();
     await page.locator('#pet-habitat[data-reaction="flutter"]').waitFor();
     await page.locator('#pet-sprite[src$="fire-scout-runner-play.png"]').evaluate(img => img.decode());
     await closeGame();

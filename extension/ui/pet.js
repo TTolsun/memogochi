@@ -1,17 +1,13 @@
 import { petView, applyPetAction, petEvolution, dominantPetHabit, cherishGoal, PET_FORM_DETAILS } from '../pet.js';
 import { element } from './dom.js';
+import { FINDS, rememberedFind } from '../pet-finds.js';
 import { bindPetCollection, familyPath, STAGE_NAMES } from './pet-collection.js';
 import { bindPetDevice } from './pet-device.js';
 import { FAMILY_NAMES, familyHabit, familyPrecursor, familyReaction } from './pet-family-motion.js';
 
 const METERS = ['hunger', 'happiness', 'energy', 'health', 'growth'];
 const MAX_TIMEOUT_DELAY = 2_147_483_647;
-const CARE_STATUS = {
-  feed: '밥을 줬어요.', snack: '간식을 줬어요.', play: '공놀이를 마쳤어요.',
-  explore: '정원 탐색을 마쳤어요.', pet: '쓰다듬었어요.', clean: '청소했어요.',
-  sleep: '재웠어요.', wake: '깨웠어요.', heal: '치료했어요.'
-};
-const EFFECTS = { feed: '♪', snack: '♪', play: '✦', explore: '✧', clean: '✧', sleep: 'z z', wake: '☀', heal: '✚', pet: '♥', memo: '♥' };
+const EFFECTS = { feed: '🍚', snack: '♪', play: '✦', explore: '✧', clean: '✧', sleep: 'z z', wake: '☀', heal: '✚', pet: '♥', memo: '♥' };
 const BABY_POSES = { feed: 'feed', snack: 'feed', play: 'play', explore: 'explore', pet: 'pet', memo: 'pet' };
 const FIRE_PUP_HABITS = {
   play: { action: 'play', reaction: 'pup-tap' },
@@ -111,7 +107,12 @@ export function bindPet(change, saveError, editorReturn) {
   const habitat = element('pet-habitat');
   const sprite = element('pet-sprite');
   const spriteButton = element('pet-sprite-button');
-  const device = bindPetDevice(act, editorReturn);
+  const device = bindPetDevice(act, editorReturn, () => {
+    rest = undefined;
+    clearEffect();
+    status.textContent = '';
+    render(current);
+  });
   const collection = bindPetCollection();
   const status = element('pet-status');
   const meters = METERS.map(key => [key, element('pet-' + key)]);
@@ -127,6 +128,7 @@ export function bindPet(change, saveError, editorReturn) {
   let greeted;
   // The pose of the last care action stays on screen until the next action or a change in the pet's state.
   let rest;
+  let offeredFind;
 
   function scheduleGrowth(at, now) {
     if (at === scheduledGrowth) return;
@@ -173,6 +175,21 @@ export function bindPet(change, saveError, editorReturn) {
     needSymbol.dataset.wish = String(Boolean(pet?.wish) && !(stage > 1 && ADULT_NEED_SYMBOLS[pet.needs[0]]));
     needSymbol.hidden = !needSymbol.textContent;
     const name = pet ? formName(form) : '낯선 알';
+    offeredFind = !pet?.sleeping && rememberedFind(pet, now);
+    const souvenir = element('pet-souvenir');
+    const remember = element('pet-remember');
+    souvenir.hidden = remember.hidden = !offeredFind;
+    remember.disabled = Boolean(pending);
+    if (offeredFind) {
+      const item = FINDS[offeredFind.item];
+      const art = `art/finds/${offeredFind.item}.png`;
+      if (souvenir.getAttribute('src') !== art) souvenir.setAttribute('src', art);
+      const place = item.place === 'water' ? '물가' : '풀숲';
+      remember.textContent = `${offeredFind.when} ${place}에서 찾은 ${item.name} · 함께 보기`;
+    } else {
+      souvenir.removeAttribute('src');
+      remember.textContent = '';
+    }
     element('pet-name').textContent = name;
     element('pet-lcd-name').textContent = name;
     const stageLabel = element('pet-stage-label');
@@ -241,10 +258,11 @@ export function bindPet(change, saveError, editorReturn) {
     delete habitat.dataset.motion;
     delete habitat.dataset.reaction;
     delete habitat.dataset.preview;
+    delete habitat.dataset.discovery;
     element('pet-effect').textContent = '';
   }
 
-  function showEffect(action, reaction, preview = false, followUp) {
+  function showEffect(action, reaction, preview = false, followUp, discovery) {
     clearEffect();
     lastHabit = Date.now();
     // Restart the animation when the same action was just used.
@@ -252,8 +270,15 @@ export function bindPet(change, saveError, editorReturn) {
     habitat.dataset.motion = action;
     if (reaction) habitat.dataset.reaction = reaction;
     if (preview) habitat.dataset.preview = 'true';
+    if (discovery) habitat.dataset.discovery = discovery;
     const characterPlay = action === 'play' && FAMILY_NAMES[PET_FORM_DETAILS[current?.form]?.lineage];
-    element('pet-effect').textContent = characterPlay || preview ? '' : EFFECTS[action] || '✦';
+    const effect = element('pet-effect');
+    if (discovery) {
+      const art = new Image();
+      art.alt = '';
+      art.src = `art/finds/${discovery}.png`;
+      effect.replaceChildren(art);
+    } else effect.textContent = characterPlay || preview ? '' : EFFECTS[action] || '✦';
     render(current);
     effectTimer = setTimeout(() => {
       clearEffect();
@@ -305,12 +330,12 @@ export function bindPet(change, saveError, editorReturn) {
     if (!document.hidden && device.isIdle()) showEffect('evolve');
   }
 
-  async function act(action, gameOwner) {
+  async function act(action, gameOwner, choice) {
     if (!active || pending) return;
     const request = {};
     pending = request;
     render(current);
-    const roll = action === 'adopt' || action === 'newEgg' ? Math.random() : undefined;
+    const roll = ['adopt', 'newEgg', 'explore'].includes(action) ? Math.random() : undefined;
     try {
       let result;
       let previousForm;
@@ -324,15 +349,17 @@ export function bindPet(change, saveError, editorReturn) {
           result = { changed: false, event: '펫 상태가 바뀌어 이번 공놀이를 기록하지 못했어요.' };
           return false;
         }
-        result = applyPetAction(state, action, now, roll === undefined ? undefined : () => roll);
+        result = applyPetAction(state, action, now, roll === undefined ? undefined : () => roll, choice);
         return result.changed;
       });
       if (pending !== request) return;
-      if (result.changed && previousForm && current?.form !== previousForm && action !== 'newEgg') {
+      if (result.changed && !result.discovery && previousForm && current?.form !== previousForm && action !== 'newEgg') {
         showEvolution(previousForm, result.event, (current?.cherished?.length ?? 0) > previousCherished);
       } else {
         if (result.changed) {
-          status.textContent = (result.wished ? '오늘의 바람을 들어줬어요. ' : '') + (CARE_STATUS[action] ?? result.event);
+          const reactionText = gameOwner?.hits === 0
+            ? '공을 주워 와서 손등에 툭 밀어 줬어요. 한 번 더 던져 줄까요?' : result.event;
+          status.textContent = (result.wished ? '오늘의 바람을 들어줬어요. ' : '') + reactionText;
           const [habitAction, motion] = FIRE_MOTIONS[current?.form] || [];
           const next = action === 'explore' || action === 'pet'
             ? precursor(current?.form, action === 'pet' ? 'affection' : action) : undefined;
@@ -340,7 +367,7 @@ export function bindPet(change, saveError, editorReturn) {
             ? PLAY_MOTIONS[current?.form] || (motion && 'dash') : action === habitAction ? motion : undefined);
           const cueAfterPlay = action === 'play' && PET_FORM_DETAILS[current?.form]?.stage === 2;
           rest = { motion: action, preview: Boolean(next), form: current?.form };
-          showEffect(action, next?.reaction || reaction, Boolean(next), cueAfterPlay);
+          showEffect(action, next?.reaction || reaction, Boolean(next), cueAfterPlay, result.discovery);
         } else {
           status.textContent = result.event || '펫 상태가 바뀌었어요. 지금 할 수 있는 행동을 골라 주세요.';
         }
@@ -358,6 +385,9 @@ export function bindPet(change, saveError, editorReturn) {
   spriteButton.addEventListener('click', () => {
     if (device.isIdle()) act('pet');
   });
+  element('pet-remember').addEventListener('click', () => {
+    if (device.isIdle() && offeredFind) void act('remember', undefined, offeredFind);
+  });
   document.addEventListener('visibilitychange', () => {
     if (active && !document.hidden) render(current);
   });
@@ -373,6 +403,12 @@ export function bindPet(change, saveError, editorReturn) {
 
   function reset() {
     active = false;
+    offeredFind = undefined;
+    element('pet-souvenir').removeAttribute('src');
+    for (const id of ['pet-remember', 'pet-souvenir']) {
+      element(id).hidden = true;
+      element(id).textContent = '';
+    }
     current = pending = undefined;
     scheduleGrowth(undefined, Date.now());
     device.reset();

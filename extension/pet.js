@@ -1,4 +1,5 @@
 import { WATER_FORMS, GRASS_FORMS } from './pet-family-forms.js';
+import { FINDS, FAMILIAR_PLAY, exploreGarden, rememberedFind, validateFinds } from './pet-finds.js';
 
 export const PET_FORM_DETAILS = {
   egg: { name: '알', stage: 0, description: '정원에 처음 데려온 알이에요.' },
@@ -187,6 +188,15 @@ export function validatePet(value) {
   if (value.lineage === undefined || value.lineage === 'legacy') clean.lineage = 'grass';
   clean.form = RETIRED_FORMS.get(value.form) ?? value.form;
   clean.discovered = currentForms(value.discovered);
+  if (value.finds !== undefined) clean.finds = validateFinds(value.finds);
+  if (value.familiarFinds !== undefined) {
+    const items = value.familiarFinds;
+    if (!Array.isArray(items) || items.length > Object.keys(FINDS).length || new Set(items).size !== items.length
+        || !items.every(item => typeof item === 'string' && Object.hasOwn(FINDS, item))) {
+      throw new Error('펫이 기억하는 물건이 올바르지 않습니다.');
+    }
+    clean.familiarFinds = [...items];
+  }
   if (value.growthSeed === undefined) delete clean.growthSeed;
   return clean;
 }
@@ -210,21 +220,18 @@ function advance(pet, now) {
     const tick = pet.tickAt - index * PET_TICK_MS;
     rest(pet, tick);
     const asleep = tick > pet.sleepStartedAt && tick <= pet.sleepUntil;
-    const even = Math.floor(tick / PET_TICK_MS) % 2 === 0;
-    pet.hunger = clamp(pet.hunger + (asleep ? Number(even) : 1));
-    if (!asleep) {
-      pet.energy = clamp(pet.energy - (isNight(tick) ? 3 : 2));
-      pet.happiness = clamp(pet.happiness - Number(even) - Number(pet.hunger >= 75));
-    }
-    if (pet.digestion > 0 && --pet.digestion === 0) pet.poop = Math.min(3, pet.poop + 1);
-    if (pet.hunger >= (asleep ? 90 : 75) || pet.poop >= 2) {
-      pet.health = Math.max(15, pet.health - 1);
-      pet.care = Math.max(0, pet.care - 1);
-    } else if (asleep && pet.hunger <= 55) pet.health = clamp(pet.health + 2);
-    if (!asleep && pet.energy === 0) {
+    pet.hunger += Math.min(asleep ? 1 : 4, Math.max(-4, 56 - pet.hunger));
+    if (!asleep && pet.energy <= 4) {
       pet.sleepStartedAt = pet.sleepTickAt = tick;
       pet.sleepUntil = sleepEnd(tick);
-    }
+    } else if (!asleep && pet.energy < 76) pet.energy = Math.min(76, pet.energy + 5);
+    pet.happiness += Math.min(3, Math.max(-1, 72 - pet.happiness));
+    if (pet.digestion > 0) {
+      pet.digestion--;
+      pet.poop = Math.min(3, pet.poop + 1);
+    } else if (pet.poop > 0) pet.poop--;
+    if (pet.hunger >= 75) pet.health = Math.max(15, pet.health - 2);
+    else pet.health = clamp(pet.health + 3);
   }
   rest(pet, now);
 }
@@ -343,6 +350,7 @@ function actionList(pet, now) {
     pet: true
   };
   const actions = CARE_ACTIONS.filter(action => ready[action]);
+  if (rememberedFind(pet, now)) actions.push('remember');
   actions.push('memo');
   if (PET_FORM_DETAILS[pet.form].stage === 3) actions.push('newEgg');
   return actions;
@@ -387,7 +395,7 @@ export function petView(pet, now = Date.now()) {
   };
 }
 
-export function applyPetAction(state, action, now = Date.now(), random = Math.random) {
+export function applyPetAction(state, action, now = Date.now(), random = Math.random, choice) {
   if (!state.pet) {
     if (action !== 'adopt') return { changed: false, event: '' };
     state.pet = adoptEgg(now, random);
@@ -404,6 +412,9 @@ export function applyPetAction(state, action, now = Date.now(), random = Math.ra
     return { changed: Boolean(evolution), event: evolution || '펫이 글을 읽는 동안 곁에 앉았어요.' };
   }
   let event;
+  let discovery;
+  const form = PET_FORM_DETAILS[pet.form];
+  const subject = petSubject(form.name);
   if (action === 'newEgg') {
     state.pet = adoptEgg(now, random, pet.discovered);
     if (pet.cherished) state.pet.cherished = [...pet.cherished];
@@ -421,12 +432,12 @@ export function applyPetAction(state, action, now = Date.now(), random = Math.ra
       pet.hunger = clamp(pet.hunger - 32);
       if (pet.digestion > 0) pet.poop = Math.min(3, pet.poop + 1);
       pet.digestion = 1;
-      event = pet.hunger >= 40 ? '펫이 밥그릇을 싹 비웠어요. 아직 배가 고파 보여요.' : '펫이 밥을 다 먹고 입가를 핥았어요.';
+      event = pet.hunger >= 40 ? `${subject} 밥그릇을 싹 비웠어요. 아직 배가 고파 보여요.` : `${subject} 밥을 다 먹고 입가를 핥았어요.`;
       break;
     case 'snack':
       pet.hunger = clamp(pet.hunger - 8);
       pet.happiness = clamp(pet.happiness + 12);
-      event = '펫이 간식을 한입씩 오물오물 씹었어요.';
+      event = `${subject} 간식을 한입씩 오물오물 씹었어요.`;
       break;
     case 'play':
       pet.energy = clamp(pet.energy - 18);
@@ -436,36 +447,55 @@ export function applyPetAction(state, action, now = Date.now(), random = Math.ra
       event = PET_FORM_DETAILS[pet.form].ballReaction
         ?? (pet.energy < 18 ? '펫이 공을 물고 돌아오더니 바닥에 털썩 앉았어요.' : '펫이 통통 튀는 공을 쫓아갔어요!');
       break;
-    case 'explore':
+    case 'explore': {
+      const place = choice ?? 'grass';
+      if (place !== 'grass' && place !== 'water') return { changed: false, event: '' };
       pet.energy = clamp(pet.energy - 10);
       pet.happiness = clamp(pet.happiness + 12);
       pet.explore = scoreHabit(pet.explore);
-      event = PET_FORM_DETAILS[pet.form].exploreReaction
-        ?? (pet.explore % 4 === 0 ? '펫이 바스락거리는 잎을 한 장 뒤집었어요.' : '펫이 바닥을 킁킁거리다가 씨앗 하나를 찾았어요.');
+      discovery = exploreGarden(pet, place, now, random);
+      const item = FINDS[discovery];
+      event = form.lineage === place && form.exploreReaction && pet.explore === 2
+        ? `${form.exploreReaction} 돌아오는 길에 ${item.name} 하나도 챙겼어요.` : `${subject} ${item.found}`;
       break;
+    }
+    case 'remember': {
+      const find = rememberedFind(pet, now);
+      if (!find || find.at !== choice?.at || find.item !== choice.item) return { changed: false, event: '' };
+      discovery = find.item;
+      pet.finds = pet.finds.map(entry => entry.at === find.at && entry.item === find.item
+        ? { ...entry, shared: true } : entry);
+      const familiar = pet.familiarFinds || [];
+      const known = familiar.includes(discovery);
+      if (!known) pet.familiarFinds = [...familiar, discovery];
+      event = `${subject} ${known ? FAMILIAR_PLAY[discovery] : FINDS[discovery].shared}`;
+      break;
+    }
     case 'clean':
       pet.poop = 0;
-      event = '방을 말끔히 치웠어요.';
+      event = `${subject} 말끔해진 자리를 한 바퀴 돌고 앞발을 쭉 뻗었어요.`;
       break;
     case 'sleep':
       pet.sleepStartedAt = now;
       pet.sleepTickAt = now;
       pet.sleepUntil = sleepEnd(now);
-      event = isNight(now) ? '펫이 몸을 동그랗게 말고 아침까지 잠들었어요.' : '펫이 눈을 감고 낮잠을 자기 시작했어요.';
+      event = isNight(now) ? `${subject} 몸을 동그랗게 말고 아침까지 잠들었어요.` : `${subject} 눈을 감고 낮잠을 자기 시작했어요.`;
       break;
     case 'wake':
       pet.sleepUntil = Math.max(pet.sleepTickAt, now);
-      event = pet.energy <= 30 ? '펫이 눈을 비볐어요. 여전히 졸려 보여요.' : '펫이 눈을 뜨고 기지개를 켰어요.';
+      event = pet.energy <= 30 ? `${subject} 눈을 비볐어요. 여전히 졸려 보여요.` : `${subject} 눈을 뜨고 기지개를 켰어요.`;
       break;
     case 'heal':
       pet.health = clamp(pet.health + 35);
-      event = '펫이 한결 편안해졌어요.';
+      event = `${subject} 한결 편안해졌어요.`;
       break;
     case 'pet':
       pet.happiness = clamp(pet.happiness + 7);
       pet.affection = scoreHabit(pet.affection);
-      event = PET_FORM_DETAILS[pet.form].petReaction
-        ?? (pet.form === 'egg' ? '알이 손길에 살짝 흔들렸어요.' : '펫이 손길에 눈을 감았어요.');
+      if (pet.form === 'egg') event = '알이 손길에 살짝 흔들렸어요.';
+      else if (pet.energy <= 30) event = `${subject} 손바닥에 턱을 괴고 눈을 반쯤 감았어요.`;
+      else if (pet.affection % 4 === 0) event = `손을 떼자 ${subject} 한 뼘 다가와 손등에 이마를 댔어요.`;
+      else event = form.petReaction ?? `${subject} 손길을 따라 고개를 기울였어요.`;
       break;
     case 'memo':
       pet.happiness = clamp(pet.happiness + 5);
@@ -479,7 +509,7 @@ export function applyPetAction(state, action, now = Date.now(), random = Math.ra
     pet.care = clamp(pet.care + 8);
   }
   state.pet = pet;
-  return { changed: true, event: evolution || event, wished };
+  return { changed: true, event: discovery ? event : evolution || event, discovery, wished };
 }
 
 // The care a growing pet needs before its next form counts as cherished, or undefined once grown.
