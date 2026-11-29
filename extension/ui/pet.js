@@ -1,23 +1,14 @@
-import { petView, applyPetAction, petEvolution, dominantPetHabit, PET_FORM_DETAILS } from '../pet.js';
+import { petView, applyPetAction, petEvolution, dominantPetHabit, cherishGoal, PET_FORM_DETAILS } from '../pet.js';
 import { element } from './dom.js';
+import { FINDS, rememberedFind } from '../pet-finds.js';
 import { bindPetCollection, familyPath, STAGE_NAMES } from './pet-collection.js';
 import { bindPetDevice } from './pet-device.js';
 import { FAMILY_NAMES, familyHabit, familyPrecursor, familyReaction } from './pet-family-motion.js';
 
 const METERS = ['hunger', 'happiness', 'energy', 'health', 'growth'];
 const MAX_TIMEOUT_DELAY = 2_147_483_647;
-const CARE_STATUS = {
-  feed: '밥을 줬어요.', snack: '간식을 줬어요.', play: '공놀이를 마쳤어요.',
-  explore: '정원 탐색을 마쳤어요.', pet: '쓰다듬었어요.', clean: '청소했어요.',
-  sleep: '재웠어요.', wake: '깨웠어요.', heal: '치료했어요.'
-};
-const EFFECTS = { feed: '♪', snack: '♪', play: '✦', explore: '✧', clean: '✧', sleep: 'z z', wake: '☀', heal: '✚', pet: '♥', memo: '♥' };
+const EFFECTS = { feed: '🍚', snack: '♪', play: '✦', explore: '✧', clean: '✧', sleep: 'z z', wake: '☀', heal: '✚', pet: '♥', memo: '♥' };
 const BABY_POSES = { feed: 'feed', snack: 'feed', play: 'play', explore: 'explore', pet: 'pet', memo: 'pet' };
-const HABITS = {
-  play: { action: 'play' },
-  explore: { action: 'explore' },
-  affection: { action: 'pet' }
-};
 const FIRE_PUP_HABITS = {
   play: { action: 'play', reaction: 'pup-tap' },
   explore: { action: 'explore', reaction: 'sniff' },
@@ -73,6 +64,11 @@ const NEEDS = {
 };
 const ADULT_NEEDS = { feed: '배가 고파 보여요.', sleep: '기력이 떨어졌어요.' };
 const ADULT_NEED_SYMBOLS = { feed: '🍎', sleep: '🌙', heal: '🩹', clean: '🧹', play: '🎾' };
+const WISHES = {
+  play: ['🎾', '오늘은 공놀이를 하고 싶어 해요.'],
+  explore: ['🍃', '오늘은 정원을 둘러보고 싶어 해요.'],
+  pet: ['💗', '오늘은 쓰다듬어 주길 바라요.']
+};
 
 function formName(form) {
   return PET_FORM_DETAILS[form]?.name;
@@ -89,6 +85,14 @@ function growthHint(pet) {
   return ACTIVE_HABITS[dominantPetHabit(pet)] || '';
 }
 
+// Shows how close this growth stage is to a cherished evolution, so care has a visible goal.
+function careHint(pet) {
+  const goal = pet && cherishGoal(pet);
+  if (!goal) return '';
+  return pet.care >= goal ? `정성 ${goal}/${goal} · 이대로면 반짝이며 자라요.`
+    : `정성 ${pet.care}/${goal} · 들러서 필요한 걸 챙기고 오늘의 바람을 들어주면 쌓여요.`;
+}
+
 function growthTime(pet, now) {
   if (!Number.isFinite(pet?.nextGrowthAt)) return '완료';
   const remaining = Math.max(0, pet.nextGrowthAt - now);
@@ -99,11 +103,16 @@ function growthTime(pet, now) {
 }
 
 export function bindPet(change, saveError, editorReturn) {
+  const garden = element('pet');
   const habitat = element('pet-habitat');
   const sprite = element('pet-sprite');
-  const summarySprite = element('pet-summary-sprite');
   const spriteButton = element('pet-sprite-button');
-  const device = bindPetDevice(act, editorReturn);
+  const device = bindPetDevice(act, editorReturn, () => {
+    rest = undefined;
+    clearEffect();
+    status.textContent = '';
+    render(current);
+  });
   const collection = bindPetCollection();
   const status = element('pet-status');
   const meters = METERS.map(key => [key, element('pet-' + key)]);
@@ -116,6 +125,10 @@ export function bindPet(change, saveError, editorReturn) {
   let habit;
   let lastHabit = 0;
   let retryGrowthAt = 0;
+  let greeted;
+  // The pose of the last care action stays on screen until the next action or a change in the pet's state.
+  let rest;
+  let offeredFind;
 
   function scheduleGrowth(at, now) {
     if (at === scheduledGrowth) return;
@@ -140,8 +153,7 @@ export function bindPet(change, saveError, editorReturn) {
     const details = PET_FORM_DETAILS[pet?.form];
     const leading = details?.stage === 1 ? dominantPetHabit(pet) : undefined;
     if (pet?.form === 'fire-pup') return FIRE_PUP_HABITS[leading];
-    if (FAMILY_NAMES[details?.lineage]) return familyHabit(pet, leading);
-    return HABITS[details?.stage === 1 ? dominantPetHabit(pet) : details?.habit];
+    if (details?.lineage) return familyHabit(pet, leading);
   }
 
   function render(value) {
@@ -153,30 +165,53 @@ export function bindPet(change, saveError, editorReturn) {
     if (evolved && !pending && now >= retryGrowthAt) void saveGrowth();
     scheduleGrowth(evolved && !pending ? retryGrowthAt : pet?.nextGrowthAt ?? pet?.farewellAt, now);
     const form = pet?.form || 'egg';
-    const stage = pet?.stage ?? (form === 'egg' ? 0 : form === 'baby' ? 1 : 3);
+    const stage = pet?.stage ?? 0;
     const motion = habitat.dataset.motion;
     const available = pet?.available || ['adopt'];
     const conditions = pet?.needs.map(need => (stage > 1 || motion) && ADULT_NEEDS[need] || NEEDS[need]).filter(Boolean).slice(0, 2).join(' ');
     const needSymbol = element('pet-need-symbol');
-    needSymbol.textContent = stage > 1 && !pet.sleeping ? ADULT_NEED_SYMBOLS[pet.needs[0]] || '' : '';
+    needSymbol.textContent = !pet || pet.sleeping ? ''
+      : stage > 1 && ADULT_NEED_SYMBOLS[pet.needs[0]] || (stage > 0 && WISHES[pet.wish]?.[0]) || '';
+    needSymbol.dataset.wish = String(Boolean(pet?.wish) && !(stage > 1 && ADULT_NEED_SYMBOLS[pet.needs[0]]));
     needSymbol.hidden = !needSymbol.textContent;
     const name = pet ? formName(form) : '낯선 알';
+    offeredFind = !pet?.sleeping && rememberedFind(pet, now);
+    const souvenir = element('pet-souvenir');
+    const remember = element('pet-remember');
+    souvenir.hidden = remember.hidden = !offeredFind;
+    remember.disabled = Boolean(pending);
+    if (offeredFind) {
+      const item = FINDS[offeredFind.item];
+      const art = `art/finds/${offeredFind.item}.png`;
+      if (souvenir.getAttribute('src') !== art) souvenir.setAttribute('src', art);
+      const place = item.place === 'water' ? '물가' : '풀숲';
+      remember.textContent = `${offeredFind.when} ${place}에서 찾은 ${item.name} · 함께 보기`;
+    } else {
+      souvenir.removeAttribute('src');
+      remember.textContent = '';
+    }
     element('pet-name').textContent = name;
     element('pet-lcd-name').textContent = name;
     const stageLabel = element('pet-stage-label');
     stageLabel.hidden = !pet;
     stageLabel.textContent = stage > 0 && FAMILY_NAMES[pet?.lineage] ? FAMILY_NAMES[pet.lineage] + ' · ' + STAGE_NAMES[stage]
-      : form !== 'egg' && form !== 'baby' ? '새싹이 가족 · 성장 완료' : STAGE_NAMES[stage];
+      : STAGE_NAMES[stage];
     const path = element('pet-path');
     path.textContent = stage > 1 ? familyPath(form) : '';
     path.hidden = !path.textContent;
     const nextGrowth = element('pet-growth-hint');
-    nextGrowth.textContent = growthHint(pet);
+    nextGrowth.textContent = [growthHint(pet), careHint(pet)].filter(Boolean).join(' ');
     nextGrowth.hidden = !nextGrowth.textContent;
     const condition = element('pet-condition');
-    condition.textContent = pet?.sleeping ? '잠들었어요.' : conditions || '';
+    condition.textContent = pet?.sleeping ? '잠들었어요.' : conditions || WISHES[pet?.wish]?.[1] || '';
+    if (pet?.away && greeted !== current.tickAt && !pending && !status.textContent) {
+      greeted = current.tickAt;
+      status.textContent = pet.away.text;
+    }
     condition.hidden = !condition.textContent;
     habit = pet?.sleeping || pet?.needs.includes('heal') ? undefined : habitOf(pet);
+    if (stage > 1 && habit) garden.dataset.preference = PET_FORM_DETAILS[form].habit;
+    else delete garden.dataset.preference;
     habitat.dataset.form = form;
     habitat.dataset.stage = stage;
     habitat.classList.toggle('pet-night', Boolean(pet?.night));
@@ -184,15 +219,18 @@ export function bindPet(change, saveError, editorReturn) {
     habitat.classList.toggle('pet-sick', Boolean(pet?.needs.includes('heal')));
     const idlePose = pet?.needs.includes('heal') ? 'sick' : pet?.needs.includes('feed') ? 'hungry' : pet?.needs.includes('sleep') ? 'tired' : '';
     const modern = stage > 0 && Boolean(FAMILY_NAMES[pet?.lineage]);
-    const actionPose = modern && motion === 'wake' ? 'wake' : BABY_POSES[motion];
+    const restState = pet ? `${Boolean(pet.sleeping)}|${pet.needs.join()}` : '';
+    if (rest && (rest.form !== form || (rest.state !== undefined && rest.state !== restState))) rest = undefined;
+    // Compare later states with the one the action left behind, not the one it started from.
+    if (rest && !motion && rest.state === undefined) rest.state = restState;
+    const shown = motion || rest?.motion;
+    const preview = motion ? habitat.dataset.preview === 'true' : Boolean(rest?.preview);
+    const actionPose = modern && shown === 'wake' ? 'wake' : BABY_POSES[shown];
     const pose = stage === 1 ? (pet.sleeping ? 'sleep' : actionPose || idlePose)
-      : stage === 2 && habitat.dataset.preview === 'true' ? 'habit-' + motion
-        : modern && motion === 'play' ? 'play' : '';
+      : stage === 2 && preview ? 'habit-' + shown
+        : modern && shown === 'play' ? 'play' : '';
     const source = `art/${form}${pose ? '-' + pose : ''}.png`;
     if (sprite.getAttribute('src') !== source) sprite.src = source;
-    const summarySource = `art/${form}.png`;
-    if (summarySprite.getAttribute('src') !== summarySource) summarySprite.src = summarySource;
-    summarySprite.parentElement.classList.toggle('pet-night', Boolean(pet?.night || pet?.sleeping));
     sprite.alt = name;
     spriteButton.disabled = !available.includes('pet');
     spriteButton.setAttribute('aria-disabled', String(Boolean(pending) || spriteButton.disabled));
@@ -212,7 +250,7 @@ export function bindPet(change, saveError, editorReturn) {
       }
     }
     device.update(pet, Boolean(pending));
-    collection.update(pet?.discovered || [], pet?.form);
+    collection.update(pet?.discovered || [], pet?.form, pet?.cherished || []);
   }
 
   function clearEffect() {
@@ -220,10 +258,11 @@ export function bindPet(change, saveError, editorReturn) {
     delete habitat.dataset.motion;
     delete habitat.dataset.reaction;
     delete habitat.dataset.preview;
+    delete habitat.dataset.discovery;
     element('pet-effect').textContent = '';
   }
 
-  function showEffect(action, reaction, preview = false, followUp) {
+  function showEffect(action, reaction, preview = false, followUp, discovery) {
     clearEffect();
     lastHabit = Date.now();
     // Restart the animation when the same action was just used.
@@ -231,8 +270,15 @@ export function bindPet(change, saveError, editorReturn) {
     habitat.dataset.motion = action;
     if (reaction) habitat.dataset.reaction = reaction;
     if (preview) habitat.dataset.preview = 'true';
+    if (discovery) habitat.dataset.discovery = discovery;
     const characterPlay = action === 'play' && FAMILY_NAMES[PET_FORM_DETAILS[current?.form]?.lineage];
-    element('pet-effect').textContent = characterPlay || preview ? '' : EFFECTS[action] || '✦';
+    const effect = element('pet-effect');
+    if (discovery) {
+      const art = new Image();
+      art.alt = '';
+      art.src = `art/finds/${discovery}.png`;
+      effect.replaceChildren(art);
+    } else effect.textContent = characterPlay || preview ? '' : EFFECTS[action] || '✦';
     render(current);
     effectTimer = setTimeout(() => {
       clearEffect();
@@ -250,14 +296,18 @@ export function bindPet(change, saveError, editorReturn) {
     try {
       let evolution;
       let previousForm;
+      let previousCherished;
       await change(state => {
         previousForm = state.pet?.form;
+        previousCherished = state.pet?.cherished?.length ?? 0;
         evolution = petEvolution(state.pet);
         if (!evolution) return false;
         state.pet = evolution.pet;
         return true;
       });
-      if (pending === request && evolution) showEvolution(previousForm, evolution.event);
+      if (pending === request && evolution) {
+        showEvolution(previousForm, evolution.event, (evolution.pet.cherished?.length ?? 0) > previousCherished);
+      }
     } catch (error) {
       if (pending === request) {
         retryGrowthAt = Date.now() + 15000;
@@ -271,47 +321,53 @@ export function bindPet(change, saveError, editorReturn) {
     }
   }
 
-  function showEvolution(previousForm, event) {
+  function showEvolution(previousForm, event, cherished) {
     const form = current?.form;
     status.textContent = FAMILY_NAMES[PET_FORM_DETAILS[form]?.lineage] && FAMILY_NAMES[PET_FORM_DETAILS[previousForm]?.lineage]
-      ? `${formName(previousForm)}에서 ${formName(form)} 모습으로 자랐어요. 앞서 함께 지낸 날들은 그대로 이어져요.`
+      ? `${formName(previousForm)}에서 ${formName(form)} 모습으로 ${cherished ? '반짝이며 ' : ''}자랐어요. `
+        + (cherished ? '정성껏 돌본 덕분에 도감에 정성 표시가 남았어요.' : '앞서 함께 지낸 날들은 그대로 이어져요.')
       : event;
     if (!document.hidden && device.isIdle()) showEffect('evolve');
   }
 
-  async function act(action, gameOwner) {
+  async function act(action, gameOwner, choice) {
     if (!active || pending) return;
     const request = {};
     pending = request;
     render(current);
-    const roll = action === 'adopt' || action === 'newEgg' ? Math.random() : undefined;
+    const roll = ['adopt', 'newEgg', 'explore'].includes(action) ? Math.random() : undefined;
     try {
       let result;
       let previousForm;
+      let previousCherished;
       await change(state => {
         previousForm = state.pet?.form;
+        previousCherished = state.pet?.cherished?.length ?? 0;
         const now = Date.now();
         const playable = gameOwner && petView(state.pet, now);
         if (gameOwner && (playable?.form !== gameOwner.form || playable?.startedAt !== gameOwner.startedAt)) {
           result = { changed: false, event: '펫 상태가 바뀌어 이번 공놀이를 기록하지 못했어요.' };
           return false;
         }
-        result = applyPetAction(state, action, now, roll === undefined ? undefined : () => roll);
+        result = applyPetAction(state, action, now, roll === undefined ? undefined : () => roll, choice);
         return result.changed;
       });
       if (pending !== request) return;
-      if (result.changed && previousForm && current?.form !== previousForm && action !== 'newEgg') {
-        showEvolution(previousForm, result.event);
+      if (result.changed && !result.discovery && previousForm && current?.form !== previousForm && action !== 'newEgg') {
+        showEvolution(previousForm, result.event, (current?.cherished?.length ?? 0) > previousCherished);
       } else {
         if (result.changed) {
-          status.textContent = CARE_STATUS[action] ?? result.event;
+          const reactionText = gameOwner?.hits === 0
+            ? '공을 주워 와서 손등에 툭 밀어 줬어요. 한 번 더 던져 줄까요?' : result.event;
+          status.textContent = (result.wished ? '오늘의 바람을 들어줬어요. ' : '') + reactionText;
           const [habitAction, motion] = FIRE_MOTIONS[current?.form] || [];
           const next = action === 'explore' || action === 'pet'
             ? precursor(current?.form, action === 'pet' ? 'affection' : action) : undefined;
           const reaction = familyReaction(current?.form, action) || (action === 'play'
             ? PLAY_MOTIONS[current?.form] || (motion && 'dash') : action === habitAction ? motion : undefined);
           const cueAfterPlay = action === 'play' && PET_FORM_DETAILS[current?.form]?.stage === 2;
-          showEffect(action, next?.reaction || reaction, Boolean(next), cueAfterPlay);
+          rest = { motion: action, preview: Boolean(next), form: current?.form };
+          showEffect(action, next?.reaction || reaction, Boolean(next), cueAfterPlay, result.discovery);
         } else {
           status.textContent = result.event || '펫 상태가 바뀌었어요. 지금 할 수 있는 행동을 골라 주세요.';
         }
@@ -329,6 +385,9 @@ export function bindPet(change, saveError, editorReturn) {
   spriteButton.addEventListener('click', () => {
     if (device.isIdle()) act('pet');
   });
+  element('pet-remember').addEventListener('click', () => {
+    if (device.isIdle() && offeredFind) void act('remember', undefined, offeredFind);
+  });
   document.addEventListener('visibilitychange', () => {
     if (active && !document.hidden) render(current);
   });
@@ -344,6 +403,12 @@ export function bindPet(change, saveError, editorReturn) {
 
   function reset() {
     active = false;
+    offeredFind = undefined;
+    element('pet-souvenir').removeAttribute('src');
+    for (const id of ['pet-remember', 'pet-souvenir']) {
+      element(id).hidden = true;
+      element(id).textContent = '';
+    }
     current = pending = undefined;
     scheduleGrowth(undefined, Date.now());
     device.reset();
@@ -359,8 +424,10 @@ export function bindPet(change, saveError, editorReturn) {
       label.hidden = true;
     }
     habit = undefined;
+    rest = undefined;
     lastHabit = 0;
     retryGrowthAt = 0;
+    greeted = undefined;
     element('pet-memo-excerpt').textContent = '';
     element('pet-memo-excerpt').hidden = true;
     element('pet-need-symbol').textContent = '';
@@ -375,10 +442,9 @@ export function bindPet(change, saveError, editorReturn) {
     habitat.classList.remove('pet-night', 'pet-sleeping', 'pet-sick');
     delete habitat.dataset.form;
     delete habitat.dataset.stage;
+    delete garden.dataset.preference;
     sprite.removeAttribute('src');
     sprite.alt = '';
-    summarySprite.removeAttribute('src');
-    summarySprite.parentElement.classList.remove('pet-night');
   }
 
   function readMemo(message) {

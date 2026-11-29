@@ -1,10 +1,11 @@
-import { createBallGame, pressBallGame } from '../ball-game.js';
+import { createBallGame, pressBallGame, throwOptions } from '../ball-game.js';
 import { element } from './dom.js';
 
 const MENUS = {
   egg: { title: '알 돌보기', actions: ['adopt', 'pet'] },
   food: { title: '먹이 주기', actions: ['feed', 'snack'] },
   activity: { title: '함께 놀기', actions: ['play', 'explore', 'pet'] },
+  trail: { title: '어디를 살필까요?', actions: ['grass', 'water'] },
   clean: { title: '정원 청소', actions: ['clean'] },
   lamp: { title: '조명', actions: ['sleep', 'wake'] },
   heal: { title: '치료', actions: ['heal'] },
@@ -13,7 +14,12 @@ const MENUS = {
 };
 const PANELS = { clock: 'pet-clock', status: 'pet-state', menu: 'pet-menu', confirm: 'pet-confirm', game: 'pet-game' };
 const KEYS = { a: 'a', b: 'b', c: 'c', ArrowRight: 'a' };
-const DIRECTION_NAMES = { left: '왼쪽', center: '가운데', right: '오른쪽' };
+const DIRECTION_NAMES = { left: '왼쪽', center: '가운데', right: '오른쪽', low: '굴리기', high: '띄우기' };
+const BALL_CUES = {
+  left: '왼쪽으로 몸을 기울였어요.', center: '가운데에서 몸을 곧추세웠어요.', right: '오른쪽으로 몸을 기울였어요.',
+  low: '배를 땅에 붙이고 앞발을 내밀었어요.', high: '몸을 길게 펴고 위로 뛰어올랐어요.'
+};
+const BALL_BUTTON = { ready: '시작', aim: '던지기', result: '다음', complete: '정원' };
 const FORMAT_TIME = new Intl.DateTimeFormat('ko-KR', { hour: 'numeric', minute: '2-digit', hour12: false });
 const FORMAT_DAY = new Intl.DateTimeFormat('ko-KR', { month: 'long', day: 'numeric', weekday: 'long' });
 
@@ -33,11 +39,13 @@ function faceY(box, image, bottomAligned) {
   return box.top + (box.height - height) * (bottomAligned ? 1 : 0.5) + height * 0.4;
 }
 
-export function bindPetDevice(act, editorReturn) {
+export function bindPetDevice(act, editorReturn, startGame) {
   const shell = element('pet-device');
   const trigger = element('pet-expand');
   const popover = element('pet-popover');
-  const summarySprite = element('pet-summary-sprite');
+  const dock = element('pet-dock');
+  const garden = element('pet');
+  const notes = popover.querySelector('.pet-popover-notes');
   const habitat = element('pet-habitat');
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const buttonB = element('pet-b');
@@ -66,22 +74,35 @@ export function bindPetDevice(act, editorReturn) {
   }
 
   function available(action) {
+    if (action === 'grass' || action === 'water') return pet?.available.includes('explore');
     return action === 'back' || (pet?.available || ['adopt']).includes(action);
+  }
+
+  // Say why a menu is closed instead of a bare refusal.
+  function blockedReason() {
+    if (pet?.sleeping) return '자고 있어요. 조명에서 깨울 수 있어요.';
+    if (menuKey === 'food' && pet?.hunger < 8) return '배가 불러요. 조금 있다가 다시 챙겨 주세요.';
+    if (menuKey === 'activity' && pet?.energy < 10) return '기력이 없어요. 조명에서 재워 주세요.';
+    if (menuKey === 'clean' && !pet?.poop) return '정원이 깨끗해요.';
+    if (menuKey === 'heal' && pet?.health >= 100) return '아픈 곳이 없어요.';
+    return '지금은 할 수 없어요.';
+  }
+
+  function measureView() {
+    const viewport = window.visualViewport;
+    const width = viewport?.width ?? window.innerWidth;
+    const height = viewport?.height ?? window.innerHeight;
+    garden.style.setProperty('--pet-view-width', `${width}px`);
+    garden.style.setProperty('--pet-view-height', `${height}px`);
+    return { viewport, width, height };
   }
 
   function place(lifting = false) {
     if (!expanded || motion) return;
-    const viewport = window.visualViewport;
     const margin = 10;
-    const width = viewport?.width ?? window.innerWidth;
-    const height = viewport?.height ?? window.innerHeight;
-    popover.style.setProperty('--pet-view-width', `${width}px`);
-    popover.style.setProperty('--pet-view-height', `${height}px`);
+    const { viewport, width, height } = measureView();
     const viewLeft = (viewport?.offsetLeft ?? 0) + margin;
     const viewTop = (viewport?.offsetTop ?? 0) + margin;
-    const anchor = summarySprite.getBoundingClientRect();
-    const anchorX = anchor.left + anchor.width / 2;
-    const anchorY = faceY(anchor, summarySprite, false);
     const box = popover.getBoundingClientRect();
     const screen = habitat.getBoundingClientRect();
     if (lifting) {
@@ -89,8 +110,16 @@ export function bindPetDevice(act, editorReturn) {
       const spriteBox = element('pet-sprite-button').getBoundingClientRect();
       faceHeightFraction = (faceY(spriteBox, element('pet-sprite'), true) - screen.top) / (screen.height || 1);
     }
-    const originX = screen.left + screen.width / 2 - box.left;
-    const originY = screen.top + screen.height * faceHeightFraction - box.top;
+    const faceX = screen.left + screen.width / 2;
+    const faceTop = screen.top + screen.height * faceHeightFraction;
+    // The docked device is this device scaled down, so the same face sits at the same fraction of the dock.
+    const mini = trigger.getBoundingClientRect();
+    const full = shell.getBoundingClientRect();
+    const scale = mini.width / (full.width || 1);
+    const anchorX = mini.left + (faceX - full.left) * scale;
+    const anchorY = mini.top + (faceTop - full.top) * scale;
+    const originX = faceX - box.left;
+    const originY = faceTop - box.top;
     const lastLeft = width + viewLeft - box.width - 2 * margin;
     const lastTop = height + viewTop - box.height - 2 * margin;
     const left = Math.max(viewLeft, Math.min(anchorX - originX, lastLeft));
@@ -117,11 +146,32 @@ export function bindPetDevice(act, editorReturn) {
     });
   }
 
+  function fitDock() {
+    if (shell.parentElement !== dock || !shell.offsetWidth) return;
+    dock.style.setProperty('--pet-mini-scale', String(trigger.clientWidth / shell.offsetWidth));
+  }
+
+  // One device serves both sizes: docked it only shows the screen, lifted it takes input.
+  function dockDevice() {
+    shell.inert = true;
+    shell.setAttribute('aria-hidden', 'true');
+    if (shell.parentElement !== dock) dock.prepend(shell);
+    measureView();
+    fitDock();
+  }
+
+  function liftDevice() {
+    if (shell.parentElement !== popover) popover.insertBefore(shell, notes);
+    shell.inert = false;
+    shell.removeAttribute('aria-hidden');
+  }
+
   function open() {
     if (!active || !popover.hidden) return;
     editorReturn.capture();
     expanded = true;
     trigger.setAttribute('aria-expanded', 'true');
+    liftDevice();
     popover.hidden = false;
     popover.inert = false;
     popover.showPopover();
@@ -144,10 +194,14 @@ export function bindPetDevice(act, editorReturn) {
       motion.cancel();
       motion = undefined;
     }
-    game = gameOwner = undefined;
-    idle();
+    // A finished game has nothing left to resume; anything else stays on screen while docked.
+    if (game?.phase === 'complete') {
+      game = gameOwner = undefined;
+      idle();
+    }
     popover.hidePopover();
     popover.hidden = true;
+    dockDevice();
     trigger.setAttribute('aria-expanded', 'false');
     render();
     if (restoreFocus) {
@@ -183,11 +237,13 @@ export function bindPetDevice(act, editorReturn) {
   function renderGame() {
     const panel = element('pet-game');
     const ball = element('pet-game-ball');
+    const cue = element('pet-game-cue');
     if (!game || mode !== 'game') {
       delete panel.dataset.phase;
       delete panel.dataset.target;
       delete panel.dataset.direction;
       element('pet-game-message').textContent = '';
+      cue.textContent = '';
       element('pet-game-score').textContent = '';
       ball.hidden = true;
       delete ball.dataset.direction;
@@ -195,6 +251,8 @@ export function bindPetDevice(act, editorReturn) {
       return;
     }
     const { phase, turn, turns, target, direction, hits, lastHit } = game;
+    const options = throwOptions(game);
+    const height = options.length === 2;
     panel.dataset.phase = phase;
     panel.dataset.target = target || '';
     panel.dataset.direction = phase === 'ready' ? '' : direction;
@@ -202,19 +260,28 @@ export function bindPetDevice(act, editorReturn) {
     ball.hidden = phase !== 'result';
     ball.dataset.direction = direction;
     ball.dataset.hit = String(lastHit === true);
-    const text = phase === 'ready' ? 'B로 시작'
-      : phase === 'aim' ? `${DIRECTION_NAMES[target]}에 던져요.`
-        : phase === 'result' ? lastHit ? '받았어요!' : '놓쳤어요.'
-          : working ? '저장 중' : '공놀이를 마쳤어요.';
+    // The same pose remains readable after the movement ends, including without animation.
+    const description = phase === 'aim' ? `${turn}번째. ${BALL_CUES[target]}` : '';
+    if (cue.textContent !== description) cue.textContent = description;
+    const caught = { low: '몸을 낮춰 굴러온 공을 품었어요!', high: '폴짝 뛰어 공을 낚아챘어요!' };
+    const missed = { low: '공이 발밑을 지나갔어요!', high: '머리 위로 공이 넘어갔어요!' };
+    const text = phase === 'ready' ? '펫의 자세를 보고 던져요. B로 시작!'
+      : phase === 'aim' ? height ? '어느 높이로 줄까요?' : '어디로 뛰려고 할까요?'
+        : phase === 'result' ? lastHit ? caught[target] || '앞발로 공을 받았어요!' : missed[direction] || '앗, 빗나갔어요! 뒤따라가요.'
+          : working ? '저장 중' : hits === turns ? '세 번 다 받았어요!' : hits ? '함께 공을 주고받았어요.' : '공을 주워 돌아왔어요.';
     const message = element('pet-game-message');
     if (message.textContent !== text) message.textContent = text;
     element('pet-game-score').textContent = phase === 'complete' ? `${turns}번 중 ${hits}번 받았어요` : `${turn || 1} / ${turns}회 · 성공 ${hits}`;
-    for (const lane of lanes) {
-      const key = lane.dataset.ballDirection;
-      lane.dataset.target = String(key === target);
+    element('pet-game-lanes').setAttribute('aria-label', height ? '공 던질 높이' : '공 던질 방향');
+    for (const [index, lane] of lanes.entries()) {
+      const key = options[index];
+      lane.hidden = !key;
+      if (!key) continue;
+      lane.dataset.ballDirection = key;
+      lane.textContent = DIRECTION_NAMES[key];
       lane.setAttribute('aria-pressed', String(key === direction));
       lane.disabled = phase !== 'aim';
-      lane.setAttribute('aria-label', DIRECTION_NAMES[key] + (key === target ? ' · 공을 받을 곳' : ''));
+      lane.setAttribute('aria-label', DIRECTION_NAMES[key]);
     }
   }
 
@@ -223,8 +290,7 @@ export function bindPetDevice(act, editorReturn) {
     const keys = keysFor(pet);
     shell.dataset.mode = mode;
     shell.setAttribute('aria-busy', String(working));
-    buttonB.querySelector('span').textContent = mode === 'idle' ? '시계' : '결정';
-    element('pet-c').querySelector('span').textContent = game && game.phase !== 'complete' ? '끝내고 닫기' : '닫기';
+    buttonB.querySelector('span').textContent = mode === 'game' ? BALL_BUTTON[game.phase] : mode === 'idle' ? '시계' : '결정';
     const spriteButton = element('pet-sprite-button');
     spriteButton.tabIndex = mode === 'game' ? -1 : 0;
     spriteButton.setAttribute('aria-hidden', String(mode === 'game'));
@@ -232,12 +298,14 @@ export function bindPetDevice(act, editorReturn) {
       : mode === 'status' ? `상태 ${statusPage + 1}/2` : mode === 'confirm' ? '새 알' : mode === 'idle' ? '' : MENUS[menuKey]?.title || '돌봄';
     element('pet-state').dataset.page = statusPage ? 'overview' : 'meters';
     element('pet-attention').hidden = !pet || pet.sleeping || !pet.needs.length;
+    element('pet-attention-label').textContent = pet?.needs.length === 1 && pet.needs[0] === 'feed'
+      ? '밥 먹을 때예요' : '돌봄이 필요해요';
     for (const [panelMode, id] of Object.entries(PANELS)) element(id).hidden = mode !== panelMode;
     for (const icon of icons) {
       const key = icon.dataset.petMenu;
       icon.hidden = !keys.includes(key);
       icon.disabled = working;
-      icon.setAttribute('aria-pressed', String(mode !== 'idle' && menuKey === key));
+      icon.setAttribute('aria-pressed', String(mode !== 'idle' && (menuKey === 'trail' ? 'activity' : menuKey) === key));
     }
     const options = mode === 'menu' ? choices() : [];
     if (!options.includes(selectedAction) || !available(selectedAction)) {
@@ -249,11 +317,13 @@ export function bindPetDevice(act, editorReturn) {
       button.hidden = !options.includes(action);
       button.setAttribute('aria-disabled', String(working || !available(action)));
       button.setAttribute('aria-pressed', String(action === selectedAction));
+      button.dataset.wish = String(Boolean(pet?.wish) && pet.wish === action);
     }
     if (mode === 'menu') {
       element('pet-menu-title').textContent = MENUS[menuKey].title;
       element('pet-menu-help').textContent = working ? '저장 중'
-        : !options.some(action => action !== 'back' && available(action)) ? '지금은 할 수 없어요.' : '';
+        : !options.some(action => action !== 'back' && available(action)) ? blockedReason()
+          : options.includes(pet?.wish) ? '✦ 표시는 오늘의 바람이에요.' : '';
     }
     confirmButtons.forEach((button, index) => button.setAttribute('aria-pressed', String(confirm === index)));
     if (mode === 'clock') {
@@ -295,6 +365,10 @@ export function bindPetDevice(act, editorReturn) {
   function choose(action) {
     if (!active || !expanded || working || !available(action)) return;
     if (action === 'back') {
+      if (menuKey === 'trail') {
+        openMenu('activity');
+        return;
+      }
       mode = 'select';
       render();
       return;
@@ -305,10 +379,18 @@ export function bindPetDevice(act, editorReturn) {
       render();
       return;
     }
+    if (action === 'explore') {
+      menuKey = 'trail';
+      selectedAction = undefined;
+      render();
+      element('pet-menu').scrollTop = 0;
+      return;
+    }
     if (action === 'play') {
       if (!game) {
         game = createBallGame();
         gameOwner = { form: pet.form, startedAt: pet.startedAt };
+        startGame();
       }
       mode = 'game';
       render();
@@ -316,7 +398,8 @@ export function bindPetDevice(act, editorReturn) {
     }
     idle();
     render();
-    void act(action);
+    if (action === 'grass' || action === 'water') void act('explore', undefined, action);
+    else void act(action);
   }
 
   function sendBall(button) {
@@ -331,7 +414,7 @@ export function bindPetDevice(act, editorReturn) {
     if (!next) idle();
     else {
       game = next;
-      if (next.phase === 'complete') void act('play', gameOwner);
+      if (next.phase === 'complete') void act('play', { ...gameOwner, hits: next.hits });
     }
     render();
   }
@@ -375,12 +458,22 @@ export function bindPetDevice(act, editorReturn) {
   }
 
   trigger.addEventListener('click', open);
-  const reposition = () => place();
+  const reposition = () => {
+    if (expanded) place();
+    else {
+      measureView();
+      fitDock();
+    }
+  };
   window.addEventListener('scroll', reposition, { passive: true });
   window.addEventListener('resize', reposition);
   window.visualViewport?.addEventListener('scroll', reposition);
   window.visualViewport?.addEventListener('resize', reposition);
   const geometry = new ResizeObserver(reposition);
+  const docking = new ResizeObserver(fitDock);
+  docking.observe(trigger);
+  docking.observe(shell);
+  measureView();
   geometry.observe(popover);
   geometry.observe(document.querySelector('.workspace'));
 
@@ -394,7 +487,7 @@ export function bindPetDevice(act, editorReturn) {
     press('b');
   }));
   for (const lane of lanes) lane.addEventListener('click', () => {
-    if (game?.phase !== 'aim') return;
+    if (game?.phase !== 'aim' || lane.hidden) return;
     while (game.direction !== lane.dataset.ballDirection) game = pressBallGame(game, 'a');
     render();
   });
@@ -424,7 +517,7 @@ export function bindPetDevice(act, editorReturn) {
       game = gameOwner = undefined;
       idle();
     }
-    if (menuKey && !keysFor(pet).includes(menuKey) && mode !== 'game') idle();
+    if (menuKey && !keysFor(pet).includes(menuKey === 'trail' ? 'activity' : menuKey) && mode !== 'game') idle();
     render();
   }
 
@@ -433,12 +526,12 @@ export function bindPetDevice(act, editorReturn) {
     pet = undefined;
     working = false;
     game = gameOwner = undefined;
-    close(false);
     idle();
+    close(false);
     render();
     for (const id of ['pet-clock-time', 'pet-clock-date', 'pet-time', 'pet-menu-title', 'pet-menu-help']) element(id).textContent = '';
     element('pet-clock-time').removeAttribute('datetime');
   }
 
-  return { update, reset, isIdle: () => expanded && (mode === 'idle' || mode === 'select') };
+  return { update, reset, isIdle: () => mode === 'idle' || mode === 'select' };
 }

@@ -3,6 +3,7 @@ import { readVaultFile, writeVaultFile, unreadableVaultMessage, FolderAccessErro
 import { rememberFolder } from './last-folder.js';
 import { legacySnapshot, removeMigratedProfile } from './legacy-profile.js';
 import { backupSnapshot, emptyState, validateBackup } from './store.js';
+import { validatePet } from './pet.js';
 import { deriveKey, seal, unseal } from './crypto.js';
 import {
   invalidateDocumentInventory, openDocuments, persistentDocuments, prepareDocuments,
@@ -30,6 +31,10 @@ function normalize(record) {
 const locationKey = Symbol('storage location');
 const storageLock = 'jjokmun-storage';
 
+function readGarden(payload) {
+  if (payload.state.pet) Object.assign(payload.state.pet, validatePet(payload.state.pet));
+}
+
 export function folderConnection() {
   return connection;
 }
@@ -39,6 +44,7 @@ async function fileRecord(connection) {
     throw new FolderAccessError('메모를 열려면 저장 폴더의 읽기와 쓰기를 허용해 주세요.');
   }
   const record = await readVaultFile(connection.directory);
+  if (record.mode === 'plain') readGarden(record.payload);
   record[locationKey] = connection.id;
   return record;
 }
@@ -72,6 +78,7 @@ export function useFolder(directory, { reopen = false, remember = true, copyCurr
     } else {
       const legacy = previous ? null : await legacySnapshot();
       let current = previous ? await fileRecord(previous) : normalize(legacy?.state);
+      if (!previous && current.mode === 'plain') readGarden(current.payload);
       if (previous && current.mode === 'plain' && current.payload.documents) {
         await openDocuments(previous.directory, current.payload);
         const state = validateBackup(backupSnapshot(current.payload.state), { local: true });
@@ -151,6 +158,7 @@ export async function readPayload(change, { createFiles = true } = {}) {
     if ((active && (active.location !== record[locationKey] || active.epoch !== record.epoch || record.mode !== 'encrypted'))
       || (record.mode === 'encrypted' && !active)) throw new LockedError();
     const payload = await unseal(record, active.key, 'vault');
+    readGarden(payload);
     assertGeneration(expected);
     let revision = record.revision;
     if (change && change(payload.state, payload, revision) !== false) {

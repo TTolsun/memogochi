@@ -146,8 +146,10 @@ export function mergeImport(state, backup, date) {
     } else {
       const current = petEvolution(state.pet, now)?.pet ?? state.pet;
       const discovered = incoming.discovered.filter(form => !current.discovered.includes(form));
-      if (discovered.length) {
+      const cherished = (incoming.cherished ?? []).filter(form => !current.cherished?.includes(form));
+      if (discovered.length || cherished.length) {
         const restored = { ...current, discovered: [...current.discovered, ...discovered] };
+        if (cherished.length) restored.cherished = [...(current.cherished ?? []), ...cherished];
         undo.pet = { before: current, after: restored };
         state.pet = restored;
         summary.pet = '도감에 추가';
@@ -161,7 +163,7 @@ export function undoImport(state, undo, date) {
   const summary = { memos: 0, originals: 0, replies: 0, conflicts: 0, reasons: [] };
   if (undo.pet && state.pet) {
     if (JSON.stringify(validatePet(state.pet)) === JSON.stringify(validatePet(undo.pet.after))) {
-      if (undo.pet.before) state.pet = undo.pet.before;
+      if (undo.pet.before) state.pet = validatePet(undo.pet.before);
       else delete state.pet;
       summary.pet = 1;
     } else conflict(summary, '가져오기 뒤 돌본 펫의 기록은 유지했습니다.');

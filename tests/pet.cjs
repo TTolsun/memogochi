@@ -120,8 +120,8 @@ async function checkGrowthPaths() {
   assert.deepEqual([clean.pet.play, clean.pet.explore, clean.pet.affection], [0, 0, 0]);
   assert.equal(petView(clean.pet, firstAt - 1).form, 'fire-pup');
   assert.equal(PET_FORM_DETAILS[petView(clean.pet, firstAt).form].stage, 2);
-  assert.equal(Object.values(PET_FORM_DETAILS).filter(form => form.lineage !== 'legacy').length, 40);
-  assert.equal(Object.values(PET_FORM_DETAILS).filter(form => form.lineage !== 'legacy' && form.stage === 3).length, 27);
+  assert.equal(Object.keys(PET_FORM_DETAILS).length, 40);
+  assert.equal(Object.values(PET_FORM_DETAILS).filter(form => form.stage === 3).length, 27);
   console.log('PASS  exact growth boundaries for all 40 forms and 27 ordered final paths');
 }
 
@@ -256,12 +256,21 @@ async function checkLegacyPetBackups() {
   seed.pet = legacyPet(now, 'baby', ['egg', 'baby', 'runner']);
   seed.memos.push({id: 'old-pet-note', text: '예전 새싹이 기록', createdOn: day, updatedAt: 1, replies: []});
   const legacy = validateBackup(seed);
-  assert.equal(legacy.pet.form, 'baby');
+  const discoveries = ['egg', 'grass-hamster', 'grass-runner-runner'];
+  assert.equal(legacy.pet.form, 'grass-hamster');
+  assert.equal(legacy.pet.lineage, 'grass');
+  assert.deepEqual(validateBackup(legacy), legacy);
+  const overlap = {...seed.pet, discovered: [...seed.pet.discovered, 'grass-hamster', 'grass-runner-runner']};
+  assert.deepEqual(validateBackup({...seed, pet: overlap}).pet.discovered, discoveries);
+  for (const key of ['runner', 'scout', 'cuddler']) {
+    const old = {...seed.pet, form: key, lineage: 'legacy', discovered: ['egg', 'baby', key]};
+    assert.equal(validateBackup({...seed, pet: old}).pet.form, 'grass-' + key + '-' + key);
+  }
   const empty = emptyState();
   const restored = mergeImport(empty, legacy, day);
-  assert.equal(empty.pet.form, 'baby');
+  assert.equal(empty.pet.form, 'grass-hamster');
   assert.deepEqual(empty.memos, seed.memos);
-  assert.deepEqual(empty.pet.discovered, seed.pet.discovered);
+  assert.deepEqual(empty.pet.discovered, discoveries);
   assert.equal(undoImport(empty, restored.undo, day).conflicts, 0);
   assert.equal(empty.pet, undefined);
   assert.deepEqual(empty.memos, []);
@@ -272,9 +281,19 @@ async function checkLegacyPetBackups() {
   const merged = mergeImport(active, legacy, day);
   assert.equal(active.pet.form, 'egg');
   assert.equal(active.pet.lineage, 'fire');
-  assert.deepEqual(active.pet.discovered, ['egg', 'baby', 'runner']);
+  assert.deepEqual(active.pet.discovered, discoveries);
   assert.ok(merged.undo);
   undoImport(active, merged.undo, day);
+  assert.deepEqual(active.pet, original);
+
+  // Cherished marks travel with the collection when a backup is merged into a living pet.
+  const cherishedSeed = emptyState();
+  cherishedSeed.pet = {...legacyPet(now, 'baby', ['egg', 'baby', 'runner']), cherished: ['runner']};
+  const cherishedMerge = mergeImport(active, validateBackup(cherishedSeed), day);
+  assert.deepEqual(active.pet.cherished, ['grass-runner-runner']);
+  assert.deepEqual(active.pet.discovered, discoveries);
+  assert.deepEqual(validateBackup(active).pet, active.pet);
+  undoImport(active, cherishedMerge.undo, day);
   assert.deepEqual(active.pet, original);
 
   const grass = emptyState();
@@ -282,15 +301,15 @@ async function checkLegacyPetBackups() {
   applyPetAction(grass, 'pet', now + HATCH_MS);
   mergeImport(grass, legacy, day);
   assert.equal(grass.pet.form, 'grass-hamster');
-  assert.deepEqual(grass.pet.discovered, ['egg', 'grass-hamster', 'baby', 'runner']);
+  assert.deepEqual(grass.pet.discovered, discoveries);
 
-  const egg = {pet: legacyPet(now)};
+  const egg = validateBackup({...emptyState(), pet: legacyPet(now)});
   applyPetAction(egg, 'play', now + HATCH_MS);
-  assert.equal(egg.pet.form, 'baby');
+  assert.equal(egg.pet.form, 'grass-hamster');
   assert.equal(egg.pet.play, 2);
   applyPetAction(egg, 'pet', now + HATCH_MS + FIRST_GROWTH_MS);
-  assert.equal(egg.pet.form, 'runner');
-  console.log('PASS  old eggs still hatch into legacy pets, and old backups preserve pets, discoveries and memos');
+  assert.equal(egg.pet.form, 'grass-runner');
+  console.log('PASS  retired forms migrate once to grass pets, including eggs, mixed discoveries and backup undo');
 }
 
 async function checkPet(session) {
@@ -356,7 +375,14 @@ async function checkPet(session) {
     assert.equal(await page.locator('#pet-clock-time').getAttribute('datetime'), new Date(startedAt + HATCH_MS).toISOString());
     await page.keyboard.press('Escape');
     await collapsed.waitFor();
+    // The docked device keeps showing the screen that was open, without taking input.
+    await page.locator('#pet-dock > #pet-device[data-mode="clock"][inert] #pet-clock').waitFor();
+    await page.keyboard.press('b');
+    assert.equal(await page.locator('#pet-device').getAttribute('data-mode'), 'clock');
     await liftPet(page);
+    await page.locator('#pet-popover > #pet-device[data-mode="clock"]:not([inert])').waitFor();
+    await page.keyboard.press('b');
+    await idle.waitFor();
     await page.keyboard.press('a');
     const selected = page.locator('#pet-icon-strip [aria-pressed="true"]');
     const first = await selected.getAttribute('data-pet-menu');
@@ -400,10 +426,18 @@ async function checkPet(session) {
     await page.locator('#pet-c:focus').waitFor();
     await page.keyboard.press('c');
     await collapsed.waitFor();
+    // An unfinished game stays paused on the docked screen and resumes where it stopped.
+    await page.locator('#pet-dock #pet-device[data-mode="game"] #pet-game[data-phase="result"]').waitFor();
+    assert.equal(await page.locator('#pet-game-score').textContent(), score);
     assert.deepEqual(await readPet(page), beforeGame);
     assert.deepEqual(await readPet(peer), beforeGame);
 
-    await play();
+    await liftPet(page);
+    await page.locator('#pet-popover #pet-game[data-phase="result"]').waitFor();
+    for (let step = 0; step < 12 && await page.locator('#pet-game').getAttribute('data-phase') !== 'complete'; step++) {
+      await petButton(page, 'b');
+    }
+    await page.locator('#pet-game[data-phase="complete"]').waitFor();
     await page.locator('#pet-status').getByText(/공/).waitFor();
     const fed = await readPet(page);
     assert.ok(fed.hunger < hatched.hunger);
@@ -413,6 +447,9 @@ async function checkPet(session) {
     await page.reload();
     await collapsed.waitFor();
     assert.deepEqual(await readPet(page), fed);
+    // Habit events play on the docked screen too.
+    await page.locator('#pet-dock #pet-habitat[data-motion]').waitFor({state:'attached', timeout: 8000});
+    assert.equal(await page.locator('#pet-popover').isVisible(), false);
 
     await page.locator('#memo-input').fill(memo);
     await page.locator('#memo-save').click();
@@ -427,8 +464,10 @@ async function checkPet(session) {
     assert.equal(await page.locator('#pet-memo-excerpt').textContent(), memo);
     assert.equal((await readPet(page)).memoVisits, 1);
 
-    for (let i = 0; i < 2; i++) {
-      await play();
+    for (const catchBall of [false, true]) {
+      await action('play');
+      await finishBallGame(page, catchBall);
+      if (!catchBall) await page.locator('#pet-status').getByText(/손등에 툭/).waitFor();
       await closeGame();
     }
     assert.equal((await readPet(page)).play, 6);
@@ -440,12 +479,14 @@ async function checkPet(session) {
     await page.clock.setFixedTime(startedAt + firstGrowth);
     await page.evaluate(() => window.dispatchEvent(new Event('focus')));
     await showForm('fire-runner');
+    assert.equal(await page.locator('#pet').getAttribute('data-preference'), 'play');
     await page.locator('#pet-game').waitFor({state:'hidden'});
     assert.equal(await page.locator('#pet-game').getAttribute('data-phase'), null);
     assert.equal((await readPet(page)).play, 0);
     assert.ok((await readPet(peer)).discovered.includes('fire-runner'));
     for (let i = 0; i < 3; i++) await action('explore');
-    await page.locator('#pet-status').getByText('정원 탐색을 마쳤어요.', {exact: true}).waitFor();
+    const lastFind = (await readPet(page)).finds.at(-1);
+    await page.locator('#pet-habitat[data-discovery="' + lastFind.item + '"]').waitFor();
     await page.locator('#pet-habitat[data-preview="true"]').waitFor();
     await page.locator('#pet-sprite[src$="fire-runner-habit-explore.png"]').evaluate(img => img.decode());
     assert.equal((await readPet(page)).explore, 6);
@@ -453,6 +494,7 @@ async function checkPet(session) {
     await showForm('fire-runner');
     await later(finalGrowth);
     await showForm('fire-runner-scout');
+    assert.equal(await page.locator('#pet').getAttribute('data-preference'), 'explore');
     assert.ok((await readPet(peer)).discovered.includes('fire-runner-scout'));
     assert.match(await page.locator('#pet-collection-count').innerText(), /4 \/ 40/);
 
@@ -465,6 +507,12 @@ async function checkPet(session) {
     await openCollection.click();
     await collection.locator('[data-discovered-form="fire-runner-scout"]').getByText('돌보는 중').waitFor();
     await collection.getByText('불뭉이 → 불달이 → 봉홧불이').waitFor();
+    const portraits = collection.locator('[data-discovered-form="fire-runner-scout"] img');
+    assert.deepEqual(await portraits.evaluateAll(images => images.map(img => img.getAttribute('src'))),
+      ['art/fire-pup.png', 'art/fire-runner.png', 'art/fire-runner-scout.png']);
+    const bounds = await portraits.evaluateAll(images => images.map(img => img.getBoundingClientRect().toJSON()));
+    assert.ok(bounds.every(box => box.width >= 40 && box.y === bounds[0].y));
+    assert.ok(bounds[0].right <= bounds[1].left && bounds[1].right <= bounds[2].left);
     await collection.getByText('꼬리 끝의 불을 높이 들어 길을 살펴요.', {exact: true}).waitFor();
     assert.equal(await collection.locator('li').count(), 3);
     const filters = page.getByRole('group', {name: '계열 선택'});
@@ -489,7 +537,7 @@ async function checkPet(session) {
     assert.ok(wake > startedAt + finalGrowth);
     await later(wake - startedAt);
     await play();
-    await page.locator('#pet-status').getByText('공놀이를 마쳤어요.', {exact: true}).waitFor();
+    await page.locator('#pet-status').getByText(/봉홧불이가 멈춰 서서/).waitFor();
     await page.locator('#pet-habitat[data-reaction="beacon"]').waitFor();
     await page.locator('#pet-sprite[src$="fire-runner-scout-play.png"]').evaluate(img => img.decode());
     await closeGame();
@@ -523,7 +571,7 @@ async function checkPet(session) {
     await page.locator('#pet-path').getByText('불뭉이 → 잿코 → 펄럭귀').waitFor();
     await petButton(page, 'c');
     await play();
-    await page.locator('#pet-status').getByText('공놀이를 마쳤어요.', {exact: true}).waitFor();
+    await page.locator('#pet-status').getByText(/펄럭귀가 귀를 활짝/).waitFor();
     await page.locator('#pet-habitat[data-reaction="flutter"]').waitFor();
     await page.locator('#pet-sprite[src$="fire-scout-runner-play.png"]').evaluate(img => img.decode());
     await closeGame();
@@ -534,17 +582,21 @@ async function checkPet(session) {
       await transact(state => { state.pet = oldPet; });
     }, old);
     await page.reload();
-    await page.locator('#pet-summary-sprite[src$="/cuddler.png"]').evaluate(img => img.decode());
-    assert.deepEqual((await readPet(page)).discovered, old.discovered);
-    assert.match(await page.locator('#pet-collection-count').innerText(), /3 \/ 44/);
+    await page.locator('#pet-dock #pet-habitat[data-form="grass-cuddler-cuddler"] #pet-sprite').evaluate(img => img.decode());
+    assert.equal(await page.locator('#pet').getAttribute('data-preference'), 'affection');
+    const migrated = ['egg', 'grass-hamster', 'grass-cuddler-cuddler'];
+    assert.deepEqual((await readPet(page)).discovered, migrated);
+    assert.match(await page.locator('#pet-collection-count').innerText(), /3 \/ 40/);
     await openCollection.click();
-    await collection.locator('[data-discovered-form="cuddler"]').getByText('돌보는 중').waitFor();
+    await collection.locator('[data-discovered-form="grass-cuddler-cuddler"]').getByText('돌보는 중').waitFor();
+    assert.equal(await collection.locator('[data-discovered-form="grass-cuddler-cuddler"] img').count(), 2);
+    assert.equal(await page.locator('[data-group="legacy"]').count(), 0);
     await page.keyboard.press('Escape');
     await action('newEgg');
     await confirmNewEgg(page);
     await page.locator('#pet-habitat[data-form="egg"]').waitFor({state:'attached'});
     assert.equal((await readPet(page)).lineage, 'fire');
-    assert.deepEqual((await readPet(page)).discovered, old.discovered);
+    assert.deepEqual((await readPet(page)).discovered, migrated);
     console.log('PASS  three-button menus, cancel and commit ball game, fire pet care, two timed stages, reaction image, cross-tab persistence, memo reading, legacy pets, collection and responsive layout');
   } finally {
     await peer.close();
@@ -579,7 +631,7 @@ async function checkFamilyCollection(session) {
       assert.doesNotMatch(await collection.textContent(), /불 강아지|물 고양이|풀 햄스터/);
       await page.clock.setFixedTime(now + HATCH_MS);
       await page.locator('#pet-habitat[data-form="' + child + '"]').waitFor({state:'attached'});
-      await page.locator('#pet-summary-sprite[src$="/' + child + '.png"]').evaluate(img => img.decode());
+      await page.locator('#pet-dock #pet-sprite[src*="/' + child + '"]').evaluate(img => img.decode());
       await collection.locator('[data-discovered-form="' + child + '"]').getByText('돌보는 중').waitFor();
       assert.match(await page.locator('#pet-collection-count').textContent(), /2 \/ 40/);
       for (const [other] of families) {
@@ -592,6 +644,10 @@ async function checkFamilyCollection(session) {
       await page.locator('#pet-status').getByText(/공/).waitFor();
       await page.locator('#pet-sprite[src$="' + child + '-play.png"]').evaluate(img => img.decode());
       await layPet(page);
+      // The last care pose outlasts the effect and the collapse.
+      await page.locator('#pet-dock #pet-habitat:not([data-motion])').waitFor({state:'attached'});
+      await page.waitForTimeout(1500);
+      assert.match(await page.locator('#pet-dock #pet-sprite').getAttribute('src'), new RegExp(child + '-play\.png$'));
     }
     console.log('PASS  seeded water and grass hatches, unrevealed collections, sprites and play reactions');
   } finally {
@@ -641,6 +697,14 @@ async function checkPetDeviceGeometry(session) {
       await page.keyboard.press('Enter');
       await page.locator('#pet-collection').waitFor();
       assert.deepEqual(await guideOffset(), [12, 0]);
+      await page.locator('#pet-dock #pet-sprite').evaluate(image => image.decode());
+      const small = await page.evaluate(() => {
+        const image = document.getElementById('pet-sprite');
+        const rect = image.getBoundingClientRect();
+        const height = Math.min(rect.height, rect.width * image.naturalHeight / image.naturalWidth);
+        const dock = document.getElementById('pet-expand').getBoundingClientRect();
+        return [rect.left + rect.width / 2 - dock.left, rect.top + rect.height - height + height * .4 - dock.top];
+      });
       await liftPet(page);
       await mode('idle');
       assert.ok(await guide.evaluate(node => node.open));
@@ -659,14 +723,14 @@ async function checkPetDeviceGeometry(session) {
         }
         const box = document.getElementById('pet-popover').getBoundingClientRect();
         return {
-          small: face('pet-summary-sprite', false), large: face('pet-sprite', true),
+          large: face('pet-sprite', true), dock: document.getElementById('pet-expand').getBoundingClientRect().toJSON(),
           leading: [box.left, box.top], trailing: [innerWidth - box.right, innerHeight - box.bottom],
           animations: document.getElementById('pet-popover').getAnimations().length
         };
       });
       assert.equal(positions.animations, 0, 'reduced motion opens directly at the final position');
       for (const axis of [0, 1]) {
-        const drift = positions.large[axis] - positions.small[axis];
+        const drift = positions.large[axis] - small[axis] - (axis ? positions.dock.top : positions.dock.left);
         assert.ok(Math.min(positions.leading[axis], positions.trailing[axis]) >= 9);
         if (Math.abs(drift) > 1) {
           const edge = drift > 0 ? positions.leading[axis] : positions.trailing[axis];
@@ -710,6 +774,10 @@ async function checkPetDeviceGeometry(session) {
       await page.locator('#pet-game[data-phase="result"]').waitFor();
       await compare(width, 'game result');
       await layPet(page);
+      // Closing keeps an unfinished game; a reload starts the next width from the idle screen.
+      await page.locator('#pet-dock #pet-device[data-mode="game"]').waitFor();
+      await page.reload();
+      await page.locator('#pet-dock #pet-device[data-mode="idle"]').waitFor();
     }
 
     await page.evaluate(async () => {

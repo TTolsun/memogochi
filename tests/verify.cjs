@@ -295,7 +295,7 @@ async function checkVault(session, a) {
   await owner.clock.setFixedTime(egg.startedAt + 120_000);
   await owner.reload();
   await unlock(owner);
-  await pet.locator('#pet-summary-sprite[src$="/fire-pup.png"]').waitFor();
+  await pet.locator('#pet-dock #pet-habitat[data-form="fire-pup"]').waitFor();
   await owner.locator('#pet-collection-open').click();
   await owner.locator('#pet-collection [data-discovered-form="fire-pup"]').waitFor();
   await liftPet(owner);
@@ -449,6 +449,8 @@ async function run() {
   await require('./pet.cjs').checkAdoptionBackups();
   await require('./pet.cjs').checkLegacyPetBackups();
   await require('./memo-pet.cjs').checkMemoCareRules();
+  await require('./pet-visits.cjs').checkVisitRhythm();
+  await require('./pet-visits.cjs').checkCareGrowth();
   const manifest=JSON.parse(await fs.readFile(path.join(extension,'manifest.json'),'utf8'));
   assert.equal(manifest.chrome_url_overrides,undefined);
   assert.equal(manifest.host_permissions,undefined);
@@ -486,6 +488,10 @@ async function run() {
     await session.context.close();
     session = await launch(path.join(directory, 'found-note-profile'));
     await require('./memo-pet.cjs').checkFoundNotes(session);
+    assert.deepEqual(session.external, []);
+    await session.context.close();
+    session = await launch(path.join(directory, 'garden-days-profile'));
+    await require('./pet-days.cjs').checkGardenDays(session);
     assert.deepEqual(session.external, []);
     await session.context.close();
     session = await launch(path.join(directory, 'folder-profile'));
