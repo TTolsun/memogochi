@@ -25,6 +25,7 @@ const FORMAT_DAY = new Intl.DateTimeFormat('ko-KR', { month: 'long', day: 'numer
 
 function keysFor(pet) {
   if (!pet) return ['egg'];
+  if (pet.form === 'memorial') return ['restart'];
   if (pet.form === 'egg') return ['egg', 'status'];
   const keys = ['food', 'activity', 'clean', 'lamp', 'heal', 'status'];
   if (pet.available.includes('newEgg')) keys.push('restart');
@@ -97,6 +98,13 @@ export function bindPetDevice(act, editorReturn, startGame) {
     return { viewport, width, height };
   }
 
+  function spriteAnchor() {
+    const atGrave = pet?.form === 'memorial';
+    const image = element(atGrave ? 'pet-memorial' : 'pet-sprite');
+    const box = (atGrave ? image : element('pet-sprite-button')).getBoundingClientRect();
+    return { x: box.left + box.width / 2, y: faceY(box, image, true) };
+  }
+
   function place(lifting = false) {
     if (!expanded || motion) return;
     const margin = 10;
@@ -107,8 +115,7 @@ export function bindPetDevice(act, editorReturn, startGame) {
     const screen = habitat.getBoundingClientRect();
     if (lifting) {
       // Remember the idle pose so the overlay stays put while the pet plays or changes panels.
-      const spriteBox = element('pet-sprite-button').getBoundingClientRect();
-      faceHeightFraction = (faceY(spriteBox, element('pet-sprite'), true) - screen.top) / (screen.height || 1);
+      faceHeightFraction = (spriteAnchor().y - screen.top) / (screen.height || 1);
     }
     const faceX = screen.left + screen.width / 2;
     const faceTop = screen.top + screen.height * faceHeightFraction;
@@ -132,9 +139,7 @@ export function bindPetDevice(act, editorReturn, startGame) {
     const mini = trigger.getBoundingClientRect();
     const full = shell.getBoundingClientRect();
     const box = popover.getBoundingClientRect();
-    const sprite = element('pet-sprite-button').getBoundingClientRect();
-    const x = sprite.left + sprite.width / 2;
-    const y = faceY(sprite, element('pet-sprite'), true);
+    const { x, y } = spriteAnchor();
     popover.style.transformOrigin = `${x - box.left}px ${y - box.top}px`;
     const scale = mini.width / full.width;
     // Scaling around the face moves the shell edges. Land them on the miniature.

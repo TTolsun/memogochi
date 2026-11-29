@@ -646,6 +646,15 @@ dialog button:disabled, #unlock-submit:disabled { opacity: .56; }
 .pet-habitat.pet-sleeping { background: #6e827a; }
 .pet-habitat.pet-sleeping::before { opacity: .1; }
 .pet-stage { position: absolute; inset: 0; }
+#pet-memorial {
+  position: absolute;
+  left: 50%;
+  bottom: 12%;
+  width: 43%;
+  max-height: 78%;
+  object-fit: contain;
+  transform: translateX(-50%);
+}
 .pet-stage::before {
   content: "";
   position: absolute;

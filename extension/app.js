@@ -415,7 +415,7 @@ element('found-note-fold').addEventListener('click', async event => {
 });
 
 function renderPetMemo() {
-  if (state.pet?.form === 'egg') readPetMemoId = undefined;
+  if (!petHatched(state.pet)) readPetMemoId = undefined;
   const memo = state.memos.find(record => record.id === readPetMemoId);
   const quote = element('pet-memo-excerpt');
   quote.hidden = !memo || Boolean(memo.documentMissing);
@@ -437,7 +437,7 @@ element('pet-read-memo').addEventListener('click', async event => {
     });
     if (expected !== viewGeneration || detailId !== id || !result) return;
     const ready = petView(state.pet)?.available.includes('memo');
-    if (!ready && !result.changed) {
+    if (!ready && (!result.changed || state.pet?.form === 'memorial')) {
       setStatus('detail-status', result.event || '펫이 깨어 있을 때 메모를 읽어 줄 수 있어요.');
       return;
     }
@@ -588,7 +588,7 @@ function renderDetail() {
   element('copy-memo').disabled = Boolean(memo.documentMissing);
   element('edit-memo').disabled = Boolean(memo.documentMissing);
   const petState = petView(state.pet);
-  element('pet-read-memo').hidden = Boolean(memo.documentMissing) || !petState || petState.form === 'egg';
+  element('pet-read-memo').hidden = Boolean(memo.documentMissing) || !(petState?.stage > 0);
   renderRelink(memo);
   renderEditConflict(memo);
   element('detail-original').textContent = memo.text;

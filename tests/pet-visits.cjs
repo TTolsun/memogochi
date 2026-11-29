@@ -107,7 +107,7 @@ async function checkCareGrowth() {
 
   // The wish alone reaches the first stage's goal, so the next form is cherished.
   assert.ok(state.pet.care >= pet.cherishGoal(pet.petView(state.pet, hatch)));
-  const firstGrowth = hatch + 30 * 60_000;
+  const firstGrowth = hatch + 24 * HOUR;
   const grown = pet.petView(state.pet, firstGrowth);
   assert.equal(grown.stage, 2);
   assert.deepEqual(grown.cherished, [grown.form]);
