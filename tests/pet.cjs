@@ -510,11 +510,11 @@ async function checkPet(session) {
     await page.locator('#pet-icon-strip [data-pet-menu="status"]').click();
     await page.locator('#pet-state[data-page="meters"] progress#pet-hunger').waitFor();
     await petButton(page, 'a');
-    await page.locator('#pet-path').getByText('불뭉이 → 불달이 → 봉홧불이').waitFor();
+    await page.locator('#pet-path').getByText('토도콕 → 타닥이 → 호롱꼬').waitFor();
     await layPet(page);
     await openCollection.click();
     await collection.locator('[data-discovered-form="fire-runner-scout"]').getByText('돌보는 중').waitFor();
-    await collection.getByText('불뭉이 → 불달이 → 봉홧불이').waitFor();
+    await collection.getByText('토도콕 → 타닥이 → 호롱꼬').waitFor();
     const portraits = collection.locator('[data-discovered-form="fire-runner-scout"] img');
     assert.deepEqual(await portraits.evaluateAll(images => images.map(img => img.getAttribute('src'))),
       ['art/fire-pup.png', 'art/fire-runner.png', 'art/fire-runner-scout.png']);
@@ -545,7 +545,7 @@ async function checkPet(session) {
     assert.ok(wake > startedAt + finalGrowth);
     await later(wake - startedAt);
     await play();
-    await page.locator('#pet-status').getByText(/봉홧불이가 멈춰 서서/).waitFor();
+    await page.locator('#pet-status').getByText(/호롱꼬가 멈춰 서서/).waitFor();
     await page.locator('#pet-habitat[data-reaction="beacon"]').waitFor();
     await page.locator('#pet-sprite[src$="fire-runner-scout-play.png"]').evaluate(img => img.decode());
     await closeGame();
@@ -580,10 +580,10 @@ async function checkPet(session) {
     await liftPet(page);
     await page.locator('#pet-icon-strip [data-pet-menu="status"]').click();
     await petButton(page, 'a');
-    await page.locator('#pet-path').getByText('불뭉이 → 잿코 → 펄럭귀').waitFor();
+    await page.locator('#pet-path').getByText('토도콕 → 킁코 → 팔랑이').waitFor();
     await petButton(page, 'c');
     await play();
-    await page.locator('#pet-status').getByText(/펄럭귀가 귀를 활짝/).waitFor();
+    await page.locator('#pet-status').getByText(/팔랑이가 귀를 활짝/).waitFor();
     await page.locator('#pet-habitat[data-reaction="flutter"]').waitFor();
     await page.locator('#pet-sprite[src$="fire-scout-runner-play.png"]').evaluate(img => img.decode());
     await closeGame();

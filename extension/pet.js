@@ -4,69 +4,69 @@ import { FINDS, FAMILIAR_PLAY, exploreGarden, rememberedFind, validateFinds } fr
 export const PET_FORM_DETAILS = {
   egg: { name: '알', stage: 0, description: '정원에 처음 데려온 알이에요.' },
   'fire-pup': {
-    name: '불뭉이', lineage: 'fire', stage: 1, parent: 'egg',
+    name: '토도콕', lineage: 'fire', stage: 1, parent: 'egg',
     description: '공을 보면 냅다 달려가지만, 가까이 가면 사뭇 조심스러워져요.',
-    ballReaction: '불뭉이가 냅다 뛰어가더니 공 코앞에서 멈췄어요. 잠깐 보다가 한쪽 앞발로 콕 건드렸어요.'
+    ballReaction: '토도콕이 냅다 뛰어가더니 공 코앞에서 멈췄어요. 잠깐 보다가 한쪽 앞발로 콕 건드렸어요.'
   },
   'fire-runner': {
-    name: '불달이', lineage: 'fire', stage: 2, parent: 'fire-pup', habit: 'play',
+    name: '타닥이', lineage: 'fire', stage: 2, parent: 'fire-pup', habit: 'play',
     description: '기다릴 때도 앞발 하나가 슬쩍 앞서요. 몇 걸음 뛰고 나서야 뒤를 돌아봐요.',
-    ballReaction: '불달이가 공을 따라 발부터 내달렸어요. 몇 걸음 가서야 같이 오나 뒤를 봤어요.'
+    ballReaction: '타닥이가 공을 따라 발부터 내달렸어요. 몇 걸음 가서야 같이 오나 뒤를 봤어요.'
   },
   'fire-runner-runner': {
-    name: '쌍불꼬리', lineage: 'fire', stage: 3, parent: 'fire-runner', habit: 'play',
+    name: '꼬리팡', lineage: 'fire', stage: 3, parent: 'fire-runner', habit: 'play',
     description: '달릴 때 꼬리 끝의 두 갈래 불꽃이 활짝 펼쳐져요.',
-    ballReaction: '쌍불꼬리가 두 갈래 불꽃을 펼치며 굴러가는 공을 앞질렀어요.'
+    ballReaction: '꼬리팡이 두 갈래 불꽃을 펼치며 굴러가는 공을 앞질렀어요.'
   },
   'fire-runner-scout': {
-    name: '봉홧불이', lineage: 'fire', stage: 3, parent: 'fire-runner', habit: 'explore',
+    name: '호롱꼬', lineage: 'fire', stage: 3, parent: 'fire-runner', habit: 'explore',
     description: '꼬리 끝의 불을 높이 들어 길을 살펴요.',
-    ballReaction: '봉홧불이가 멈춰 서서 꼬리 끝을 높이 들고 공이 굴러간 쪽을 살폈어요.'
+    ballReaction: '호롱꼬가 멈춰 서서 꼬리 끝을 높이 들고 공이 굴러간 쪽을 살폈어요.'
   },
   'fire-runner-cuddler': {
-    name: '볕목도리', lineage: 'fire', stage: 3, parent: 'fire-runner', habit: 'affection',
+    name: '돌돌이', lineage: 'fire', stage: 3, parent: 'fire-runner', habit: 'affection',
     description: '자리에 앉으면 기다란 불꼬리를 풀어 두 발에 감아요.',
-    ballReaction: '볕목도리가 꼬리 끝으로 공을 살살 감아 발치에 놓았어요.'
+    ballReaction: '돌돌이가 꼬리 끝으로 공을 살살 감아 발치에 놓았어요.'
   },
   'fire-scout': {
-    name: '잿코', lineage: 'fire', stage: 2, parent: 'fire-pup', habit: 'explore',
+    name: '킁코', lineage: 'fire', stage: 2, parent: 'fire-pup', habit: 'explore',
     description: '낯선 냄새가 나면 발끝으로 서요. 고개를 돌리고 한참 코를 킁킁거려요.',
-    ballReaction: '잿코가 코부터 흙에 대고 공이 지나간 자리를 킁킁 맡았어요. 긴 귀가 뒤늦게 바닥에 닿았어요.'
+    ballReaction: '킁코가 코부터 흙에 대고 공이 지나간 자리를 킁킁 맡았어요. 긴 귀가 뒤늦게 바닥에 닿았어요.'
   },
   'fire-scout-runner': {
-    name: '펄럭귀', lineage: 'fire', stage: 3, parent: 'fire-scout', habit: 'play',
+    name: '팔랑이', lineage: 'fire', stage: 3, parent: 'fire-scout', habit: 'play',
     description: '달릴 때 귀를 양옆으로 펼치고 앞발부터 뛰어들어요.',
-    ballReaction: '펄럭귀가 귀를 활짝 펴고 앞발로 튀어 오른 공을 잡았어요.'
+    ballReaction: '팔랑이가 귀를 활짝 펴고 앞발로 튀어 오른 공을 잡았어요.'
   },
   'fire-scout-scout': {
-    name: '소용귀', lineage: 'fire', stage: 3, parent: 'fire-scout', habit: 'explore',
+    name: '소라귀', lineage: 'fire', stage: 3, parent: 'fire-scout', habit: 'explore',
     description: '발끝으로 서서 귀를 바짝 말아요. 작은 소리가 난 쪽으로 고개가 기울어요.',
-    ballReaction: '소용귀가 귀 끝을 바닥에 대고 공이 멈춘 곳까지 찾아갔어요.'
+    ballReaction: '소라귀가 귀 끝을 바닥에 대고 공이 멈춘 곳까지 찾아갔어요.'
   },
   'fire-scout-cuddler': {
-    name: '품귀', lineage: 'fire', stage: 3, parent: 'fire-scout', habit: 'affection',
+    name: '귀이불', lineage: 'fire', stage: 3, parent: 'fire-scout', habit: 'affection',
     description: '넓은 두 귀를 앞으로 늘어뜨려 품처럼 둘러요.',
-    ballReaction: '품귀가 굴러온 공을 넓은 두 귀 사이에 살며시 품었어요.'
+    ballReaction: '귀이불이 굴러온 공을 넓은 두 귀 사이에 살며시 품었어요.'
   },
   'fire-cuddler': {
-    name: '온갈기', lineage: 'fire', stage: 2, parent: 'fire-pup', habit: 'affection',
+    name: '빼꼼이', lineage: 'fire', stage: 2, parent: 'fire-pup', habit: 'affection',
     description: '공이 가까이 오면 갈기 아래에서 앞발 하나만 살짝 내밀어요.',
-    ballReaction: '온갈기가 공을 내 쪽으로 살짝 밀었어요. 돌아온 공에 앞발 끝만 가만히 얹었어요.'
+    ballReaction: '빼꼼이가 공을 내 쪽으로 살짝 밀었어요. 돌아온 공에 앞발 끝만 가만히 얹었어요.'
   },
   'fire-cuddler-runner': {
-    name: '해갈기', lineage: 'fire', stage: 3, parent: 'fire-cuddler', habit: 'play',
+    name: '해뜰이', lineage: 'fire', stage: 3, parent: 'fire-cuddler', habit: 'play',
     description: '뛸 때마다 햇살처럼 뻗은 갈기가 들썩여요.',
-    ballReaction: '해갈기가 햇살 같은 갈기를 들썩이며 공 너머로 뛰어올랐어요.'
+    ballReaction: '해뜰이가 햇살 같은 갈기를 들썩이며 공 너머로 뛰어올랐어요.'
   },
   'fire-cuddler-scout': {
-    name: '횃불마루', lineage: 'fire', stage: 3, parent: 'fire-cuddler', habit: 'explore',
+    name: '촛불이', lineage: 'fire', stage: 3, parent: 'fire-cuddler', habit: 'explore',
     description: '이마 위로 솟은 불꽃이 앞길을 밝혀요.',
-    ballReaction: '횃불마루가 이마의 불을 앞세워 그늘 아래 공을 비췄어요.'
+    ballReaction: '촛불이가 이마의 불을 앞세워 그늘 아래 공을 비췄어요.'
   },
   'fire-cuddler-cuddler': {
-    name: '아랫목', lineage: 'fire', stage: 3, parent: 'fire-cuddler', habit: 'affection',
+    name: '호빵이', lineage: 'fire', stage: 3, parent: 'fire-cuddler', habit: 'affection',
     description: '둥글게 퍼진 갈기 속에 앞발을 포개요.',
-    ballReaction: '아랫목이 둥근 갈기 사이로 앞발을 내밀어 공을 이쪽으로 살살 밀어 줬어요.'
+    ballReaction: '호빵이가 둥근 갈기 사이로 앞발을 내밀어 공을 이쪽으로 살살 밀어 줬어요.'
   },
   ...WATER_FORMS,
   ...GRASS_FORMS
