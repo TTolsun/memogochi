@@ -52,7 +52,7 @@ async function checkMemoCareRules() {
   assert.deepEqual([restored.wroteOn, restored.foundOn, restored.repliedOn], ['2031-05-11', day, day]);
   assert.equal('wroteOn' in validatePet(hatchedPet(now)), false);
   assert.throws(() => validatePet({...hatchedPet(now), foundOn: 'yesterday'}), /펫의 돌봄 기록/);
-  assert.deepEqual(['불뭉이', '여울냥', '펫'].map(petSubject), ['불뭉이가', '여울냥이', '펫이']);
+  assert.deepEqual(['토도콕', '또랑이', '펫'].map(petSubject), ['토도콕이', '또랑이가', '펫이']);
   console.log('PASS  memo care once per kind and day, egg and habit isolation, sleep wording and backup validation');
 }
 
