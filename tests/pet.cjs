@@ -246,6 +246,15 @@ async function checkLegacyPetBackups() {
   undoImport(active, merged.undo, day);
   assert.deepEqual(active.pet, original);
 
+  // Cherished marks travel with the collection when a backup is merged into a living pet.
+  const cherishedSeed = emptyState();
+  cherishedSeed.pet = {...legacyPet(now, 'baby', ['egg', 'baby', 'runner']), cherished: ['runner']};
+  const cherishedMerge = mergeImport(active, validateBackup(cherishedSeed), day);
+  assert.deepEqual(active.pet.cherished, ['runner']);
+  assert.deepEqual(active.pet.discovered, ['egg', 'baby', 'runner']);
+  undoImport(active, cherishedMerge.undo, day);
+  assert.deepEqual(active.pet, original);
+
   const grass = emptyState();
   applyPetAction(grass, 'adopt', now, () => 0.8);
   applyPetAction(grass, 'pet', now + HATCH_MS);
