@@ -902,15 +902,47 @@ dialog button:disabled, #unlock-submit:disabled { opacity: .56; }
 #pet-collection ul { list-style: none; margin: 8px 0 0; padding: 0; }
 #pet-collection li { display: grid; grid-template-columns: 48px minmax(0, 1fr); gap: 8px; align-items: center; padding-block: 7px; }
 #pet-collection li img { width: 100%; aspect-ratio: 1; object-fit: contain; padding: 4px; border: 1px solid #dfe2d1; border-radius: 14px; background: #f0f2e7; }
+#pet-collection li.collection-evolution { display: block; }
+.collection-portraits { display: flex; align-items: center; gap: 4px; margin-top: 6px; }
+#pet-collection .collection-portraits img, .collection-unknown { width: min(23%, 56px); }
+.collection-arrow, .collection-unknown { color: var(--garden-muted); }
+.collection-unknown { display: grid; aspect-ratio: 1; place-items: center; border: 1px dashed var(--garden-line); border-radius: 14px; }
 .collection-name { margin: 0; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 1rem; }
 .collection-current { padding: 2px 6px; border-radius: 5px; background: #e3eddd; color: var(--garden-green); font-size: .7rem; }
 .collection-cherished { padding: 2px 6px; border-radius: 5px; background: #fbefd2; color: #8a5a17; font-size: .7rem; }
-#pet-collection li[data-cherished="true"] img { border-color: #e2bd6c; background: #fdf6e3; }
+#pet-collection li[data-cherished="true"] > img,
+#pet-collection li[data-cherished="true"] .collection-portraits img:last-child { border-color: #e2bd6c; background: #fdf6e3; }
 #pet-collection p { margin: 4px 0 0; font-size: .85rem; line-height: 1.5; word-break: keep-all; overflow-wrap: anywhere; }
 #pet-collection .collection-path { color: var(--garden-muted); font-size: .76rem; }
 #pet-collection .collection-unseen, #pet-collection .collection-tip, #pet-collection .collection-empty { padding-block: 9px; color: var(--garden-muted); }
 
 @keyframes pet-idle { 0%, 100% { transform: translateX(-50%) scaleY(1); } 50% { transform: translateX(-50%) scaleY(.965); } }
+@media (prefers-reduced-motion: no-preference) {
+  #pet[data-preference="play"] { --pet-rest-motion: pet-double-bound 2.4s ease-in-out infinite; }
+  #pet[data-preference="explore"] { --pet-rest-motion: pet-survey 4.8s ease-in-out infinite; }
+  #pet[data-preference="affection"] { --pet-rest-motion: pet-settle-in 4.8s ease-in-out infinite; }
+  #pet[data-preference] #pet-device[data-mode="idle"] .pet-habitat:not([data-motion]) #pet-sprite {
+    transform-origin: center bottom;
+    animation: var(--pet-rest-motion);
+  }
+}
+@keyframes pet-double-bound {
+  0%, 52%, 100% { translate: 0 0; }
+  10% { translate: -6% 1%; rotate: -4deg; }
+  19% { translate: 1% -14%; rotate: 4deg; }
+  28%, 32% { translate: 6% 0; }
+  40% { translate: 4% -7%; }
+}
+@keyframes pet-survey {
+  0%, 84%, 100% { rotate: 0deg; }
+  15%, 33% { rotate: -9deg; translate: -2% -3%; }
+  51%, 68% { rotate: 8deg; translate: 2% -3%; }
+}
+@keyframes pet-settle-in {
+  0%, 88%, 100% { rotate: 0deg; scale: 1; }
+  32%, 61% { rotate: -6deg; scale: 1.035 .94; translate: -3% 1%; }
+  72% { rotate: -4deg; scale: 1.02 .97; }
+}
 @keyframes pet-munch { 0%, 100% { transform: translateX(-50%); } 50% { transform: translateX(-50%) scale(1.04, .94); } }
 @keyframes pet-jump { 0%, 100% { transform: translateX(-50%); } 46% { transform: translate(-50%, -17%) rotate(-5deg); } }
 @keyframes pet-look { 0%, 100% { transform: translateX(-50%); } 42% { transform: translateX(-61%) rotate(-8deg); } 70% { transform: translateX(-36%) rotate(5deg); } }

@@ -2,19 +2,6 @@ import { WATER_FORMS, GRASS_FORMS } from './pet-family-forms.js';
 
 export const PET_FORM_DETAILS = {
   egg: { name: '알', stage: 0, description: '정원에 처음 데려온 알이에요.' },
-  baby: { name: '새싹이', lineage: 'legacy', stage: 1, parent: 'egg', description: '따뜻하게 쓰다듬어 준 알에서 깨어났어요.' },
-  runner: {
-    name: '콩콩이', lineage: 'legacy', stage: 3, parent: 'baby', habit: 'play',
-    description: '아기 때 공놀이를 즐겼어요. 뛰어노는 걸 좋아해요.'
-  },
-  scout: {
-    name: '나들이', lineage: 'legacy', stage: 3, parent: 'baby', habit: 'explore',
-    description: '아기 때 정원을 자주 탐색했어요. 낯선 곳이 궁금해요.'
-  },
-  cuddler: {
-    name: '포근이', lineage: 'legacy', stage: 3, parent: 'baby', habit: 'affection',
-    description: '아기 때 쓰다듬는 손길을 좋아했어요. 지금도 곁에 기대기를 좋아해요.'
-  },
   'fire-pup': {
     name: '불뭉이', lineage: 'fire', stage: 1, parent: 'egg',
     description: '공을 보면 냅다 달려가지만, 가까이 가면 사뭇 조심스러워져요.',
@@ -37,12 +24,12 @@ export const PET_FORM_DETAILS = {
   },
   'fire-runner-cuddler': {
     name: '볕목도리', lineage: 'fire', stage: 3, parent: 'fire-runner', habit: 'affection',
-    description: '긴 목을 따뜻한 불갈기가 감싸고 있어요.',
-    ballReaction: '볕목도리가 따뜻한 목깃에 공을 안고 돌아왔어요.'
+    description: '자리에 앉으면 기다란 불꼬리를 풀어 두 발에 감아요.',
+    ballReaction: '볕목도리가 꼬리 끝으로 공을 살살 감아 발치에 놓았어요.'
   },
   'fire-scout': {
     name: '잿코', lineage: 'fire', stage: 2, parent: 'fire-pup', habit: 'explore',
-    description: '긴 귀가 내려오기 전에 코부터 흙에 대요. 냄새가 남아 있으면 한참 들여다봐요.',
+    description: '낯선 냄새가 나면 발끝으로 서요. 고개를 돌리고 한참 코를 킁킁거려요.',
     ballReaction: '잿코가 코부터 흙에 대고 공이 지나간 자리를 킁킁 맡았어요. 긴 귀가 뒤늦게 바닥에 닿았어요.'
   },
   'fire-scout-runner': {
@@ -52,7 +39,7 @@ export const PET_FORM_DETAILS = {
   },
   'fire-scout-scout': {
     name: '소용귀', lineage: 'fire', stage: 3, parent: 'fire-scout', habit: 'explore',
-    description: '말린 귀 끝을 땅 가까이 대고 냄새를 쫓아요.',
+    description: '발끝으로 서서 귀를 바짝 말아요. 작은 소리가 난 쪽으로 고개가 기울어요.',
     ballReaction: '소용귀가 귀 끝을 바닥에 대고 공이 멈춘 곳까지 찾아갔어요.'
   },
   'fire-scout-cuddler': {
@@ -84,6 +71,16 @@ export const PET_FORM_DETAILS = {
   ...GRASS_FORMS
 };
 export const PET_FORMS = Object.keys(PET_FORM_DETAILS);
+// Older vaults had a single growth step. A grown pet keeps its final stage and preferred activity.
+const RETIRED_FORMS = new Map([
+  ['baby', 'grass-hamster'], ['runner', 'grass-runner-runner'],
+  ['scout', 'grass-scout-scout'], ['cuddler', 'grass-cuddler-cuddler']
+]);
+const STORED_FORMS = new Set([...PET_FORMS, ...RETIRED_FORMS.keys()]);
+
+function currentForms(forms) {
+  return [...new Set(forms.map(form => RETIRED_FORMS.get(form) ?? form))];
+}
 export const PET_FAMILIES = { fire: 'fire-pup', water: 'water-kitten', grass: 'grass-hamster' };
 export const PET_TICK_MS = 20 * 60_000;
 export const PET_HATCH_MS = 2 * 60_000;
@@ -158,9 +155,9 @@ function adoptEgg(now, random, discovered) {
 
 export function validatePet(value) {
   const fields = ['hunger', 'happiness', 'energy', 'health'];
-  if (!value || !PET_FORMS.includes(value.form)
+  if (!value || !STORED_FORMS.has(value.form)
       || (value.lineage !== undefined && value.lineage !== 'legacy' && !FAMILY_KEYS.includes(value.lineage))
-      || (value.form !== 'egg' && PET_FORM_DETAILS[value.form].lineage !== (value.lineage ?? 'legacy'))
+      || (value.form !== 'egg' && (PET_FORM_DETAILS[value.form]?.lineage ?? 'legacy') !== (value.lineage ?? 'legacy'))
       || (value.growthSeed !== undefined && !range(value.growthSeed, SEED_SPACE - 1))
       || !validTime(value.startedAt) || !validTime(value.tickAt)
       || !fields.every(key => range(value[key], 100))
@@ -169,8 +166,8 @@ export function validatePet(value) {
       || !range(value.poop, 3) || !range(value.digestion, 1) || !range(value.memoVisits, 2)
       || !validTime(value.sleepStartedAt) || !validTime(value.sleepTickAt) || !validTime(value.sleepUntil)
       || value.sleepStartedAt > value.sleepTickAt || value.sleepTickAt > value.sleepUntil
-      || !Array.isArray(value.discovered) || value.discovered.length > PET_FORMS.length
-      || !value.discovered.every(form => PET_FORMS.includes(form))
+      || !Array.isArray(value.discovered) || value.discovered.length > STORED_FORMS.size
+      || !value.discovered.every(form => STORED_FORMS.has(form))
       || new Set(value.discovered).size !== value.discovered.length
       || !value.discovered.includes(value.form) || !value.discovered.includes('egg')
       || !DATE_FIELDS.every(key => value[key] === undefined || dateLike(value[key]))
@@ -186,8 +183,10 @@ export function validatePet(value) {
   for (const key of DATE_FIELDS) {
     if (value[key] !== undefined) clean[key] = value[key];
   }
-  if (value.cherished !== undefined) clean.cherished = [...value.cherished];
-  if (value.lineage === undefined) delete clean.lineage;
+  if (value.cherished !== undefined) clean.cherished = currentForms(value.cherished);
+  if (value.lineage === undefined || value.lineage === 'legacy') clean.lineage = 'grass';
+  clean.form = RETIRED_FORMS.get(value.form) ?? value.form;
+  clean.discovered = currentForms(value.discovered);
   if (value.growthSeed === undefined) delete clean.growthSeed;
   return clean;
 }
@@ -248,7 +247,7 @@ function mixSeed(value) {
 
 function seedForExistingPet(pet) {
   let seed = (pet.startedAt >>> 0) ^ Math.floor(pet.startedAt / SEED_SPACE);
-  for (const character of pet.lineage ?? 'legacy') {
+  for (const character of pet.lineage) {
     seed = Math.imul(seed ^ character.charCodeAt(0), 0x01000193);
   }
   return mixSeed(seed);
@@ -285,7 +284,7 @@ function mature(pet, now) {
   const previous = pet.form;
   let event;
   if (previous === 'egg') {
-    pet.form = PET_FAMILIES[pet.lineage] ?? 'baby';
+    pet.form = PET_FAMILIES[pet.lineage];
     pet.hunger = 32;
     pet.energy = 80;
     startGrowthStage(pet);
@@ -294,11 +293,8 @@ function mature(pet, now) {
   } else {
     const cherished = pet.care >= CHERISH_CARE[PET_FORM_DETAILS[previous].stage];
     const branch = chooseBranch(pet);
-    if (previous === 'baby') pet.form = branch;
-    else {
-      const prefix = PET_FORM_DETAILS[previous].stage === 1 ? pet.lineage : previous;
-      pet.form = prefix + '-' + branch;
-    }
+    const prefix = PET_FORM_DETAILS[previous].stage === 1 ? pet.lineage : previous;
+    pet.form = prefix + '-' + branch;
     if (PET_FORM_DETAILS[pet.form].stage === 2) {
       startGrowthStage(pet);
       pet.energy = Math.max(pet.energy, 80);
@@ -384,7 +380,7 @@ export function petView(pet, now = Date.now()) {
   const wish = !sleeping && next.wishOn !== localDay(now) ? wishOf(next, now) : undefined;
   return {
     ...next, stage: PET_FORM_DETAILS[next.form].stage,
-    lineage: next.form === 'egg' ? undefined : next.lineage ?? 'legacy',
+    lineage: next.form === 'egg' ? undefined : next.lineage,
     nextGrowthAt: Number.isFinite(deadline) ? deadline : null,
     sleeping, night: isNight(now), wish, away: awayGreeting(pet, next, now),
     growth: growthProgress(next, now), needs: needsOf(next), available: actionList(next, now)
