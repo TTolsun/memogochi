@@ -54,6 +54,12 @@ async function password(p, value) {
 async function exportFile(p) {
   await settings(p);
   await p.locator('#export-backup').click();
+  assert.match(await p.locator('#password-description').textContent(), /8~256자/);
+  await password(p, 'short');
+  await p.locator('#password-status').getByText('비밀번호는 8~256자로 입력해 주세요.').waitFor();
+  await p.locator('#backup-password:focus').waitFor();
+  assert.equal(await p.locator('#backup-password').inputValue(), 'short');
+  assert.equal(await p.locator('#backup-password-confirm').inputValue(), 'short');
   const download = p.waitForEvent('download');
   await password(p, backupPass);
   const bytes = await fs.readFile(await (await download).path());
@@ -203,9 +209,10 @@ async function createSource(session) {
     await unlock(existing);
     assert.deepEqual((await readState(existing)).memos, plainState.memos);
   } finally { await existing.close(); }
-  // The untouched profile can still be migrated into a separate, empty directory.
+  // The untouched profile can still be migrated without copying the selected encrypted folder.
   const a = await session.tab(monday, null);
   await selectFolder(a, 'test-vault', '#choose-locked-folder');
+  await a.locator('#folder-switch-legacy').click();
   await a.locator('.workspace').waitFor();
   await a.locator('#archive-list').getByText(legacyText,{exact:true}).waitFor();
   console.log('PASS  selected plain and encrypted folder vaults take precedence over a different legacy profile');
@@ -502,6 +509,16 @@ async function run() {
     session = await launch(path.join(directory, 'folder-profile'));
     await require('./folder.cjs').checkFolder(session);
     assert.deepEqual(session.external,[]);
+    await session.context.close();
+    const switchProfile = path.join(directory, 'folder-switch-profile');
+    const {checkFolderSwitch, checkReopenedFolderSwitch} = require('./folder-switch.cjs');
+    session = await launch(switchProfile);
+    await checkFolderSwitch(session);
+    assert.deepEqual(session.external, []);
+    await session.context.close();
+    session = await launch(switchProfile);
+    await checkReopenedFolderSwitch(session);
+    assert.deepEqual(session.external, []);
     await session.context.close();
     session = await launch(path.join(directory, 'documents-profile'));
     await require('./documents.cjs').checkDocuments(session);

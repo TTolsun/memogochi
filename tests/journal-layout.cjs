@@ -166,8 +166,15 @@ async function checkJournalLayout(session) {
     await toggle.click();
     assert.equal(await toggle.getAttribute('aria-expanded'), 'false');
     assert.equal(await archive.isVisible(), false);
+    await page.locator('#memo-input').fill('정원에서 돌아올 때 유지할 초안');
+    await page.emulateMedia({reducedMotion: 'no-preference'});
+    await liftPet(page);
     await page.keyboard.press('Control+k');
+    await page.locator('#pet-popover').waitFor({state:'hidden'});
     await page.locator('#archive-search:focus').fill('서가의 기록 24');
+    await page.emulateMedia({reducedMotion: 'reduce'});
+    assert.equal(await page.locator('#memo-input').inputValue(), '정원에서 돌아올 때 유지할 초안');
+    await page.locator('#memo-input').evaluate(input => { input.value = ''; });
     await page.keyboard.press('Enter');
     await page.locator('#detail-title:focus').waitFor();
     assert.equal(await page.locator('#detail-original').innerText(), '서가의 기록 24');

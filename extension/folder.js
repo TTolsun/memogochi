@@ -54,21 +54,40 @@ export async function readVaultFile(directory, optional = false, allowPendingCop
 
 // Returns the written JSON text, which includes the appVersion stamp.
 export async function writeVaultFile(directory, record, create = false) {
-  const file = await directory.getFileHandle(VAULT_FILE, { create });
   const text = JSON.stringify(APP_VERSION ? { ...record, appVersion: APP_VERSION } : record);
+  const replaced = () => new Error('선택한 폴더에 저장 파일이 생겼습니다. 폴더를 다시 선택해 주세요.');
+  if (create) {
+    const existing = await directory.getFileHandle(VAULT_FILE).catch(error => {
+      if (error.name !== 'NotFoundError') throw error;
+    });
+    if (existing) throw replaced();
+  }
+  const file = await directory.getFileHandle(VAULT_FILE, { create });
   let writer;
+  let initial;
   try {
-    writer = await file.createWritable();
+    if (create) {
+      initial = await file.getFile();
+      if (initial.size) throw replaced();
+    }
+    writer = await file.createWritable({ mode: 'exclusive' });
+    if (create) {
+      const current = await file.getFile();
+      if (current.size || current.lastModified !== initial.lastModified) throw replaced();
+    }
     await writer.write(text);
     await writer.close();
     return text;
   } catch (error) {
     if (writer) await writer.abort().catch(() => {});
-    if (create) {
+    if (initial?.size === 0) {
       // A failed first write may leave the newly created file empty.
       try {
         const entry = await directory.getFileHandle(VAULT_FILE);
-        if (await entry.isSameEntry(file) && (await entry.getFile()).size === 0) await directory.removeEntry(VAULT_FILE);
+        const current = await entry.getFile();
+        if (current.size === 0 && current.lastModified === initial.lastModified && await entry.isSameEntry(file)) {
+          await directory.removeEntry(VAULT_FILE);
+        }
       } catch { /* The original write error is the actionable failure. */ }
     }
     throw error;

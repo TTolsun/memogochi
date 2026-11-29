@@ -153,8 +153,14 @@ function openJournal() {
 archiveToggle.addEventListener('click', () => {
   setArchiveOpen(archiveToggle.getAttribute('aria-expanded') === 'false');
 });
+
+export function isArchiveSearchShortcut(event) {
+  return (event.ctrlKey || event.metaKey) && !event.isComposing && event.keyCode !== 229
+    && event.key.toLowerCase() === 'k' && !document.querySelector('dialog[open]');
+}
+
 window.addEventListener('keydown', (event) => {
-  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k' && !document.querySelector('dialog[open]')) {
+  if (isArchiveSearchShortcut(event)) {
     event.preventDefault();
     if (element('memo-archive').closest('[hidden]')) return;
     openJournal();

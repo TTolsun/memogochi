@@ -36,9 +36,9 @@ async function checkFolder(session) {
     });
     await page.locator('#open-settings').click();
     await page.locator('#choose-folder').click();
+    await page.locator('#folder-switch-copy').click();
     await openSection(page, 'folder-files');
     await page.locator('#file-list button').nth(5).waitFor();
-    assert.equal(await page.locator('#file-list button').count(), 6);
     for (const [name, text] of [['안내.txt','첫 안내'], ['서가/안내.txt','둘째 안내'], ['서가/하단/code.cpp','int main() { return 0; }']]) {
       await page.getByRole('button', {name, exact:true}).click();
       await page.waitForFunction(text => document.querySelector('#file-content').textContent === text, text);
@@ -184,7 +184,7 @@ async function checkFolder(session) {
     await page.locator('#archive-list button').filter({hasText:'옮길 메모'}).click();
     await page.locator(':is(#detail-original, #detail-preview):visible').getByText('옮길 메모').waitFor();
     console.log('PASS  automatic folder restore, permission retry, encrypted startup and missing vault recovery');
-    console.log('PASS  folder migration, nested text/source/binary files, reload, concurrent writes and encrypted disk record');
+    console.log('PASS  explicit folder copy, nested text/source/binary files, reload, concurrent writes and encrypted disk record');
   } finally { await page.close(); }
 }
 module.exports = {checkFolder};

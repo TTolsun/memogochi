@@ -341,6 +341,18 @@
     </div>
   </dialog>
 
+  <dialog id="folder-switch-dialog" aria-labelledby="folder-switch-title" aria-describedby="folder-switch-description folder-switch-scope">
+    <h2 id="folder-switch-title">이 폴더에서 어떻게 시작할까요?</h2>
+    <p id="folder-switch-description"></p>
+    <p id="folder-switch-scope"></p>
+    <form method="dialog" class="confirm-actions">
+      <button id="folder-switch-cancel" value="cancel" autofocus>취소</button>
+      <button id="folder-switch-legacy" value="legacy" hidden>이전 프로필 기록 옮기기</button>
+      <button id="folder-switch-fresh" value="fresh">새로 시작</button>
+      <button id="folder-switch-copy" value="copy">기록 복사</button>
+    </form>
+  </dialog>
+
   <dialog id="vault-copy-dialog" aria-labelledby="vault-copy-title">
     <h2 id="vault-copy-title">일반 폴더로 복사</h2>
     <p id="vault-copy-description"></p>
@@ -351,6 +363,17 @@
       <button id="vault-copy-confirm" type="button">복사하고 열기</button>
     </div>
   </dialog>
+  <dialog id="folder-drafts-dialog" aria-labelledby="folder-drafts-title" aria-describedby="folder-drafts-description">
+    <h2 id="folder-drafts-title">작성 중인 내용이 있어요</h2>
+    <p id="folder-drafts-description"></p>
+    <p id="folder-drafts-status" class="status" role="status"></p>
+    <div class="confirm-actions">
+      <button id="folder-drafts-return" type="button" autofocus>작성 화면으로</button>
+      <button id="folder-drafts-discard" type="button">버리고 전환</button>
+      <button id="folder-drafts-save" type="button">현재 폴더에 저장</button>
+    </div>
+  </dialog>
+
   <dialog id="settings-dialog" aria-labelledby="settings-title">
     <div class="section-heading">
       <h2 id="settings-title">설정</h2>

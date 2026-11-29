@@ -1,5 +1,13 @@
 import { element } from './dom.js';
 
+export function findOriginalReply(draft, { memoId, replyId, original }) {
+  const memo = draft.memos.find(item => item.id === memoId);
+  const reply = memo?.replies.find(item => item.id === replyId);
+  if (!reply) throw new Error('이미 삭제된 답장입니다.');
+  if (reply.text !== original) throw new Error('다른 탭에서 답장이 바뀌었습니다. 취소한 뒤 최신 내용을 확인해 주세요.');
+  return { memo, reply };
+}
+
 export function bindReplyDialog(change) {
   const dialog = element('reply-dialog');
   const input = element('reply-edit-input');
@@ -46,6 +54,9 @@ export function bindReplyDialog(change) {
     event.preventDefault();
     if (!confirm.disabled && target) closeAndFocus();
   });
+  input.addEventListener('input', () => {
+    if (target) delete target.savedText;
+  });
   input.addEventListener('keydown', event => {
     if (event.key !== 'Enter') return;
     // A composing Enter can be the only keydown for Shift+Enter after a Korean syllable,
@@ -75,10 +86,7 @@ export function bindReplyDialog(change) {
     input.readOnly = true;
     try {
       await change(draft => {
-        const memo = draft.memos.find(item => item.id === pending.memoId);
-        const reply = memo?.replies.find(item => item.id === pending.replyId);
-        if (!reply) throw new Error('이미 삭제된 답장입니다.');
-        if (reply.text !== pending.original) throw new Error('다른 탭에서 답장이 바뀌었습니다. 취소한 뒤 최신 내용을 확인해 주세요.');
+        const { memo, reply } = findOriginalReply(draft, pending);
         if (editing) {
           reply.text = text;
         } else {
@@ -105,5 +113,18 @@ export function bindReplyDialog(change) {
     return target.editorSession;
   }
 
-  return { open, reset, editorContext };
+  function editDraft() {
+    if (dialog.open && target?.action === 'edit' && target.savedText !== input.value
+      && target.original.replace(/\r\n?/g, '\n') !== input.value) {
+      return { ...target, text: input.value };
+    }
+  }
+
+  function markEditSaved(draft) {
+    if (target?.editorSession !== draft.editorSession) return;
+    target.original = draft.text.trim();
+    target.savedText = draft.text;
+  }
+
+  return { open, reset, editorContext, editDraft, markEditSaved };
 }
