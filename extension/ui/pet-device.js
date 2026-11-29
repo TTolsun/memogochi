@@ -1,4 +1,5 @@
 import { createBallGame, pressBallGame, throwOptions } from '../ball-game.js';
+import { isArchiveSearchShortcut } from './archive.js';
 import { element } from './dom.js';
 
 const MENUS = {
@@ -495,6 +496,10 @@ export function bindPetDevice(act, editorReturn, startGame) {
     render();
   });
   document.addEventListener('keydown', event => {
+    if (active && !popover.hidden && isArchiveSearchShortcut(event)) {
+      close(false);
+      return;
+    }
     if (!active || !expanded || event.defaultPrevented || event.repeat || event.isComposing
       || event.ctrlKey || event.metaKey || event.altKey || document.querySelector('dialog[open]')
       || event.target.closest?.('#pet-collection-guide[open]')) return;

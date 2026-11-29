@@ -1,10 +1,10 @@
-import { localDate, validDate, emptyState, selectDaily } from './store.js';
+import { localDate, validDate, emptyState, selectDaily, REPLY_LIMIT } from './store.js';
 import { LockedError, readPayload, vaultStatus, dropVaultKey, lockVault, unlockVault } from './vault.js';
 import { createTime, element, formatDate, longDate, memoExcerpt } from './ui/dom.js';
 import { focusArchiveReturn, newestMemos, renderArchive, resetArchive } from './ui/archive.js';
 import { bindBackupDialogs } from './ui/backup-dialogs.js';
-import { bindReplyDialog } from './ui/reply-dialog.js';
-import { DocumentConflictError, DocumentWriteError, folderConnection, copyVaultToFolder, useFolder, reconnectFolder, relinkDocument } from './vault.js';
+import { bindReplyDialog, findOriginalReply } from './ui/reply-dialog.js';
+import { DocumentConflictError, DocumentWriteError, folderConnection, copyVaultToFolder, inspectFolder, useFolder, reconnectFolder, relinkDocument } from './vault.js';
 import { readLastFolder } from './last-folder.js';
 import { FolderAccessError } from './folder.js';
 import { checkMemoSize, detectFormat, documentChanged } from './documents.js';
@@ -30,6 +30,10 @@ let editBase;
 let editSession;
 const replyDrafts = new Map();
 const editDrafts = new Map();
+const savedFolderReplies = new Map();
+const pendingTextSaves = new Set();
+let savedFolderMemo;
+let folderDraftSaveNotice;
 let pendingRefresh = Promise.resolve();
 let pendingArchiveChoice;
 let workspaceReady = false;
@@ -45,7 +49,7 @@ const editorReturn = bindEditorReturn(id => {
   if (id === 'memo-input') return viewGeneration;
   const memo = currentMemo();
   if (!memo) return undefined;
-  if (id === 'edit-input') return memo.documentMissing ? undefined : editSession;
+  if (id === 'edit-input') return editSession;
   if (id === 'reply-input') return memo.id;
   return replyDialog.editorContext(memo);
 });
@@ -98,6 +102,9 @@ function clearSensitive(showLock) {
   replyPreviews.reset();
   replyDrafts.clear();
   editDrafts.clear();
+  savedFolderReplies.clear();
+  pendingTextSaves.clear();
+  savedFolderMemo = folderDraftSaveNotice = undefined;
   resetEdit();
   resetArchive();
   element('folder-start-status').textContent = '';
@@ -220,6 +227,7 @@ async function change(mutator) {
   if (expected !== viewGeneration) throw new LockedError();
   renderPayload(result, date);
   if (changed) announce('changed');
+  return result;
 }
 
 function render(date) {
@@ -229,15 +237,15 @@ function render(date) {
   renderFoundNote(date);
   element('today-date').textContent = formatDate(date, longDate);
   const sorted = newestMemos(state.memos);
-  if (editDrafts.size || replyDrafts.size) {
+  if (editDrafts.size || replyDrafts.size || savedFolderReplies.size) {
     const ids = new Set(sorted.map(memo => memo.id));
-    for (const drafts of [editDrafts, replyDrafts]) {
+    for (const drafts of [editDrafts, replyDrafts, savedFolderReplies]) {
       for (const id of drafts.keys()) if (!ids.has(id)) drafts.delete(id);
     }
   }
   if (detailId && !currentMemo()) {
     element('delete-dialog').close();
-    closeDetail(element('detail-dialog').contains(document.activeElement));
+    closeDetail(element('detail-dialog').contains(document.activeElement), { keepReplyEditor: Boolean(replyDialog.editDraft()) });
     return;
   }
   renderArchive(sorted, detailExpanded ? detailId : undefined, openArchiveDetail);
@@ -280,8 +288,11 @@ function bindTextForm(formId, inputId, buttonId, statusId, onSubmit, readText = 
     const expected = viewGeneration;
     pending = true;
     button.disabled = true;
+
+    const job = onSubmit(text);
+    pendingTextSaves.add(job);
     try {
-      const message = await onSubmit(text);
+      const message = await job;
       if (message && expected === viewGeneration && (!inDetail || detailId === revision)) {
         if (input.value === original) input.value = '';
         setStatus(statusId, message);
@@ -289,10 +300,9 @@ function bindTextForm(formId, inputId, buttonId, statusId, onSubmit, readText = 
         replyDrafts.delete(revision);
       }
     } catch (error) {
-      if (expected === viewGeneration) {
-        setStatus(statusId, textSaveError(error));
-      }
+      if (expected === viewGeneration) setStatus(statusId, textSaveError(error));
     } finally {
+      pendingTextSaves.delete(job);
       pending = false;
       button.disabled = false;
     }
@@ -308,24 +318,37 @@ function textSaveError(error) {
 }
 
 function newMemo(text, date) {
-  if (mode === 'encrypted') throw new DocumentWriteError('새 메모를 쓰려면 먼저 일반 폴더로 복사해 주세요.');
-  checkMemoSize(text);
+  validateNewMemo(text);
   const now = Date.now();
   return { id: crypto.randomUUID(), text, documentFormat: detectFormat(text), createdOn: date, createdAt: now, updatedAt: now, replies: [] };
 }
 
+function validateNewMemo(text) {
+  if (mode === 'encrypted') throw new DocumentWriteError('새 메모를 쓰려면 먼저 일반 폴더로 복사해 주세요.');
+  if (text.includes('\0')) throw new DocumentWriteError('널 문자는 파일에 저장할 수 없습니다.');
+  checkMemoSize(text);
+}
+
+function addMemo(draft, text, date) {
+  const memo = newMemo(text, date);
+  draft.memos.push(memo);
+  return { id: memo.id, care: applyMemoCare(draft, 'write', date) };
+}
+
 bindTextForm('memo-form', 'memo-input', 'memo-save', 'home-status', async (text) => {
-  let id;
-  let care;
+  let saved;
   const previousId = detailId;
   await change((draft, date) => {
-    const memo = newMemo(text, date);
-    draft.memos.push(memo);
-    id = memo.id;
-    care = applyMemoCare(draft, 'write', date);
+    if (savedMemoMatches(draft, text)) {
+      saved = savedFolderMemo;
+      return false;
+    }
+    saved = addMemo(draft, text, date);
   });
-  if (detailId === previousId) openDetail(id);
+  savedFolderMemo = undefined;
+  if (detailId === previousId) openDetail(saved.id);
   if (document.activeElement === document.body) element('memo-input').focus();
+  const { care } = saved;
   if (care) pet.readMemo(care);
   return care ? '메모를 남겼어요. ' + care : '메모를 남겼어요.';
 }, input => input.value);
@@ -458,19 +481,24 @@ function findMemo(draft, id) {
   return memo;
 }
 
+function addReply(draft, memoId, replyId, text, date) {
+  const memo = findMemo(draft, memoId);
+  memo.replies.push({ id: replyId, text, createdOn: date, createdAt: Date.now() });
+  // Only rereading counts: a reply on the day the memo was written is not a revisit.
+  const found = draft.daily.some(entry => entry.date === date && entry.memoId === memoId && !entry.folded);
+  return found ? applyMemoCare(draft, 'found', date)
+    : memo.createdOn < date ? applyMemoCare(draft, 'revisit', date) : '';
+}
+
 bindTextForm('reply-form', 'reply-input', 'reply-save', 'detail-status', async (text) => {
   const replyId = crypto.randomUUID();
   const memoId = detailId;
   let care;
   await change((draft, date) => {
-    const memo = findMemo(draft, memoId);
-    if (memo.replies.some((reply) => reply.id === replyId)) return;
-    memo.replies.push({ id: replyId, text, createdOn: date, createdAt: Date.now() });
-    // Only rereading counts: a reply on the day the memo was written is not a revisit.
-    const found = draft.daily.some(entry => entry.date === date && entry.memoId === memoId && !entry.folded);
-    care = found ? applyMemoCare(draft, 'found', date)
-      : memo.createdOn < date ? applyMemoCare(draft, 'revisit', date) : '';
+    if (savedReplyMatches(draft, memoId, text)) return false;
+    care = addReply(draft, memoId, replyId, text, date);
   });
+  savedFolderReplies.delete(memoId);
   if (detailId === memoId && document.activeElement === document.body) element('reply-input').focus();
   if (care) pet.readMemo(care);
   return care ? '답장을 저장했어요. ' + care : '답장을 저장했어요.';
@@ -489,10 +517,7 @@ bindTextForm('edit-form', 'edit-input', 'edit-save', 'detail-status', async (tex
         conflicted = true;
         return false;
       }
-      if (memo.text === text || (base.documentPath && text === base.text.replace(/\r\n?/g, '\n'))) return false;
-      if (!base.documentPath) checkMemoSize(text);
-      memo.text = text;
-      memo.updatedAt = Math.min(8640000000000000, Math.max(Date.now(), memo.updatedAt + 1));
+      return writeMemoEdit(memo, text);
     });
   } catch (error) {
     if (!(error instanceof DocumentConflictError)) throw error;
@@ -525,6 +550,17 @@ bindTextForm('edit-form', 'edit-input', 'edit-save', 'detail-status', async (tex
 function sameDocument(previous, current) {
   return !current.documentMissing && current.text === previous.text && current.updatedAt === previous.updatedAt
     && current.documentPath === previous.documentPath;
+}
+
+function editorText(text) {
+  return text.replace(/\r\n?/g, '\n');
+}
+
+function writeMemoEdit(memo, text) {
+  if (memo.text === text || (memo.documentPath && text === editorText(memo.text))) return false;
+  if (!memo.documentPath) checkMemoSize(text);
+  memo.text = text;
+  memo.updatedAt = Math.min(8640000000000000, Math.max(Date.now(), memo.updatedAt + 1));
 }
 
 function renderEditConflict(memo) {
@@ -687,6 +723,171 @@ function rememberDetailDrafts() {
   }
 }
 
+// A destination can fail after the current folder saves a draft. Keep the editor as it was,
+// but recognize the committed memo or reply if the user retries with the same text.
+function savedMemoMatches(draft, text) {
+  return savedFolderMemo?.text === text && draft.memos.some(memo => memo.id === savedFolderMemo.id
+    && !memo.documentMissing && editorText(memo.text) === text);
+}
+
+function savedReplyMatches(draft, memoId, text) {
+  const saved = savedFolderReplies.get(memoId);
+  return saved?.text === text && draft.memos.find(memo => memo.id === memoId)?.replies
+    .some(reply => reply.id === saved.id && reply.text === text);
+}
+
+element('memo-input').addEventListener('input', () => { savedFolderMemo = undefined; });
+element('reply-input').addEventListener('input', () => savedFolderReplies.delete(detailId));
+
+function unsavedDrafts() {
+  const drafts = [];
+  const newText = element('memo-input').value;
+  if (newText && !savedMemoMatches(state, newText)) drafts.push({ kind: 'memo', text: newText });
+  const replyText = element('reply-input').value;
+  if (detailId && replyText && !savedReplyMatches(state, detailId, replyText.trim())) {
+    drafts.push({ kind: 'reply', memoId: detailId, text: replyText });
+  }
+  for (const [memoId, text] of replyDrafts) {
+    if (memoId !== detailId && text && !savedReplyMatches(state, memoId, text.trim())) drafts.push({ kind: 'reply', memoId, text });
+  }
+  const editText = element('edit-input').value;
+  if (editBase && editText !== editorText(editBase.text)) {
+    drafts.push({ kind: 'edit', text: editText, base: editBase, conflict: !element('edit-conflict').hidden });
+  }
+  for (const [memoId, draft] of editDrafts) {
+    if (memoId !== detailId && draft.text !== editorText(draft.base.text)) drafts.push({ ...draft, kind: 'edit' });
+  }
+  const replyEdit = replyDialog.editDraft();
+  if (replyEdit) drafts.push({ ...replyEdit, kind: 'reply-edit' });
+  return drafts;
+}
+
+window.addEventListener('beforeunload', event => {
+  if (!workspaceReady || !unsavedDrafts().length) return;
+  event.preventDefault();
+  event.returnValue = true;
+});
+
+function validateFolderDraft(draft, entry) {
+  const { kind, text, base, memoId } = entry;
+  if (kind === 'memo') {
+    if (!text.trim()) throw new DocumentWriteError('메모 내용을 적어 주세요.');
+    validateNewMemo(text);
+  } else if (kind === 'edit') {
+    const memo = findMemo(draft, base.id);
+    if (entry.conflict || !sameDocument(base, memo)) throw new DocumentConflictError();
+    if (memo.documentPath) {
+      if (text.includes('\0')) throw new DocumentWriteError('널 문자는 파일에 저장할 수 없습니다.');
+    } else {
+      if (!text.trim()) throw new DocumentWriteError('메모 내용을 적어 주세요.');
+      checkMemoSize(text);
+    }
+    return memo;
+  } else {
+    if (!text.trim()) throw new DocumentWriteError('답장 내용을 적어 주세요.');
+    if (text.trim().length > REPLY_LIMIT) throw new DocumentWriteError('답장은 65,536자까지 저장할 수 있습니다.');
+    if (kind === 'reply') findMemo(draft, memoId);
+    else {
+      try { return findOriginalReply(draft, entry).reply; }
+      catch (error) { throw new DocumentConflictError(error.message); }
+    }
+  }
+}
+
+async function saveFolderDraft(entry) {
+  const { kind, text, base, memoId } = entry;
+  let savedId;
+  const result = await change((draft, date) => {
+    const original = validateFolderDraft(draft, entry);
+    switch (kind) {
+      case 'memo':
+        savedId = addMemo(draft, text, date).id;
+        break;
+      case 'reply':
+        savedId = crypto.randomUUID();
+        addReply(draft, memoId, savedId, text.trim(), date);
+        break;
+      case 'edit': return writeMemoEdit(original, text);
+      case 'reply-edit': original.text = text.trim();
+    }
+  });
+  if (kind === 'memo') savedFolderMemo = { id: savedId, text };
+  if (kind === 'reply') savedFolderReplies.set(memoId, { id: savedId, text: text.trim() });
+  if (kind === 'reply-edit') replyDialog.markEditSaved(entry);
+  if (kind === 'edit') {
+    const saved = result.payload.state.memos.find(memo => memo.id === base.id);
+    if (editBase === base) editBase = saved;
+    const hidden = editDrafts.get(base.id);
+    if (hidden?.base === base) hidden.base = saved;
+  }
+}
+
+async function resolveFolderDrafts() {
+  const expected = viewGeneration;
+  await Promise.allSettled(pendingTextSaves);
+  if (expected !== viewGeneration) return false;
+  const drafts = unsavedDrafts();
+  if (!drafts.length) return true;
+
+  const dialog = element('folder-drafts-dialog');
+  const back = element('folder-drafts-return');
+  const discard = element('folder-drafts-discard');
+  const save = element('folder-drafts-save');
+  const status = element('folder-drafts-status');
+  const lifetime = new AbortController();
+  const { signal } = lifetime;
+  let proceed = false;
+  element('folder-drafts-description').textContent = `저장하지 않은 작성본이 ${drafts.length}건 있습니다. 저장하면 현재 폴더에 기록한 뒤 선택한 폴더를 엽니다.`;
+  status.textContent = '';
+  return new Promise(resolve => {
+    dialog.addEventListener('close', () => {
+      lifetime.abort();
+      status.textContent = '';
+      resolve(proceed && expected === viewGeneration);
+    }, { once: true });
+    dialog.addEventListener('cancel', event => { if (save.disabled) event.preventDefault(); }, { signal });
+    back.addEventListener('click', () => dialog.close(), { signal });
+    discard.addEventListener('click', () => {
+      proceed = true;
+      dialog.close();
+    }, { signal });
+    save.addEventListener('click', async () => {
+      back.disabled = discard.disabled = save.disabled = true;
+      status.textContent = '작성본을 현재 폴더에 저장하는 중입니다.';
+      let saved = 0;
+      try {
+        const { payload } = await readPayload();
+        for (const entry of drafts) validateFolderDraft(payload.state, entry);
+        for (const entry of drafts) {
+          if (expected !== viewGeneration || !dialog.open) return;
+          await saveFolderDraft(entry);
+          saved += 1;
+        }
+        proceed = true;
+      } catch (error) {
+        if (expected === viewGeneration) {
+          folderDraftSaveNotice = textSaveError(error) + (saved ? ` 작성본 ${saved}건을 저장했고 ${drafts.length - saved}건이 남았습니다.` : '');
+        }
+      } finally {
+        back.disabled = discard.disabled = save.disabled = false;
+        if (dialog.open) dialog.close();
+      }
+    }, { signal });
+    dialog.showModal();
+  });
+}
+
+function restoreFolderEditor() {
+  if (!workspaceReady) return;
+  element('settings-dialog').close();
+  if (!editorReturn.restore()) element('open-settings').focus({ preventScroll: true });
+  if (!folderDraftSaveNotice) return;
+  const focused = document.activeElement;
+  const status = focused.closest('#reply-dialog') ? 'reply-dialog-status' : focused.closest('#detail-dialog') ? 'detail-status' : 'home-status';
+  setStatus(status, folderDraftSaveNotice);
+  folderDraftSaveNotice = undefined;
+}
+
 function selectionFilteredOut() {
   return element('archive-search').value.trim() && !element('archive-list').querySelector('[aria-current="true"]');
 }
@@ -759,10 +960,10 @@ function renderSelection() {
   }
 }
 
-function closeDetail(restoreFocus = true) {
+function closeDetail(restoreFocus = true, { keepReplyEditor = false } = {}) {
   rememberDetailDrafts();
   pendingArchiveChoice = undefined;
-  replyDialog.reset();
+  if (!keepReplyEditor) replyDialog.reset();
   if (restoreFocus && returnFocus?.dataset.memoId) {
     focusArchiveReturn(detailId);
   } else if (restoreFocus && returnFocus?.isConnected && !returnFocus.closest('[hidden]') && !returnFocus.disabled) {
@@ -923,10 +1124,19 @@ element('detail-close').addEventListener('click', () => closeDetail());
 element('detail-dialog').addEventListener('keydown', (event) => {
   if (event.key === 'Escape' && !event.isComposing && event.keyCode !== 229) closeDetail();
 });
-element('settings-close').addEventListener('click', () => element('settings-dialog').close());
+function closeSettings() {
+  if (restoreSettingsEditor) {
+    restoreSettingsEditor = false;
+    restoreFolderEditor();
+  } else element('settings-dialog').close();
+}
+
+element('settings-close').addEventListener('click', closeSettings);
 element('delete-cancel').addEventListener('click', () => element('delete-dialog').close());
 
 let lastDirectory;
+let choosingFolder = false;
+let restoreSettingsEditor = false;
 
 function reopenLastFolder() {
   return useFolder(lastDirectory, { reopen: true, remember: false });
@@ -965,25 +1175,106 @@ element('reopen-last-folder').addEventListener('click', async event => {
   finally { button.disabled = element('choose-first-folder').disabled = element('choose-new-folder').disabled = false; }
 });
 
+function chooseFolderStart(directory, legacyAvailable) {
+  const dialog = element('folder-switch-dialog');
+  const encrypted = mode === 'encrypted';
+  const copyAvailable = !encrypted || workspaceReady;
+  element('folder-switch-description').textContent = '「' + directory.name + '」에 메모고치 저장 파일이 없습니다.';
+  const source = '「' + folderConnection().directory.name + '」';
+  const destination = encrypted ? '일반 폴더' : '대상 저장 파일';
+  const copyScope = copyAvailable ? '기록 복사는 ' + source + '의 메모 본문, 답장, 펫 기록과 최근 가져오기를 되돌리는 정보를 '
+    + destination + '에 평문으로 저장합니다.'
+    : '기록을 복사하려면 먼저 ' + source + '의 잠금을 해제해 주세요.';
+  const legacyScope = legacyAvailable ? ' 이전 프로필 기록을 옮기면 대상에서 확인한 뒤 Chrome 프로필의 기록을 정리합니다.' : '';
+  element('folder-switch-scope').textContent = copyScope + ' 새로 시작은 대상 폴더의 문서를 읽어 새 저장소를 엽니다.' + legacyScope;
+  element('folder-switch-copy').hidden = !copyAvailable;
+  element('folder-switch-legacy').hidden = !legacyAvailable;
+  dialog.returnValue = '';
+  return new Promise(resolve => {
+    dialog.addEventListener('close', () => {
+      element('folder-switch-description').textContent = '';
+      element('folder-switch-scope').textContent = '';
+      resolve(dialog.returnValue);
+    }, { once: true });
+    dialog.showModal();
+  });
+}
+
+function displaySelectedFolder(selection, date) {
+  if (selection.same) return;
+  mode = selection.mode;
+  clearSensitive(mode === 'encrypted');
+  if (mode === 'plain') {
+    renderPayload(selection.result, date, mode);
+    folderFiles.update(folderConnection());
+  }
+}
+
 async function chooseFolder(button, reopen) {
+  if (choosingFolder || copyTarget) return;
   const expected = viewGeneration;
+  const settings = button.closest('#settings-dialog');
+  let directory;
+  let switching = false;
+  choosingFolder = true;
+  restoreSettingsEditor = false;
+  if (settings) element('settings-close').disabled = true;
   button.disabled = true;
   try {
-    const directory = await window.showDirectoryPicker({ mode: 'readwrite' });
+    directory = await window.showDirectoryPicker({ mode: 'readwrite' });
     if (expected !== viewGeneration) return;
-    const remembered = await useFolder(directory, { reopen, copyCurrent: workspaceReady });
-    clearSensitive(false);
-    await refresh();
-    if (!remembered) {
+    const { choice, legacyAvailable } = await inspectFolder(directory, { reopen });
+    if (expected !== viewGeneration) return;
+    if (choice === 'same') {
+      if (settings) restoreFolderEditor();
+      if (reopen) await refresh();
+      return;
+    }
+    let initialize;
+    if (choice === 'empty' && folderConnection()) {
+      initialize = await chooseFolderStart(directory, legacyAvailable);
+      if (expected !== viewGeneration) return;
+      if (!['copy', 'fresh', 'legacy'].includes(initialize)) {
+        if (settings) restoreFolderEditor();
+        return;
+      }
+      if (initialize === 'copy' && mode === 'encrypted') {
+        showCopyTarget(directory, expected);
+        return;
+      }
+    }
+    if (workspaceReady && !await resolveFolderDrafts()) {
+      if (settings && expected === viewGeneration) restoreFolderEditor();
+      return;
+    }
+    if (expected !== viewGeneration) return;
+    switching = true;
+    const date = today();
+    const selection = await useFolder(directory, { reopen: reopen || choice === 'existing', initialize, date });
+    displaySelectedFolder(selection, date);
+    if (!selection.same && !selection.remembered) {
       setStatus(workspaceReady ? 'home-status' : 'unlock-status', '폴더를 열었지만 다음 실행을 위한 연결 정보를 저장하지 못했습니다.');
     }
   } catch (error) {
-    if (error.name !== 'AbortError') {
-      if (!folderConnection()) element('folder-start-status').textContent = error.message;
-      else if (!element('lock-screen').hidden) setStatus('unlock-status', error.message);
-      else setStatus(reopen ? 'startup-status' : 'settings-status', error.message);
+    if (expected !== viewGeneration) return;
+    if (!directory && error.name === 'AbortError') {
+      if (settings) restoreFolderEditor();
+    } else if (!folderConnection()) element('folder-start-status').textContent = error.message;
+    else if (!element('lock-screen').hidden) setStatus('unlock-status', error.message);
+    else if (settings && switching) {
+      restoreFolderEditor();
+      const focused = document.activeElement;
+      const status = focused.closest('#reply-dialog') ? 'reply-dialog-status' : focused.closest('#detail-dialog') ? 'detail-status' : 'home-status';
+      setStatus(status, error.message);
+    } else {
+      restoreSettingsEditor = Boolean(settings);
+      setStatus(reopen ? 'startup-status' : 'settings-status', error.message);
     }
-  } finally { button.disabled = false; }
+  } finally {
+    choosingFolder = false;
+    if (settings) element('settings-close').disabled = false;
+    button.disabled = false;
+  }
 }
 
 element('choose-first-folder').addEventListener('click', event => chooseFolder(event.currentTarget, Boolean(lastDirectory)));
@@ -991,28 +1282,51 @@ element('choose-new-folder').addEventListener('click', event => chooseFolder(eve
 element('choose-locked-folder').addEventListener('click', event => chooseFolder(event.currentTarget, false));
 const copyDialog = element('vault-copy-dialog');
 let copyTarget;
+let copyView;
+
+function showCopyTarget(target, expected) {
+  copyTarget = target;
+  copyView = expected;
+  setStatus('vault-copy-description', '「' + folderConnection().directory.name + '」의 메모, 답장, 펫 기록과 최근 가져오기를 되돌리는 정보를 「'
+    + target.name + '」에 평문으로 복사합니다. 연결된 문서는 두 폴더에서 같은 상대 경로로 찾을 수 있습니다.');
+  setStatus('vault-copy-status', '');
+  copyDialog.showModal();
+}
 
 async function chooseCopyTarget(event) {
-  const status = event.currentTarget.closest('#settings-dialog') ? 'settings-status' : 'home-status';
+  if (choosingFolder || copyTarget) return;
+  const settings = event.currentTarget.closest('#settings-dialog');
+  const status = settings ? 'settings-status' : 'home-status';
   const expected = viewGeneration;
+  choosingFolder = true;
+  restoreSettingsEditor = false;
+  if (!settings) editorReturn.capture();
+  else element('settings-close').disabled = true;
   try {
     const target = await window.showDirectoryPicker({ mode: 'readwrite', id: 'jjokmun-copy' });
     if (expected !== viewGeneration || mode !== 'encrypted') return;
-    copyTarget = target;
-    setStatus('vault-copy-description', '「' + folderConnection().directory.name + '」의 기록을 「' + target.name
-      + '」에 평문으로 복사합니다. 연결된 문서는 두 폴더에서 같은 상대 경로로 찾을 수 있습니다.');
-    setStatus('vault-copy-status', '');
-    copyDialog.showModal();
+    showCopyTarget(target, expected);
   } catch (error) {
-    if (error.name !== 'AbortError' && expected === viewGeneration) setStatus(status, error.message);
+    if (expected !== viewGeneration) return;
+    if (error.name === 'AbortError') restoreFolderEditor();
+    else {
+      restoreSettingsEditor = Boolean(settings);
+      setStatus(status, error.message);
+    }
+  } finally {
+    choosingFolder = false;
+    if (settings) element('settings-close').disabled = false;
   }
 }
 for (const button of document.querySelectorAll('#copy-vault, .legacy-writing button')) button.addEventListener('click', chooseCopyTarget);
 element('vault-copy-cancel').addEventListener('click', () => copyDialog.close());
 copyDialog.addEventListener('close', () => {
+  const restore = copyView === viewGeneration;
   copyTarget = undefined;
+  copyView = undefined;
   element('vault-copy-description').textContent = '';
   element('vault-copy-status').textContent = '';
+  if (restore) restoreFolderEditor();
 });
 copyDialog.addEventListener('cancel', event => {
   if (element('vault-copy-confirm').disabled) event.preventDefault();
@@ -1023,15 +1337,20 @@ element('vault-copy-confirm').addEventListener('click', async event => {
   const expected = viewGeneration;
   const button = event.currentTarget;
   button.disabled = element('vault-copy-cancel').disabled = true;
-  setStatus('vault-copy-status', '문서를 복사하고 메모, 답장, 펫 기록을 다시 읽어 확인하고 있습니다.');
   try {
+    if (!await resolveFolderDrafts()) {
+      if (expected === viewGeneration) copyDialog.close();
+      return;
+    }
+    if (expected !== viewGeneration) return;
+    setStatus('vault-copy-status', '문서를 복사하고 메모, 답장, 펫 기록을 다시 읽어 확인하고 있습니다.');
     await copyVaultToFolder(target);
     if (expected !== viewGeneration) return;
-    const remembered = await useFolder(target, { reopen: true, copyCurrent: false });
-    clearSensitive(false);
-    await refresh();
+    const date = today();
+    const selection = await useFolder(target, { reopen: true, date });
+    displaySelectedFolder(selection, date);
     setStatus('home-status', '「' + target.name + '」에 복사한 메모, 답장, 펫 기록을 확인했습니다.'
-      + (remembered ? '' : ' 다음 실행 때 이 폴더를 다시 선택해 주세요.'));
+      + (selection.remembered ? '' : ' 다음 실행 때 이 폴더를 다시 선택해 주세요.'));
     element('journal').scrollIntoView();
     element('memo-input').focus({ preventScroll: true });
   } catch (error) {
@@ -1043,6 +1362,13 @@ element('vault-copy-confirm').addEventListener('click', async event => {
 
 element('choose-folder').addEventListener('click', event => chooseFolder(event.currentTarget, false));
 element('storage-relocate').addEventListener('click', event => chooseFolder(event.currentTarget, true));
+element('settings-dialog').addEventListener('cancel', event => {
+  if (choosingFolder || copyTarget) event.preventDefault();
+  else if (restoreSettingsEditor) {
+    event.preventDefault();
+    closeSettings();
+  }
+});
 element('storage-reconnect').addEventListener('click', async () => {
   try {
     await reconnectFolder();
@@ -1052,6 +1378,8 @@ element('storage-reconnect').addEventListener('click', async () => {
 
 element('open-settings').addEventListener('click', () => {
   setStatus('settings-status', '');
+  restoreSettingsEditor = false;
+  editorReturn.capture();
   element('settings-dialog').showModal();
 });
 
@@ -1119,17 +1447,21 @@ channel.addEventListener('message', async ({ data }) => {
   }
   refresh();
 });
-window.addEventListener('focus', refresh);
-window.addEventListener('pageshow', refresh);
+function refreshOnReturn() {
+  if (!choosingFolder && !copyTarget) refresh();
+}
+
+window.addEventListener('focus', refreshOnReturn);
+window.addEventListener('pageshow', refreshOnReturn);
 window.addEventListener('pagehide', () => {
   if (mode === 'encrypted') {
     dropVaultKey();
     clearSensitive(true);
   }
 });
-document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshOnReturn(); });
 setInterval(async () => {
-  if (lockPending || !folderConnection()) return;
+  if (lockPending || choosingFolder || copyTarget || !folderConnection()) return;
   try {
     const security = await vaultStatus();
     if (today() !== displayedDate || security.mode !== mode || (security.locked && workspaceReady)) refresh();

@@ -1,4 +1,4 @@
-import { BACKUP_FORMAT, MAX_BACKUP_BYTES, encryptBackup, decryptBackup } from '../crypto.js';
+import { BACKUP_FORMAT, MAX_BACKUP_BYTES, requireNewPassword, encryptBackup, decryptBackup } from '../crypto.js';
 import { mergeImport, undoImport } from '../imports.js';
 import { backupSnapshot, validateBackup } from '../store.js';
 import { LockedError, readPayload } from '../vault.js';
@@ -14,7 +14,7 @@ export function bindBackupDialogs({ activeView, today, setStatus, announce, rend
   let undoToken;
 
   const passwordPrompts = {
-    export: ['암호화 백업 내보내기', '이 파일을 복원할 때 사용할 비밀번호를 정하세요.', true],
+    export: ['암호화 백업 내보내기', '이 파일을 복원할 때 사용할 비밀번호를 8~256자로 입력하세요.', true],
     import: ['암호화 백업 열기', '이 백업을 만들 때 정한 비밀번호를 입력하세요.', false]
   };
 
@@ -115,7 +115,17 @@ export function bindBackupDialogs({ activeView, today, setStatus, announce, rend
     const expected = activeView();
     if (expected === undefined || button.disabled || !passwordAction) return;
     const action = passwordAction;
-    const password = element('backup-password').value;
+    const passwordInput = element('backup-password');
+    const password = passwordInput.value;
+    if (action === 'export') {
+      try {
+        requireNewPassword(password);
+      } catch (error) {
+        setStatus('password-status', error.message);
+        passwordInput.focus();
+        return;
+      }
+    }
     if (passwordPrompts[action][2] && password !== element('backup-password-confirm').value) {
       setStatus('password-status', '비밀번호 확인이 일치하지 않습니다.');
       return;

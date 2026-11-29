@@ -2,8 +2,8 @@ import { copySnapshot } from './vault-copy.js';
 import { readVaultFile, writeVaultFile, unreadableVaultMessage, FolderAccessError } from './folder.js';
 import { rememberFolder } from './last-folder.js';
 import { legacySnapshot, removeMigratedProfile } from './legacy-profile.js';
-import { backupSnapshot, emptyState, validateBackup } from './store.js';
-import { validatePet } from './pet.js';
+import { backupSnapshot, emptyState, selectDaily, validateBackup } from './store.js';
+import { petHatched, validatePet } from './pet.js';
 import { deriveKey, seal, unseal } from './crypto.js';
 import {
   invalidateDocumentInventory, openDocuments, persistentDocuments, prepareDocuments,
@@ -61,41 +61,86 @@ function access(write) {
   });
 }
 
-export function useFolder(directory, { reopen = false, remember = true, copyCurrent = true } = {}) {
+async function readSelectedFolder(directory, optional) {
+  const record = await readVaultFile(directory, optional);
+  if (record?.mode === 'plain') {
+    try { validateBackup(record.payload.state, { local: true }); }
+    catch { throw new Error(unreadableVaultMessage(record, '저장 파일의 메모 기록을 읽을 수 없습니다. 메모고치가 최신 버전인지 확인해 주세요.')); }
+  }
+  return record;
+}
+
+async function checkFolderPermission(directory) {
+  if (await directory.queryPermission({ mode: 'readwrite' }) !== 'granted') {
+    throw new FolderAccessError('폴더의 읽기와 쓰기를 허용해 주세요.');
+  }
+}
+
+export function inspectFolder(directory, { reopen = false } = {}) {
+  const expected = generation;
+  return navigator.locks.request(storageLock, { mode: 'shared' }, async () => {
+    await checkFolderPermission(directory);
+    const same = connection && await connection.directory.isSameEntry(directory);
+    const record = !same || reopen ? await readSelectedFolder(directory, !reopen) : undefined;
+    const legacyAvailable = Boolean(connection && !same && !record && (await legacySnapshot())?.state);
+    assertGeneration(expected);
+    return { choice: same ? 'same' : record ? 'existing' : 'empty', legacyAvailable };
+  });
+}
+
+async function currentFolderCopy(record) {
+  await openDocuments(connection.directory, record.payload);
+  if (!record.payload.documents) return record;
+  const state = backupSnapshot(record.payload.state);
+  return { ...record, payload: { state, undo: record.payload.undo } };
+}
+
+export function useFolder(directory, { reopen = false, remember = true, initialize, date } = {}) {
   const expected = generation;
   return navigator.locks.request(storageLock, async () => {
-    if (await directory.queryPermission({ mode: 'readwrite' }) !== 'granted') {
-      throw new FolderAccessError('폴더의 읽기와 쓰기를 허용해 주세요.');
-    }
-    const previous = copyCurrent ? connection : undefined;
-    const sameFolder = connection && await connection.directory.isSameEntry(directory);
-    const existing = await readVaultFile(directory, !reopen && !sameFolder);
-    if (existing) {
-      if (existing.mode === 'plain') {
-        try { validateBackup(existing.payload.state, { local: true }); }
-        catch { throw new Error(unreadableVaultMessage(existing, '저장 파일의 메모 기록을 읽을 수 없습니다. 메모고치가 최신 버전인지 확인해 주세요.')); }
-      }
-    } else {
-      const legacy = previous ? null : await legacySnapshot();
-      let current = previous ? await fileRecord(previous) : normalize(legacy?.state);
-      if (!previous && current.mode === 'plain') readGarden(current.payload);
-      if (previous && current.mode === 'plain' && current.payload.documents) {
-        await openDocuments(previous.directory, current.payload);
-        const state = validateBackup(backupSnapshot(current.payload.state), { local: true });
-        current = { ...current, payload: { state, undo: current.payload.undo } };
-      } else if (previous && current.mode === 'encrypted') {
-        throw new Error('일반 폴더로 복사를 선택한 뒤 대상 폴더를 지정해 주세요.');
-      }
+    await checkFolderPermission(directory);
+    assertGeneration(expected);
+    if (connection && await connection.directory.isSameEntry(directory)) {
+      if (reopen) await readSelectedFolder(directory, false);
       assertGeneration(expected);
-      const written = await writeVaultFile(directory, current, true);
-      if (legacy) {
-        if (legacy.state && JSON.stringify(await readVaultFile(directory)) !== written) {
-          throw new Error('저장 파일을 확인하지 못했습니다. 이전 프로필의 기록을 유지합니다.');
-        }
-        assertGeneration(expected);
-        await removeMigratedProfile(legacy);
+      return { same: true };
+    }
+    const existing = await readSelectedFolder(directory, !reopen);
+    if (existing && initialize) throw new Error('선택한 폴더에 저장 파일이 생겼습니다. 폴더를 다시 선택해 주세요.');
+    if (!existing && connection && !initialize) throw new Error('기록 복사 또는 새로 시작을 선택해 주세요.');
+    const source = initialize === 'copy' ? await fileRecord(connection) : undefined;
+    if (source?.mode === 'encrypted') throw new Error('일반 폴더로 복사를 선택한 뒤 대상 폴더를 지정해 주세요.');
+    const legacy = !existing && (!connection || initialize === 'legacy') ? await legacySnapshot() : null;
+    if (initialize === 'legacy' && !legacy?.state) throw new Error('옮길 이전 프로필 기록이 없습니다. 폴더를 다시 선택해 주세요.');
+    const record = existing ?? (initialize === 'copy' ? await currentFolderCopy(source) : normalize(structuredClone(legacy?.state)));
+    let documents;
+    let revision = record.revision;
+    if (record.mode === 'plain') readGarden(record.payload);
+    if (record.mode === 'plain' && date) {
+      documents = await openDocuments(directory, record.payload, true, record.revision);
+      revision += Number(documents.changed);
+      const state = record.payload.state;
+      if (petHatched(state.pet) && !state.daily.some(entry => entry.date === date)) {
+        selectDaily(state, date);
+        revision += 1;
       }
     }
+    await checkFolderPermission(directory);
+    assertGeneration(expected);
+    if (!existing || revision > record.revision) {
+      const stored = documents ? { ...record, revision,
+        payload: persistentDocuments(record.payload) } : record;
+      const written = await writeVaultFile(directory, stored, !existing);
+      if (legacy?.state && JSON.stringify(await readVaultFile(directory)) !== written) {
+        throw new Error('저장 파일을 확인하지 못했습니다. 이전 프로필의 기록을 유지합니다.');
+      }
+      if (documents) {
+        await storeDocumentHandles(documents);
+        rememberDocumentRevision(directory, revision);
+      }
+    }
+    assertGeneration(expected);
+    if (legacy) await removeMigratedProfile(legacy);
     assertGeneration(expected);
     let saved = true;
     if (remember) {
@@ -103,11 +148,9 @@ export function useFolder(directory, { reopen = false, remember = true, copyCurr
       catch { saved = false; }
     }
     assertGeneration(expected);
-    if (!sameFolder) {
-      connection = { id: crypto.randomUUID(), directory };
-      dropVaultKey();
-    }
-    return saved;
+    dropVaultKey();
+    connection = { id: crypto.randomUUID(), directory };
+    return { remembered: saved, mode: record.mode, result: { payload: record.payload, revision } };
   });
 }
 

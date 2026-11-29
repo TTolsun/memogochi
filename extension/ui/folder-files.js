@@ -3,6 +3,8 @@ import { element } from './dom.js';
 import { bindDocumentPreview } from './document-preview.js';
 import { documentFormat, MAX_DOCUMENT_BYTES } from '../documents.js';
 
+const PAGE_SIZE = 100;
+
 export function bindFolderFiles({ canOpenMemo, openMemo }) {
   const panel = element('folder-files');
   const list = element('file-list');
@@ -10,7 +12,7 @@ export function bindFolderFiles({ canOpenMemo, openMemo }) {
   const download = element('file-download');
   const openInJournal = element('open-file-memo');
   const search = element('file-search');
-  let connection, scan, files = [], limit = 100, skipped = 0, objectUrl, previewId = 0;
+  let connection, scan, files = [], limit = PAGE_SIZE, skipped = 0, objectUrl, previewId = 0;
   const documentPreview = bindDocumentPreview({
     raw: element('file-content'), preview: element('file-preview'), toggle: element('toggle-file-source'),
     folder: () => connection?.directory,
@@ -113,7 +115,7 @@ export function bindFolderFiles({ canOpenMemo, openMemo }) {
     connection = undefined;
     files = [];
     skipped = 0;
-    limit = 100;
+    limit = PAGE_SIZE;
     search.value = '';
     panel.hidden = true;
     panel.open = false;
@@ -128,8 +130,13 @@ export function bindFolderFiles({ canOpenMemo, openMemo }) {
   preview.addEventListener('close', clearPreview);
   element('file-close').addEventListener('click', () => preview.close());
   element('scan-files').addEventListener('click', rescan);
-  element('more-files').addEventListener('click', () => { limit += 100; render(); });
-  search.addEventListener('input', () => { limit = 100; render(); });
+  element('more-files').addEventListener('click', () => {
+    const firstNewIndex = limit;
+    limit += PAGE_SIZE;
+    render();
+    list.children[firstNewIndex]?.firstElementChild.focus();
+  });
+  search.addEventListener('input', () => { limit = PAGE_SIZE; render(); });
   return { reset, update(next) {
     element('storage-location').textContent = next ? next.directory.name + ' / ' + VAULT_FILE : '저장 폴더를 선택해 주세요.';
     if (connection?.id === next?.id) return;
