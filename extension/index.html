@@ -146,23 +146,8 @@
     </section>
     <section id="pet" aria-labelledby="pet-title">
       <h2 id="pet-title" class="visually-hidden" tabindex="-1">정원</h2>
-      <button type="button" id="pet-expand" class="pet-device pet-device-mini" aria-label="정원 기기 확대"
-        aria-controls="pet-popover" aria-expanded="false">
-        <span class="pet-device-mark" aria-hidden="true"><span class="pet-device-emblem"></span></span>
-        <span class="pet-bezel" aria-hidden="true"><span class="pet-mini-lcd"><img id="pet-summary-sprite" src="art/egg.png" alt=""></span></span>
-        <span class="pet-mini-controls" aria-hidden="true"><i>A</i><i>B</i><i>C</i></span>
-      </button>
-      <details id="pet-collection-guide">
-        <summary id="pet-collection-open">성장 도감<span id="pet-collection-count"></span></summary>
-        <div class="collection-progress">
-          <span id="pet-discovery-total"></span>
-          <progress id="pet-discovery-progress" aria-label="전체 발견 수"></progress>
-        </div>
-        <div id="pet-collection-families" role="group" aria-label="계열 선택"></div>
-        <div id="pet-collection" tabindex="0" role="region" aria-label="성장 단계별 모습"></div>
-      </details>
-      <div id="pet-popover" popover="manual" role="region" aria-label="확대된 정원 기기" hidden>
-        <div id="pet-device" class="pet-device" data-mode="idle">
+      <div id="pet-dock" class="pet-dock">
+        <div id="pet-device" class="pet-device" data-mode="idle" inert aria-hidden="true">
           <div class="pet-device-mark" aria-hidden="true"><span class="pet-device-emblem"></span></div>
           <div class="pet-bezel">
             <div class="pet-lcd">
@@ -260,6 +245,19 @@
             <button type="button" id="pet-c" aria-keyshortcuts="C Escape"><b>C</b><span>닫기</span></button>
           </div>
         </div>
+        <button type="button" id="pet-expand" aria-label="정원 기기 확대"
+          aria-controls="pet-popover" aria-expanded="false"></button>
+      </div>
+      <details id="pet-collection-guide">
+        <summary id="pet-collection-open">성장 도감<span id="pet-collection-count"></span></summary>
+        <div class="collection-progress">
+          <span id="pet-discovery-total"></span>
+          <progress id="pet-discovery-progress" aria-label="전체 발견 수"></progress>
+        </div>
+        <div id="pet-collection-families" role="group" aria-label="계열 선택"></div>
+        <div id="pet-collection" tabindex="0" role="region" aria-label="성장 단계별 모습"></div>
+      </details>
+      <div id="pet-popover" popover="manual" role="region" aria-label="확대된 정원 기기" hidden>
         <div class="pet-popover-notes">
           <p id="pet-condition" hidden></p>
           <p id="pet-status" role="status"></p>

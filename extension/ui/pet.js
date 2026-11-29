@@ -114,7 +114,6 @@ function growthTime(pet, now) {
 export function bindPet(change, saveError, editorReturn) {
   const habitat = element('pet-habitat');
   const sprite = element('pet-sprite');
-  const summarySprite = element('pet-summary-sprite');
   const spriteButton = element('pet-sprite-button');
   const device = bindPetDevice(act, editorReturn);
   const collection = bindPetCollection();
@@ -130,6 +129,8 @@ export function bindPet(change, saveError, editorReturn) {
   let lastHabit = 0;
   let retryGrowthAt = 0;
   let greeted;
+  // The pose of the last care action stays on screen until the next action or a change in the pet's state.
+  let rest;
 
   function scheduleGrowth(at, now) {
     if (at === scheduledGrowth) return;
@@ -204,15 +205,18 @@ export function bindPet(change, saveError, editorReturn) {
     habitat.classList.toggle('pet-sick', Boolean(pet?.needs.includes('heal')));
     const idlePose = pet?.needs.includes('heal') ? 'sick' : pet?.needs.includes('feed') ? 'hungry' : pet?.needs.includes('sleep') ? 'tired' : '';
     const modern = stage > 0 && Boolean(FAMILY_NAMES[pet?.lineage]);
-    const actionPose = modern && motion === 'wake' ? 'wake' : BABY_POSES[motion];
+    const restState = pet ? `${Boolean(pet.sleeping)}|${pet.needs.join()}` : '';
+    if (rest && (rest.form !== form || (rest.state !== undefined && rest.state !== restState))) rest = undefined;
+    // Compare later states with the one the action left behind, not the one it started from.
+    if (rest && !motion && rest.state === undefined) rest.state = restState;
+    const shown = motion || rest?.motion;
+    const preview = motion ? habitat.dataset.preview === 'true' : Boolean(rest?.preview);
+    const actionPose = modern && shown === 'wake' ? 'wake' : BABY_POSES[shown];
     const pose = stage === 1 ? (pet.sleeping ? 'sleep' : actionPose || idlePose)
-      : stage === 2 && habitat.dataset.preview === 'true' ? 'habit-' + motion
-        : modern && motion === 'play' ? 'play' : '';
+      : stage === 2 && preview ? 'habit-' + shown
+        : modern && shown === 'play' ? 'play' : '';
     const source = `art/${form}${pose ? '-' + pose : ''}.png`;
     if (sprite.getAttribute('src') !== source) sprite.src = source;
-    const summarySource = `art/${form}.png`;
-    if (summarySprite.getAttribute('src') !== summarySource) summarySprite.src = summarySource;
-    summarySprite.parentElement.classList.toggle('pet-night', Boolean(pet?.night || pet?.sleeping));
     sprite.alt = name;
     spriteButton.disabled = !available.includes('pet');
     spriteButton.setAttribute('aria-disabled', String(Boolean(pending) || spriteButton.disabled));
@@ -338,6 +342,7 @@ export function bindPet(change, saveError, editorReturn) {
           const reaction = familyReaction(current?.form, action) || (action === 'play'
             ? PLAY_MOTIONS[current?.form] || (motion && 'dash') : action === habitAction ? motion : undefined);
           const cueAfterPlay = action === 'play' && PET_FORM_DETAILS[current?.form]?.stage === 2;
+          rest = { motion: action, preview: Boolean(next), form: current?.form };
           showEffect(action, next?.reaction || reaction, Boolean(next), cueAfterPlay);
         } else {
           status.textContent = result.event || '펫 상태가 바뀌었어요. 지금 할 수 있는 행동을 골라 주세요.';
@@ -386,6 +391,7 @@ export function bindPet(change, saveError, editorReturn) {
       label.hidden = true;
     }
     habit = undefined;
+    rest = undefined;
     lastHabit = 0;
     retryGrowthAt = 0;
     greeted = undefined;
@@ -405,8 +411,6 @@ export function bindPet(change, saveError, editorReturn) {
     delete habitat.dataset.stage;
     sprite.removeAttribute('src');
     sprite.alt = '';
-    summarySprite.removeAttribute('src');
-    summarySprite.parentElement.classList.remove('pet-night');
   }
 
   function readMemo(message) {

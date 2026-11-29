@@ -508,6 +508,8 @@ dialog button:disabled, #unlock-submit:disabled { opacity: .56; }
   --garden-green: #365f43;
   --garden-paper: #fffcf3;
   --garden-line: #d5dbc6;
+  /* Shared by the lifted popover and the docked device so both lay out the screen identically. */
+  --pet-popover-width: min(350px, calc(var(--pet-view-width, 100vw) - 24px), max(120px, calc((var(--pet-view-height, 100dvh) - 54px) * .8 + 20px)));
   grid-area: pet;
   width: min(100%, 285px);
   margin: 0 auto;
@@ -534,47 +536,41 @@ dialog button:disabled, #unlock-submit:disabled { opacity: .56; }
   background: #e8def4;
   box-shadow: inset 2px 3px #f8f3ff, inset -3px -5px #d3c4e4, 0 0 0 3px white, 0 4px 8px #382a4224;
 }
-.pet-device-mini {
-  display: block;
+.pet-dock {
+  position: relative;
   width: min(150px, 100%);
   margin-inline: auto;
+}
+/* The docked device is the same device laid out at its expanded width and drawn smaller. */
+.pet-dock > #pet-device {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: calc(var(--pet-popover-width) - 20px);
+  transform: scale(var(--pet-mini-scale, .45));
+  transform-origin: 0 0;
+  pointer-events: none;
+}
+#pet-expand {
+  position: relative;
+  z-index: 1;
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 5;
   padding: 0;
+  border: 0;
+  border-radius: 49% 49% 46% 46% / 45% 45% 51% 51%;
+  background: transparent;
+  cursor: pointer;
 }
 #pet-expand[aria-expanded="true"] { visibility: hidden; }
-.pet-device-mini .pet-device-emblem { width: 9px; height: 10px; border-width: 1px; }
-.pet-device-mini .pet-device-emblem::after { width: 2px; height: 2px; bottom: 2px; right: 1px; }
-.pet-device-mini .pet-bezel { display: block; padding: 3px; border-radius: 6px; }
-.pet-mini-lcd {
-  position: relative;
-  display: grid;
-  height: 100%;
-  place-items: center;
-  overflow: hidden;
-  border-radius: 4px;
-  background: var(--lcd-field);
-}
-.pet-mini-lcd img { width: 76%; height: 76%; object-fit: contain; }
-.pet-mini-lcd.pet-night { background: var(--lcd-night); }
-.pet-mini-controls { position: absolute; inset: 79% 0 auto; display: flex; justify-content: center; gap: 5px; }
-.pet-mini-controls i {
-  display: grid;
-  place-items: center;
-  font: 700 9px/1 system-ui, sans-serif;
-  color: var(--shell-ink);
-  width: 17px;
-  aspect-ratio: 1;
-  border: 1px solid var(--button-edge);
-  border-radius: 50%;
-  background: var(--button-face);
-  box-shadow: 0 2px var(--button-shadow);
-}
 #pet-popover {
   position: fixed;
   inset: auto;
   display: flex;
   flex-direction: column;
   box-sizing: border-box;
-  width: min(350px, calc(var(--pet-view-width, 100vw) - 24px), max(120px, calc((var(--pet-view-height, 100dvh) - 54px) * .8 + 20px)));
+  width: var(--pet-popover-width);
   max-height: calc(var(--pet-view-height, 100dvh) - 24px);
   margin: 0;
   padding: 9px 10px 12px;
