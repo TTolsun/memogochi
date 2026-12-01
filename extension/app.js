@@ -7,6 +7,7 @@ import { bindReplyDialog, findOriginalReply } from './ui/reply-dialog.js';
 import { DocumentConflictError, DocumentWriteError, folderConnection, copyVaultToFolder, importIntoFolder, inspectFolder, useFolder, reconnectFolder, relinkDocument } from './vault.js';
 import { readLastFolder } from './last-folder.js';
 import { FolderAccessError } from './folder.js';
+import { FileSet } from './file-set.js';
 import { checkMemoSize, detectFormat, documentChanged, unreadableDocuments, unreadableReasons } from './documents.js';
 import { bindFolderFiles } from './ui/folder-files.js';
 import { applyMemoCare, applyPetAction, petHatched, petSubject, petView, PET_FORM_DETAILS } from './pet.js';
@@ -159,6 +160,11 @@ function renderPayload(result, date, storageMode = mode) {
   element('lock-vault').hidden = mode !== 'encrypted';
   element('refresh-documents').hidden = mode !== 'plain';
   element('file-import').hidden = mode !== 'plain';
+  const linking = Boolean(folderConnection()?.directory.fileSet);
+  element('import-files').textContent = linking ? '파일 연결' : '파일 불러오기';
+  element('file-import-hint').textContent = linking
+    ? '.txt, .md 파일을 고르거나 이 화면에 끌어다 놓으면 그 파일을 그대로 메모로 엽니다. 수정하면 원래 파일에 저장합니다.'
+    : '.txt, .md 파일을 고르거나 이 화면에 끌어다 놓으면 저장 폴더로 복사해 메모로 엽니다.';
   renderDocumentProblems();
   setStatus('vault-state', mode === 'encrypted'
     ? '메모고치 저장 파일에 메모를 암호화해 저장합니다. 폴더에 남은 .md와 .txt 파일은 계속 열 수 있습니다.'
@@ -172,9 +178,15 @@ function renderPayload(result, date, storageMode = mode) {
 // A folder file that cannot be read never becomes a memo, so list it with the reason
 // instead of letting it disappear silently.
 function renderDocumentProblems() {
-  const problems = mode === 'plain' ? unreadableDocuments(folderConnection()?.directory) : [];
+  const directory = folderConnection()?.directory;
+  const problems = mode === 'plain' ? unreadableDocuments(directory) : [];
+  const linked = Boolean(directory?.fileSet);
   element('document-problems').hidden = !problems.length;
-  element('document-problems-summary').textContent = problems.length ? '읽지 못한 폴더 문서 ' + problems.length + '개' : '';
+  element('document-problems-summary').textContent = problems.length
+    ? (linked ? '읽지 못한 연결 파일 ' : '읽지 못한 폴더 문서 ') + problems.length + '개' : '';
+  // Chrome forgets per-file access when the tab closes unless the user allowed it on every visit.
+  element('grant-file-access').hidden = !linked || !problems.some(problem => problem.reason === 'access');
+  if (linked && problems.some(problem => problem.reason === 'access')) element('document-problems').open = true;
   element('document-problem-list').replaceChildren(...problems.map(({ path, reason }) => {
     const item = document.createElement('li');
     const name = document.createElement('span');
@@ -741,13 +753,14 @@ element('refresh-documents').addEventListener('click', async (event) => {
 
 const importLabels = {
   size: '4 MiB 초과', binary: '텍스트 아님', encoding: '인코딩 확인 불가', access: '읽기 실패',
-  duplicate: '이미 폴더에 있음', format: '지원하지 않는 형식', write: '저장 실패'
+  duplicate: '이미 폴더에 있음', format: '지원하지 않는 형식', write: '저장 실패', linked: '이미 연결됨'
 };
 let importing = false;
 
 function importSummary(imported, skipped) {
   const parts = [];
-  if (imported.length) parts.push('파일 ' + imported.length + '개를 저장 폴더에 복사해 메모로 열었어요.');
+  const linked = folderConnection()?.directory.fileSet;
+  if (imported.length) parts.push('파일 ' + imported.length + (linked ? '개를 연결해 메모로 열었어요.' : '개를 저장 폴더에 복사해 메모로 열었어요.'));
   if (skipped.length) {
     const named = skipped.slice(0, 3).map(({ path, reason }) => path + '(' + importLabels[reason] + ')').join(', ');
     parts.push('불러오지 않은 파일 ' + skipped.length + '개: ' + named + (skipped.length > 3 ? ' 외 ' + (skipped.length - 3) + '개' : '') + '.');
@@ -781,13 +794,26 @@ async function importFiles(read) {
   }
 }
 
+// A picked file grants read access for this tab only. Asking for write access right away lets
+// Chrome offer "allow on every visit", so the linked file opens without a prompt next time.
+// Requests stop when the click's activation runs out; the rest wait for 「파일 권한 다시 허용」.
+async function requestWrite(handles) {
+  for (const handle of handles) {
+    try { await handle.requestPermission({ mode: 'readwrite' }); }
+    catch (error) {
+      if (error.name === 'SecurityError') return;
+    }
+  }
+}
+
 element('import-files').addEventListener('click', () => importFiles(async () => {
   try {
     const handles = await window.showOpenFilePicker({ multiple: true, types: [{
       description: '텍스트 문서',
       accept: { 'text/plain': ['.txt', '.md', '.markdown', '.puml', '.plantuml', '.mmd', '.mermaid'] }
     }] });
-    return await Promise.all(handles.map(handle => handle.getFile()));
+    if (folderConnection()?.directory.fileSet) await requestWrite(handles);
+    return handles;
   } catch (error) {
     if (error.name === 'AbortError') return null;
     throw error;
@@ -812,7 +838,16 @@ document.addEventListener('drop', event => {
   event.preventDefault();
   workspace.classList.remove('file-dropping');
   const files = Array.from(event.dataTransfer.files);
-  if (canDropFiles()) importFiles(async () => files);
+  // Handles must be requested during the drop event; the transfer is emptied afterwards.
+  const linking = folderConnection()?.directory.fileSet;
+  const handles = linking ? Array.from(event.dataTransfer.items, item => item.getAsFileSystemHandle?.() ?? null) : [];
+  if (!canDropFiles()) return;
+  importFiles(async () => {
+    if (!linking) return files;
+    const resolved = (await Promise.all(handles)).filter(handle => handle?.kind === 'file');
+    await requestWrite(resolved);
+    return resolved;
+  });
 });
 
 function rememberDetailDrafts() {
@@ -1249,7 +1284,7 @@ function showLastFolderError(error) {
   element('reopen-last-folder').textContent = name + ' 다시 연결';
   element('choose-first-folder').textContent = '기존 저장 폴더 찾아 열기';
   element('choose-new-folder').hidden = false;
-  element('folder-start-status').textContent = '「' + name + '」 폴더를 열 수 없습니다. ' + error.message;
+  element('folder-start-status').textContent = '「' + name + '」 ' + (lastDirectory.fileSet ? '저장 파일을' : '폴더를') + ' 열 수 없습니다. ' + error.message;
 }
 
 async function restoreLastFolder() {
@@ -1266,9 +1301,7 @@ element('reopen-last-folder').addEventListener('click', async event => {
   const button = event.currentTarget;
   button.disabled = element('choose-first-folder').disabled = element('choose-new-folder').disabled = true;
   try {
-    if (await lastDirectory.requestPermission({ mode: 'readwrite' }) !== 'granted') {
-      throw new FolderAccessError('다시 연결하려면 읽기와 쓰기를 허용해 주세요.');
-    }
+    await reconnectFolder(lastDirectory);
     await reopenLastFolder();
     clearSensitive(false);
     await refresh();
@@ -1311,7 +1344,21 @@ function displaySelectedFolder(selection, date) {
   }
 }
 
-async function chooseFolder(button, reopen) {
+const vaultFileTypes = [{ description: '메모고치 저장 파일', accept: { 'application/json': ['.json'] } }];
+const pickDirectory = () => window.showDirectoryPicker({ mode: 'readwrite' });
+const createVaultFile = async () => FileSet.open(await window.showSaveFilePicker({
+  id: 'memogochi-vault', suggestedName: '메모고치.json', types: vaultFileTypes
+}));
+async function openVaultFile() {
+  const [vault] = await window.showOpenFilePicker({ id: 'memogochi-vault', types: vaultFileTypes });
+  // The open picker grants read access only; the vault also needs write access.
+  if (await vault.requestPermission({ mode: 'readwrite' }) !== 'granted') {
+    throw new FolderAccessError('저장 파일을 열려면 읽기와 쓰기를 허용해 주세요.');
+  }
+  return FileSet.open(vault);
+}
+
+async function chooseFolder(button, reopen, pick = pickDirectory) {
   if (choosingFolder || copyTarget) return;
   const expected = viewGeneration;
   const settings = button.closest('#settings-dialog');
@@ -1322,7 +1369,7 @@ async function chooseFolder(button, reopen) {
   if (settings) element('settings-close').disabled = true;
   button.disabled = true;
   try {
-    directory = await window.showDirectoryPicker({ mode: 'readwrite' });
+    directory = await pick();
     if (expected !== viewGeneration) return;
     const { choice, legacyAvailable } = await inspectFolder(directory, { reopen });
     if (expected !== viewGeneration) return;
@@ -1380,6 +1427,10 @@ async function chooseFolder(button, reopen) {
 
 element('choose-first-folder').addEventListener('click', event => chooseFolder(event.currentTarget, Boolean(lastDirectory)));
 element('choose-new-folder').addEventListener('click', event => chooseFolder(event.currentTarget, false));
+element('create-vault-file').addEventListener('click', event => chooseFolder(event.currentTarget, false, createVaultFile));
+element('open-vault-file').addEventListener('click', event => chooseFolder(event.currentTarget, true, openVaultFile));
+element('settings-create-vault-file').addEventListener('click', event => chooseFolder(event.currentTarget, false, createVaultFile));
+element('settings-open-vault-file').addEventListener('click', event => chooseFolder(event.currentTarget, true, openVaultFile));
 element('choose-locked-folder').addEventListener('click', event => chooseFolder(event.currentTarget, false));
 const copyDialog = element('vault-copy-dialog');
 let copyTarget;
@@ -1470,6 +1521,19 @@ element('settings-dialog').addEventListener('cancel', event => {
     closeSettings();
   }
 });
+element('grant-file-access').addEventListener('click', async event => {
+  const button = event.currentTarget;
+  button.disabled = true;
+  try {
+    const remaining = await reconnectFolder();
+    await refresh();
+    setStatus('home-status', remaining > 0
+      ? '파일 ' + remaining + '개가 아직 권한을 기다립니다. 「파일 권한 다시 허용」을 한 번 더 눌러 주세요.'
+      : '연결한 파일의 권한을 다시 허용했습니다.');
+  } catch (error) { setStatus('home-status', error.message); }
+  finally { button.disabled = false; }
+});
+
 element('storage-reconnect').addEventListener('click', async () => {
   try {
     await reconnectFolder();
@@ -1536,7 +1600,8 @@ element('unlock-form').addEventListener('submit', async (event) => {
 
 function announce(type) {
   const active = folderConnection();
-  if (active) channel.postMessage({ type, directory: active.directory });
+  // A file mode set is sent as its vault handle, which other tabs can compare.
+  if (active) channel.postMessage({ type, directory: active.directory.vault ?? active.directory });
 }
 
 channel.addEventListener('message', async ({ data }) => {

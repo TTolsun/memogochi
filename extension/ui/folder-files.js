@@ -136,13 +136,14 @@ export function bindFolderFiles({ canOpenMemo, openMemo }) {
     list.children[firstNewIndex]?.firstElementChild.focus();
   });
   search.addEventListener('input', () => { limit = PAGE_SIZE; render(); });
+  const location = next => next.directory.fileSet ? next.directory.name + ' (저장 파일, 연결한 파일만 사용)' : next.directory.name + ' / ' + VAULT_FILE;
   return { reset, update(next) {
-    element('storage-location').textContent = next ? next.directory.name + ' / ' + VAULT_FILE : '저장 폴더를 선택해 주세요.';
+    element('storage-location').textContent = next ? location(next) : '저장 폴더를 선택해 주세요.';
     if (connection?.id === next?.id) return;
     reset();
     connection = next;
     if (next) {
-      element('storage-location').textContent = next.directory.name + ' / ' + VAULT_FILE;
+      element('storage-location').textContent = location(next);
       panel.hidden = false;
     }
   } };

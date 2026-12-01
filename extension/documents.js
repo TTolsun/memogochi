@@ -147,6 +147,7 @@ export const unreadableReasons = {
   binary: '텍스트가 아닌 내용(널 문자)이 들어 있습니다.',
   encoding: 'UTF-8, UTF-16, CP949(ANSI) 중 어느 인코딩으로도 읽을 수 없습니다.',
   access: '파일을 읽을 권한이 없거나 다른 프로그램이 사용 중입니다.',
+  linked: '이미 연결한 파일입니다.',
   folder: '폴더를 열 수 없어서 그 안의 문서를 읽지 못했습니다.',
   duplicate: '같은 내용의 파일이 이미 저장 폴더에 있습니다.',
   format: '.md, .txt, .puml, .mmd 파일만 불러올 수 있습니다.',
@@ -370,7 +371,11 @@ async function prepareBody(text, before) {
 async function writeDocument(handle, bytes, before) {
   let writer;
   try {
-    writer = await handle.createWritable({ mode: 'exclusive' });
+    try { writer = await handle.createWritable({ mode: 'exclusive' }); }
+    catch (error) {
+      if (error.name !== 'NotAllowedError') throw error;
+      throw new DocumentWriteError('이 파일에 저장하려면 쓰기 권한이 필요합니다. 「파일 권한 다시 허용」을 누른 뒤 다시 저장해 주세요.');
+    }
     const current = await inspect(handle, undefined, MAX_VAULT_BYTES + 3);
     if (!current || current.hash !== before.hash || current.time !== before.time) throw new DocumentConflictError();
     await writer.write(bytes);
@@ -515,6 +520,34 @@ export async function importDocuments(directory, sources, reserved = new Set()) 
     }
   }
   invalidateDocumentInventory(directory);
+  return { imported, skipped };
+}
+
+// File mode: link picked or dropped files where they are instead of copying them. Each linked
+// file becomes a memo on the next scan, and edits are written back to that file in its encoding.
+export async function linkDocuments(set, handles, reserved = new Set()) {
+  const imported = [];
+  const skipped = [];
+  const accepted = new Map();
+  for (const handle of handles) {
+    const name = handle.name;
+    if (handle.kind !== 'file' || !documentFormat(name)) {
+      skipped.push({ path: name, reason: 'format' });
+      continue;
+    }
+    let file;
+    try { file = await examine(handle); }
+    catch {
+      skipped.push({ path: name, reason: 'access' });
+      continue;
+    }
+    if (file.reason) skipped.push({ path: name, reason: file.reason });
+    else accepted.set(handle, file.time);
+  }
+  const { added, existing } = await set.add(Array.from(accepted.keys()), reserved);
+  for (const handle of existing) skipped.push({ path: handle.name, reason: 'linked' });
+  for (const { key, handle } of added) imported.push({ path: key, time: accepted.get(handle) });
+  invalidateDocumentInventory(set);
   return { imported, skipped };
 }
 

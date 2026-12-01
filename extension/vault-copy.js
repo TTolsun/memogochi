@@ -68,7 +68,7 @@ export async function copySnapshot(source, target, encrypted, payload, checkSess
   if (await target.queryPermission({ mode: 'readwrite' }) !== 'granted') {
     throw new Error('대상 폴더의 읽기와 쓰기를 허용하고 다시 시도해 주세요.');
   }
-  if (await source.resolve(target) !== null || await target.resolve(source) !== null) {
+  if (await source.resolve(target) !== null || await target.resolve(source.vault ?? source) !== null) {
     throw new Error('원본 폴더와 겹치지 않는 별도 폴더를 선택해 주세요.');
   }
   // A copy verifies the saved records even if the pet is due to evolve while documents are written.
