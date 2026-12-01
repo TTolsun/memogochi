@@ -4,10 +4,10 @@ import { createTime, element, formatDate, longDate, memoExcerpt } from './ui/dom
 import { focusArchiveReturn, newestMemos, renderArchive, resetArchive } from './ui/archive.js';
 import { bindBackupDialogs } from './ui/backup-dialogs.js';
 import { bindReplyDialog, findOriginalReply } from './ui/reply-dialog.js';
-import { DocumentConflictError, DocumentWriteError, folderConnection, copyVaultToFolder, inspectFolder, useFolder, reconnectFolder, relinkDocument } from './vault.js';
+import { DocumentConflictError, DocumentWriteError, folderConnection, copyVaultToFolder, importIntoFolder, inspectFolder, useFolder, reconnectFolder, relinkDocument } from './vault.js';
 import { readLastFolder } from './last-folder.js';
 import { FolderAccessError } from './folder.js';
-import { checkMemoSize, detectFormat, documentChanged, importDocuments, unreadableDocuments, unreadableReasons } from './documents.js';
+import { checkMemoSize, detectFormat, documentChanged, unreadableDocuments, unreadableReasons } from './documents.js';
 import { bindFolderFiles } from './ui/folder-files.js';
 import { applyMemoCare, applyPetAction, petHatched, petSubject, petView, PET_FORM_DETAILS } from './pet.js';
 import { bindPet } from './ui/pet.js';
@@ -759,7 +759,6 @@ function importSummary(imported, skipped) {
 // lands where it belongs in the journal and can resurface instead of looking like today's memo.
 async function importFiles(read) {
   if (importing || !workspaceReady || mode !== 'plain') return;
-  const connection = folderConnection();
   const expected = viewGeneration;
   const button = element('import-files');
   importing = button.disabled = true;
@@ -767,7 +766,7 @@ async function importFiles(read) {
   try {
     const files = await read();
     if (!files) return setStatus('home-status', '');
-    const { imported, skipped } = await importDocuments(connection.directory, files);
+    const { imported, skipped } = await importIntoFolder(files);
     if (expected !== viewGeneration) return;
     const times = new Map(imported.filter(entry => entry.time > 0).map(entry => [entry.path, entry.time]));
     await change(draft => {

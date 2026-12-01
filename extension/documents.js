@@ -445,12 +445,13 @@ async function createDocument(directory, file, id, documents) {
   documents.handles.push([id, handle]);
 }
 
-async function availablePath(directory, name) {
+async function availablePath(directory, name, reserved) {
   const dot = name.lastIndexOf('.');
   const stem = name.slice(0, dot);
   const extension = name.slice(dot);
   for (let index = 1; index <= 999; index++) {
     const path = index === 1 ? name : `${stem} (${index})${extension}`;
+    if (reserved.has(path)) continue;
     try {
       await assertPathAvailable(directory, path);
       return path;
@@ -464,7 +465,9 @@ async function availablePath(directory, name) {
 // Copy picked or dropped files into the vault folder byte for byte, so the folder stays the
 // single source of truth: the next scan links each copy as a memo, and the original file and
 // its encoding are left untouched. Returns each copy's path with the source modification time.
-export async function importDocuments(directory, sources) {
+// `reserved` holds paths that existing links already claim, including deleted memos whose
+// binding stays to suppress their file; a copy there would be swallowed by that binding.
+export async function importDocuments(directory, sources, reserved = new Set()) {
   const inventory = await inventoryFor(directory, true, undefined, {});
   const known = new Set(Array.from(inventory.files.values(), file => file.hash));
   const imported = [];
@@ -491,7 +494,7 @@ export async function importDocuments(directory, sources) {
       continue;
     }
     try {
-      const path = await availablePath(directory, name);
+      const path = await availablePath(directory, name, reserved);
       await createDocument(directory, { path, bytes: file.bytes }, null, { handles: [] });
       known.add(file.hash);
       imported.push({ path, time: source.lastModified });

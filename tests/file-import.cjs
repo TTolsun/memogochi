@@ -136,6 +136,24 @@ async function checkEncodingsAndImport(session) {
     assert.equal((await memoByPath(page, '끌어온 메모.txt')).createdOn, '2020-05-06');
     await openDocument(page, '끌어온 메모.txt');
     console.log('PASS  dropped files are imported instead of replacing the page');
+
+    // A deleted memo keeps a removed binding on its path; a new copy must not land there.
+    await page.evaluate(async () => (await import('./vault.js')).transact(state => {
+      state.memos = state.memos.filter(memo => memo.documentPath !== '끌어온 메모.txt');
+    }));
+    await page.evaluate(async folder => {
+      const directory = await (await navigator.storage.getDirectory()).getDirectoryHandle(folder);
+      await directory.removeEntry('끌어온 메모.txt');
+    }, folder);
+    await page.evaluate(() => {
+      window.showOpenFilePicker = async () => [new File(['다시 가져온 메모\n'], '끌어온 메모.txt')].map(file => ({getFile: async () => file}));
+    });
+    await page.locator('#home-status').evaluate(node => { node.textContent = ''; });
+    await page.locator('#import-files').click();
+    await page.locator('#home-status').filter({hasText: '파일 1개를'}).waitFor();
+    assert.ok(!(await disk(page, 'list')).includes('끌어온 메모.txt'));
+    assert.equal((await memoByPath(page, '끌어온 메모 (2).txt')).text, '다시 가져온 메모\n');
+    console.log('PASS  imports avoid paths held by deleted memos');
   } finally {
     await page.close();
   }
