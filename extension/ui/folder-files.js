@@ -101,7 +101,7 @@ export function bindFolderFiles({ canOpenMemo, openMemo }) {
       const result = await scanFiles(connection.directory, signal);
       if (signal.aborted) return;
       files = result.files;
-      skipped = result.skipped;
+      skipped = result.skipped.length;
       render();
     } catch {
       if (!signal.aborted) element('file-status').textContent = '폴더를 읽지 못했습니다. 접근 권한을 확인해 주세요.';

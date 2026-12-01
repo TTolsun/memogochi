@@ -10,10 +10,10 @@ const documentFormats = new Map([
   ['md', 'markdown'], ['markdown', 'markdown'], ['txt', 'text'], ['puml', 'plantuml'], ['plantuml', 'plantuml'],
   ['mmd', 'mermaid'], ['mermaid', 'mermaid']
 ]);
-const utf16le = new TextDecoder('utf-16le', { fatal: true });
-const utf16be = new TextDecoder('utf-16be', { fatal: true });
 const encoder = new TextEncoder();
 const inventories = new WeakMap();
+// Bumped on every invalidation, so a scan that started before it cannot cache a stale view.
+const inventoryEpochs = new WeakMap();
 
 export class DocumentConflictError extends Error {
   constructor(message = '파일이 다른 곳에서 바뀌었습니다. 현재 내용을 확인한 뒤 다시 저장해 주세요.') {
@@ -59,10 +59,18 @@ export const encodingLabels = { 'utf-8': 'UTF-8', 'utf-16le': 'UTF-16 LE', 'utf-
 
 // Older Korean Windows tools save text as CP949 ("ANSI"). Strict UTF-8 comes first because
 // ASCII and real UTF-8 rarely decode as valid CP949 pairs by accident, while the reverse is common.
+// CP949 Hangul pairs use lead bytes 0xB0-0xC8 and trail bytes 0xA1-0xFE. Only a pair with lead
+// 0xC2-0xC8 and trail 0xA1-0xBF is also valid UTF-8, so Korean CP949 text passes strict UTF-8
+// only when every syllable falls in that narrow block, which in practice means a few characters.
+// Decoders are created per call: a streamed preview leaves state, such as a dangling surrogate, behind.
 export function decodeText(bytes, { stream = false } = {}) {
   const bom = bytes[0] === 239 && bytes[1] === 187 && bytes[2] === 191;
-  if (bytes[0] === 255 && bytes[1] === 254) return { text: utf16le.decode(bytes, { stream }), encoding: 'utf-16le', bom };
-  if (bytes[0] === 254 && bytes[1] === 255) return { text: utf16be.decode(bytes, { stream }), encoding: 'utf-16be', bom };
+  if (bytes[0] === 255 && bytes[1] === 254) {
+    return { text: new TextDecoder('utf-16le', { fatal: true }).decode(bytes, { stream }), encoding: 'utf-16le', bom };
+  }
+  if (bytes[0] === 254 && bytes[1] === 255) {
+    return { text: new TextDecoder('utf-16be', { fatal: true }).decode(bytes, { stream }), encoding: 'utf-16be', bom };
+  }
   try {
     return { text: new TextDecoder('utf-8', { fatal: true }).decode(bytes, { stream }), encoding: 'utf-8', bom };
   } catch (error) {
@@ -139,6 +147,7 @@ export const unreadableReasons = {
   binary: '텍스트가 아닌 내용(널 문자)이 들어 있습니다.',
   encoding: 'UTF-8, UTF-16, CP949(ANSI) 중 어느 인코딩으로도 읽을 수 없습니다.',
   access: '파일을 읽을 권한이 없거나 다른 프로그램이 사용 중입니다.',
+  folder: '폴더를 열 수 없어서 그 안의 문서를 읽지 못했습니다.',
   duplicate: '같은 내용의 파일이 이미 저장 폴더에 있습니다.',
   format: '.md, .txt, .puml, .mmd 파일만 불러올 수 있습니다.',
   write: '저장 폴더에 파일을 쓰지 못했습니다.'
@@ -209,11 +218,12 @@ export function clearDocumentFields(memo) {
 async function inventoryFor(directory, force, revision, bindings) {
   const current = inventories.get(directory);
   if (!force && current && current.revision === revision && Date.now() - current.time < INVENTORY_TTL) return current;
+  const epoch = inventoryEpochs.get(directory) ?? 0;
   const byPath = new Map(Object.values(bindings).map(binding => [binding.path, binding]));
   const inventory = await scanFiles(directory, new AbortController().signal);
   const eligible = inventory.files.filter(file => documentFormat(file.path));
   const files = new Map();
-  const unreadable = [];
+  const unreadable = inventory.skipped.map(path => ({ path, reason: 'folder' }));
   // Bound concurrent native file reads, including on large folder trees.
   let next = 0;
   await Promise.all(Array.from({ length: Math.min(8, eligible.length) }, async () => {
@@ -236,11 +246,12 @@ async function inventoryFor(directory, force, revision, bindings) {
   const collator = new Intl.Collator('ko', { numeric: true });
   unreadable.sort((a, b) => collator.compare(a.path, b.path));
   const result = { files, eligible, unreadable, time: Date.now(), revision };
-  inventories.set(directory, result);
+  if ((inventoryEpochs.get(directory) ?? 0) === epoch) inventories.set(directory, result);
   return result;
 }
 
 export function invalidateDocumentInventory(directory, path) {
+  inventoryEpochs.set(directory, (inventoryEpochs.get(directory) ?? 0) + 1);
   const current = inventories.get(directory);
   if (path && current) {
     current.time = 0;

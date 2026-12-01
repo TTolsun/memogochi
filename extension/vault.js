@@ -2,7 +2,7 @@ import { copySnapshot } from './vault-copy.js';
 import { readVaultFile, writeVaultFile, unreadableVaultMessage, FolderAccessError } from './folder.js';
 import { rememberFolder } from './last-folder.js';
 import { legacySnapshot, removeMigratedProfile } from './legacy-profile.js';
-import { backupSnapshot, emptyState, selectDaily, validateBackup } from './store.js';
+import { backupSnapshot, emptyState, localDate, selectDaily, validateBackup } from './store.js';
 import { petHatched, validatePet } from './pet.js';
 import { deriveKey, seal, unseal } from './crypto.js';
 import {
@@ -261,13 +261,32 @@ function plainPayload(change, expected, record, { createFiles, relink }) {
 
 // Copy files into the folder under the storage lock, so no scan in another tab links a
 // half-imported batch and the reserved paths match the record the copies are linked into.
+// The copies are linked and dated from their source files in the same lock, because a copy's
+// own modification time is the import time and a later scan could not recover the original.
 export function importIntoFolder(sources) {
   const expected = generation;
   return access(async (current, _put, directory) => {
     assertGeneration(expected);
     if (current.mode !== 'plain') throw new LockedError();
     const reserved = new Set(Object.values(current.payload.documents ?? {}).map(binding => binding.path));
-    return importDocuments(directory, sources, reserved);
+    const result = await importDocuments(directory, sources, reserved);
+    if (!result.imported.length) return result;
+    const { payload } = current;
+    const existing = new Set(payload.state.memos.map(memo => memo.id));
+    const documents = await openDocuments(directory, payload, true, current.revision);
+    const times = new Map(result.imported.map(entry => [entry.path, entry.time]));
+    for (const memo of payload.state.memos) {
+      const time = times.get(memo.documentPath);
+      if (existing.has(memo.id) || !Number.isFinite(time) || time < 0) continue;
+      memo.createdAt = memo.updatedAt = time;
+      memo.createdOn = localDate(new Date(time));
+    }
+    const revision = current.revision + 1;
+    assertGeneration(expected);
+    await writeVaultFile(directory, { ...current, revision, payload: persistentDocuments(payload) });
+    await storeDocumentHandles(documents);
+    rememberDocumentRevision(directory, revision);
+    return result;
   });
 }
 
