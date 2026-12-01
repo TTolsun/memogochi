@@ -524,6 +524,10 @@ async function run() {
     await require('./documents.cjs').checkDocuments(session);
     assert.deepEqual(session.external, []);
     await session.context.close();
+    session = await launch(path.join(directory, 'file-import-profile'));
+    await require('./file-import.cjs').checkEncodingsAndImport(session);
+    assert.deepEqual(session.external, []);
+    await session.context.close();
     session = await launch(path.join(directory, 'rendering-profile'));
     await require('./rendering.cjs').checkRendering(session);
     assert.deepEqual(session.external, []);

@@ -7,7 +7,7 @@ import { bindReplyDialog, findOriginalReply } from './ui/reply-dialog.js';
 import { DocumentConflictError, DocumentWriteError, folderConnection, copyVaultToFolder, inspectFolder, useFolder, reconnectFolder, relinkDocument } from './vault.js';
 import { readLastFolder } from './last-folder.js';
 import { FolderAccessError } from './folder.js';
-import { checkMemoSize, detectFormat, documentChanged } from './documents.js';
+import { checkMemoSize, detectFormat, documentChanged, importDocuments, unreadableDocuments, unreadableReasons } from './documents.js';
 import { bindFolderFiles } from './ui/folder-files.js';
 import { applyMemoCare, applyPetAction, petHatched, petSubject, petView, PET_FORM_DETAILS } from './pet.js';
 import { bindPet } from './ui/pet.js';
@@ -115,9 +115,13 @@ function clearSensitive(showLock) {
   for (const id of ['detail-original', 'detail-date', 'detail-replies', 'archive-list',
     'detail-status', 'copy-status', 'home-status', 'archive-status', 'settings-status',
     'delete-target', 'delete-message', 'vault-state', 'unlock-status', 'detail-path', 'document-path-choice', 'document-refresh-status',
-    'found-note-title', 'found-note-date', 'found-note-excerpt', 'found-note-hint']) {
+    'found-note-title', 'found-note-date', 'found-note-excerpt', 'found-note-hint',
+    'document-problems-summary', 'document-problem-list']) {
     element(id).replaceChildren();
   }
+  element('document-problems').hidden = true;
+  element('file-import').hidden = true;
+  workspace.classList.remove('file-dropping');
   element('found-note').hidden = true;
   element('found-note-hint').hidden = true;
   element('pet-expand').classList.remove('has-note');
@@ -154,6 +158,8 @@ function renderPayload(result, date, storageMode = mode) {
   element('copy-vault').hidden = !encrypted;
   element('lock-vault').hidden = mode !== 'encrypted';
   element('refresh-documents').hidden = mode !== 'plain';
+  element('file-import').hidden = mode !== 'plain';
+  renderDocumentProblems();
   setStatus('vault-state', mode === 'encrypted'
     ? '메모고치 저장 파일에 메모를 암호화해 저장합니다. 폴더에 남은 .md와 .txt 파일은 계속 열 수 있습니다.'
     : '새 메모는 저장 폴더에 파일로 저장됩니다. 답장과 펫 기록은 메모고치 저장 파일에 남습니다.');
@@ -161,6 +167,25 @@ function renderPayload(result, date, storageMode = mode) {
   if (resumed && ['#journal', '#pet'].includes(location.hash)) {
     element(location.hash.slice(1)).scrollIntoView();
   }
+}
+
+// A folder file that cannot be read never becomes a memo, so list it with the reason
+// instead of letting it disappear silently.
+function renderDocumentProblems() {
+  const problems = mode === 'plain' ? unreadableDocuments(folderConnection()?.directory) : [];
+  element('document-problems').hidden = !problems.length;
+  element('document-problems-summary').textContent = problems.length ? '읽지 못한 폴더 문서 ' + problems.length + '개' : '';
+  element('document-problem-list').replaceChildren(...problems.map(({ path, reason }) => {
+    const item = document.createElement('li');
+    const name = document.createElement('span');
+    name.className = 'problem-path';
+    name.textContent = path;
+    const why = document.createElement('span');
+    why.className = 'problem-reason';
+    why.textContent = ' · ' + unreadableReasons[reason];
+    item.append(name, why);
+    return item;
+  }));
 }
 
 function refresh() {
@@ -712,6 +737,90 @@ element('refresh-documents').addEventListener('click', async (event) => {
   } finally {
     button.disabled = false;
   }
+});
+
+const importLabels = {
+  size: '4 MiB 초과', binary: '텍스트 아님', encoding: '인코딩 확인 불가', access: '읽기 실패',
+  duplicate: '이미 폴더에 있음', format: '지원하지 않는 형식', write: '저장 실패'
+};
+let importing = false;
+
+function importSummary(imported, skipped) {
+  const parts = [];
+  if (imported.length) parts.push('파일 ' + imported.length + '개를 저장 폴더에 복사해 메모로 열었어요.');
+  if (skipped.length) {
+    const named = skipped.slice(0, 3).map(({ path, reason }) => path + '(' + importLabels[reason] + ')').join(', ');
+    parts.push('불러오지 않은 파일 ' + skipped.length + '개: ' + named + (skipped.length > 3 ? ' 외 ' + (skipped.length - 3) + '개' : '') + '.');
+  }
+  return parts.join(' ') || '불러올 파일이 없습니다.';
+}
+
+// Imported copies keep the source file's modification date as the memo date, so an old note
+// lands where it belongs in the journal and can resurface instead of looking like today's memo.
+async function importFiles(read) {
+  if (importing || !workspaceReady || mode !== 'plain') return;
+  const connection = folderConnection();
+  const expected = viewGeneration;
+  const button = element('import-files');
+  importing = button.disabled = true;
+  setStatus('home-status', '파일을 불러오는 중입니다.');
+  try {
+    const files = await read();
+    if (!files) return setStatus('home-status', '');
+    const { imported, skipped } = await importDocuments(connection.directory, files);
+    if (expected !== viewGeneration) return;
+    const times = new Map(imported.filter(entry => entry.time > 0).map(entry => [entry.path, entry.time]));
+    await change(draft => {
+      let changed = false;
+      for (const memo of draft.memos) {
+        const time = times.get(memo.documentPath);
+        if (time === undefined || memo.replies.length || !(time < (memo.createdAt ?? memo.updatedAt))) continue;
+        memo.createdAt = memo.updatedAt = time;
+        memo.createdOn = localDate(new Date(time));
+        changed = true;
+      }
+      return changed;
+    });
+    if (expected === viewGeneration) setStatus('home-status', importSummary(imported, skipped));
+  } catch (error) {
+    if (expected === viewGeneration) setStatus('home-status', error.message || '파일을 불러오지 못했습니다.');
+  } finally {
+    importing = button.disabled = false;
+  }
+}
+
+element('import-files').addEventListener('click', () => importFiles(async () => {
+  try {
+    const handles = await window.showOpenFilePicker({ multiple: true, types: [{
+      description: '텍스트 문서',
+      accept: { 'text/plain': ['.txt', '.md', '.markdown', '.puml', '.plantuml', '.mmd', '.mermaid'] }
+    }] });
+    return await Promise.all(handles.map(handle => handle.getFile()));
+  } catch (error) {
+    if (error.name === 'AbortError') return null;
+    throw error;
+  }
+}));
+
+// Chrome opens a dropped file in place of the page, which would discard unsaved drafts,
+// so every file drop is intercepted even when the workspace cannot import it.
+const draggingFiles = event => event.dataTransfer?.types.includes('Files');
+const canDropFiles = () => workspaceReady && mode === 'plain' && !importing && !document.querySelector('dialog[open]');
+document.addEventListener('dragover', event => {
+  if (!draggingFiles(event)) return;
+  event.preventDefault();
+  event.dataTransfer.dropEffect = canDropFiles() ? 'copy' : 'none';
+  workspace.classList.toggle('file-dropping', canDropFiles());
+});
+document.addEventListener('dragleave', event => {
+  if (!event.relatedTarget) workspace.classList.remove('file-dropping');
+});
+document.addEventListener('drop', event => {
+  if (!draggingFiles(event)) return;
+  event.preventDefault();
+  workspace.classList.remove('file-dropping');
+  const files = Array.from(event.dataTransfer.files);
+  if (canDropFiles()) importFiles(async () => files);
 });
 
 function rememberDetailDrafts() {

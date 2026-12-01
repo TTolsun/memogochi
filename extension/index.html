@@ -29,6 +29,8 @@
             <textarea id="memo-input" rows="1" data-enter-submits placeholder="새 메모를 적어 보세요 (Shift+Enter로 줄바꿈)" required></textarea>
             <button id="memo-save" type="submit">저장 <span aria-hidden="true">↵</span></button>
           </form>
+          <p id="file-import" class="file-import" hidden><button type="button" id="import-files" class="document-action">파일 불러오기</button>
+            <span>.txt, .md 파일을 고르거나 이 화면에 끌어다 놓으면 저장 폴더로 복사해 메모로 엽니다.</span></p>
           <p class="legacy-writing" hidden>새 메모를 쓰려면 <button type="button" class="document-action">일반 폴더로 복사</button>해 주세요.</p>
           <p class="status" id="home-status" role="status"></p>
           <section id="found-note" class="found-note" aria-labelledby="found-note-title" hidden>
@@ -61,6 +63,10 @@
           </details>
         </div>
         <p id="document-refresh-status" class="status" role="status"></p>
+        <details id="document-problems" class="journal-disclosure document-problems" hidden>
+          <summary id="document-problems-summary"></summary>
+          <ul id="document-problem-list"></ul>
+        </details>
         <div id="archive-list" class="archive-list"></div>
         <button id="archive-more" type="button" hidden>메모 더 보기</button>
         <p class="status" id="archive-status" role="status"></p>

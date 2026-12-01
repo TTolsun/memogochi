@@ -312,6 +312,12 @@ h1 { font-weight: 700; }
 }
 .document-action:hover { background: var(--raised); }
 #document-refresh-status:empty { display: none; }
+.document-problems > summary { color: var(--ink); font-size: .8rem; }
+.document-problems ul { margin: 2px 0 10px; padding-left: 18px; font-size: .78rem; line-height: 1.5; }
+.document-problems .problem-path { overflow-wrap: anywhere; font-weight: 600; }
+.document-problems .problem-reason { color: var(--muted); }
+.file-import { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; margin: 10px 0 0; color: var(--muted); font-size: .76rem; }
+.workspace.file-dropping #journal .writing { outline: 2px dashed var(--line); outline-offset: 6px; border-radius: 8px; }
 #relink-document { margin-top: 12px; }
 #relink-document select { flex: 1; }
 .edit-conflict { background: var(--canvas); border: 1px solid var(--line); border-radius: 8px; margin-top: 12px; padding: 12px; }
