@@ -10,7 +10,6 @@ const documentFormats = new Map([
   ['md', 'markdown'], ['markdown', 'markdown'], ['txt', 'text'], ['puml', 'plantuml'], ['plantuml', 'plantuml'],
   ['mmd', 'mermaid'], ['mermaid', 'mermaid']
 ]);
-const decoder = new TextDecoder('utf-8', { fatal: true });
 const utf16le = new TextDecoder('utf-16le', { fatal: true });
 const utf16be = new TextDecoder('utf-16be', { fatal: true });
 const encoder = new TextEncoder();
@@ -56,17 +55,98 @@ export async function digest(bytes) {
   return Array.from(hash, byte => byte.toString(16).padStart(2, '0')).join('');
 }
 
-async function inspect(handle, cached, limit = MAX_DOCUMENT_BYTES) {
+export const encodingLabels = { 'utf-8': 'UTF-8', 'utf-16le': 'UTF-16 LE', 'utf-16be': 'UTF-16 BE', 'euc-kr': 'CP949(ANSI)' };
+
+// Older Korean Windows tools save text as CP949 ("ANSI"). Strict UTF-8 comes first because
+// ASCII and real UTF-8 rarely decode as valid CP949 pairs by accident, while the reverse is common.
+export function decodeText(bytes, { stream = false } = {}) {
+  const bom = bytes[0] === 239 && bytes[1] === 187 && bytes[2] === 191;
+  if (bytes[0] === 255 && bytes[1] === 254) return { text: utf16le.decode(bytes, { stream }), encoding: 'utf-16le', bom };
+  if (bytes[0] === 254 && bytes[1] === 255) return { text: utf16be.decode(bytes, { stream }), encoding: 'utf-16be', bom };
+  try {
+    return { text: new TextDecoder('utf-8', { fatal: true }).decode(bytes, { stream }), encoding: 'utf-8', bom };
+  } catch (error) {
+    if (!(error instanceof TypeError)) throw error;
+  }
+  return { text: new TextDecoder('euc-kr', { fatal: true }).decode(bytes, { stream }), encoding: 'euc-kr', bom: false };
+}
+
+// Browsers decode CP949 but only encode UTF-8, so build the reverse table from the decoder once.
+let cp949Table;
+function cp949() {
+  if (cp949Table) return cp949Table;
+  const table = new Map();
+  const legacy = new TextDecoder('euc-kr');
+  const pair = new Uint8Array(2);
+  for (let lead = 0x81; lead <= 0xfe; lead++) {
+    for (let trail = 0x41; trail <= 0xfe; trail++) {
+      pair[0] = lead;
+      pair[1] = trail;
+      const char = legacy.decode(pair);
+      if (char.length === 1 && char !== '�' && !table.has(char)) table.set(char, lead << 8 | trail);
+    }
+  }
+  return cp949Table = table;
+}
+
+export function encodeCp949(text) {
+  const table = cp949();
+  const bytes = [];
+  for (const char of text) {
+    const code = char.codePointAt(0);
+    if (code < 0x80) {
+      bytes.push(code);
+      continue;
+    }
+    const pair = table.get(char);
+    if (pair === undefined) {
+      throw new DocumentWriteError('이 파일은 CP949(ANSI) 인코딩이라 「' + char + '」 문자를 저장할 수 없습니다. '
+        + '그 문자를 빼거나, 메모장에서 파일을 UTF-8로 다시 저장한 뒤 수정해 주세요.');
+    }
+    bytes.push(pair >> 8, pair & 255);
+  }
+  return Uint8Array.from(bytes);
+}
+
+// Returns the decoded file, or { reason } when the file is not a readable text document.
+async function examine(handle, cached, limit = MAX_DOCUMENT_BYTES) {
   const file = await handle.getFile();
-  if (file.size > limit) return null;
+  if (file.size > limit) return { reason: 'size' };
   if (cached?.bytes.length === file.size && cached.time === file.lastModified) return { ...cached, handle };
   const bytes = new Uint8Array(await file.arrayBuffer());
-  const encoding = bytes[0] === 255 && bytes[1] === 254 ? 'utf-16le'
-    : bytes[0] === 254 && bytes[1] === 255 ? 'utf-16be' : 'utf-8';
-  const text = (encoding === 'utf-16le' ? utf16le : encoding === 'utf-16be' ? utf16be : decoder).decode(bytes);
-  if (text.includes('\0')) return null;
-  const bom = bytes[0] === 239 && bytes[1] === 187 && bytes[2] === 191;
-  return { handle, text, bytes, bom, encoding, hash: await digest(bytes), time: Math.max(0, file.lastModified) };
+  return examineBytes(bytes, { handle, time: Math.max(0, file.lastModified) });
+}
+
+async function examineBytes(bytes, extra) {
+  let decoded;
+  try { decoded = decodeText(bytes); }
+  catch (error) {
+    if (error instanceof TypeError) return { reason: 'encoding' };
+    throw error;
+  }
+  if (decoded.text.includes('\0')) return { reason: 'binary' };
+  return { ...extra, ...decoded, bytes, hash: await digest(bytes) };
+}
+
+async function inspect(handle, cached, limit) {
+  const file = await examine(handle, cached, limit);
+  if (file.reason === 'encoding') throw new TypeError('The document encoding is not supported.');
+  return file.reason ? null : file;
+}
+
+export const unreadableReasons = {
+  size: '4 MiB보다 커서 읽지 않았습니다.',
+  binary: '텍스트가 아닌 내용(널 문자)이 들어 있습니다.',
+  encoding: 'UTF-8, UTF-16, CP949(ANSI) 중 어느 인코딩으로도 읽을 수 없습니다.',
+  access: '파일을 읽을 권한이 없거나 다른 프로그램이 사용 중입니다.',
+  duplicate: '같은 내용의 파일이 이미 저장 폴더에 있습니다.',
+  format: '.md, .txt, .puml, .mmd 파일만 불러올 수 있습니다.',
+  write: '저장 폴더에 파일을 쓰지 못했습니다.'
+};
+
+// The documents that the last folder scan could not read, so the UI can say why they are missing.
+export function unreadableDocuments(directory) {
+  return directory ? inventories.get(directory)?.unreadable ?? [] : [];
 }
 
 export async function documentChanged(directory, memo) {
@@ -133,6 +213,7 @@ async function inventoryFor(directory, force, revision, bindings) {
   const inventory = await scanFiles(directory, new AbortController().signal);
   const eligible = inventory.files.filter(file => documentFormat(file.path));
   const files = new Map();
+  const unreadable = [];
   // Bound concurrent native file reads, including on large folder trees.
   let next = 0;
   await Promise.all(Array.from({ length: Math.min(8, eligible.length) }, async () => {
@@ -142,14 +223,19 @@ async function inventoryFor(directory, force, revision, bindings) {
         const cached = current?.files.get(path);
         const binding = byPath.get(path);
         const limit = binding?.size > MAX_DOCUMENT_BYTES ? MAX_VAULT_BYTES + 3 : MAX_DOCUMENT_BYTES;
-        const file = await inspect(handle, force || (binding && cached?.hash !== binding.hash) ? undefined : cached, limit);
-        if (file) files.set(path, { ...file, path });
+        const file = await examine(handle, force || (binding && cached?.hash !== binding.hash) ? undefined : cached, limit);
+        if (file.reason) unreadable.push({ path, reason: file.reason });
+        else files.set(path, { ...file, path });
       } catch (error) {
         if (!(error instanceof TypeError) && !['NotFoundError', 'NotReadableError', 'NotAllowedError'].includes(error.name)) throw error;
+        // A file that vanished during the scan is simply gone; report only files that still exist.
+        if (error.name !== 'NotFoundError') unreadable.push({ path, reason: 'access' });
       }
     }
   }));
-  const result = { files, eligible, time: Date.now(), revision };
+  const collator = new Intl.Collator('ko', { numeric: true });
+  unreadable.sort((a, b) => collator.compare(a.path, b.path));
+  const result = { files, eligible, unreadable, time: Date.now(), revision };
   inventories.set(directory, result);
   return result;
 }
@@ -258,7 +344,8 @@ async function prepareBody(text, before) {
     text = text.replace(/\r?\n/g, '\r\n');
   }
   let bytes;
-  if (before?.encoding?.startsWith('utf-16')) {
+  if (before?.encoding === 'euc-kr') bytes = encodeCp949(text);
+  else if (before?.encoding?.startsWith('utf-16')) {
     const littleEndian = before.encoding === 'utf-16le';
     bytes = new Uint8Array(2 + 2 * text.length);
     const view = new DataView(bytes.buffer);
@@ -356,6 +443,68 @@ async function createDocument(directory, file, id, documents) {
     throw error;
   }
   documents.handles.push([id, handle]);
+}
+
+async function availablePath(directory, name, reserved) {
+  const dot = name.lastIndexOf('.');
+  const stem = name.slice(0, dot);
+  const extension = name.slice(dot);
+  for (let index = 1; index <= 999; index++) {
+    const path = index === 1 ? name : `${stem} (${index})${extension}`;
+    if (reserved.has(path)) continue;
+    try {
+      await assertPathAvailable(directory, path);
+      return path;
+    } catch (error) {
+      if (!(error instanceof DocumentConflictError)) throw error;
+    }
+  }
+  throw new DocumentConflictError();
+}
+
+// Copy picked or dropped files into the vault folder byte for byte, so the folder stays the
+// single source of truth: the next scan links each copy as a memo, and the original file and
+// its encoding are left untouched. Returns each copy's path with the source modification time.
+// `reserved` holds paths that existing links already claim, including deleted memos whose
+// binding stays to suppress their file; a copy there would be swallowed by that binding.
+export async function importDocuments(directory, sources, reserved = new Set()) {
+  const inventory = await inventoryFor(directory, true, undefined, {});
+  const known = new Set(Array.from(inventory.files.values(), file => file.hash));
+  const imported = [];
+  const skipped = [];
+  for (const source of sources) {
+    const name = source.name;
+    if (!documentFormat(name) || /[\\/]/.test(name) || name.startsWith('.')) {
+      skipped.push({ path: name, reason: 'format' });
+      continue;
+    }
+    if (source.size > MAX_DOCUMENT_BYTES) {
+      skipped.push({ path: name, reason: 'size' });
+      continue;
+    }
+    let file;
+    try {
+      file = await examineBytes(new Uint8Array(await source.arrayBuffer()), {});
+    } catch {
+      skipped.push({ path: name, reason: 'access' });
+      continue;
+    }
+    if (file.reason || known.has(file.hash)) {
+      skipped.push({ path: name, reason: file.reason ?? 'duplicate' });
+      continue;
+    }
+    try {
+      const path = await availablePath(directory, name, reserved);
+      await createDocument(directory, { path, bytes: file.bytes }, null, { handles: [] });
+      known.add(file.hash);
+      imported.push({ path, time: source.lastModified });
+    } catch (error) {
+      if (error.name === 'NotAllowedError') throw error;
+      skipped.push({ path: name, reason: 'write' });
+    }
+  }
+  invalidateDocumentInventory(directory);
+  return { imported, skipped };
 }
 
 export async function prepareDocuments(directory, payload, documents, before, createFiles) {

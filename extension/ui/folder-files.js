@@ -1,7 +1,7 @@
 import { VAULT_FILE, scanFiles } from '../folder.js';
 import { element } from './dom.js';
 import { bindDocumentPreview } from './document-preview.js';
-import { documentFormat, MAX_DOCUMENT_BYTES } from '../documents.js';
+import { decodeText, documentFormat, encodingLabels, MAX_DOCUMENT_BYTES } from '../documents.js';
 
 const PAGE_SIZE = 100;
 
@@ -55,16 +55,15 @@ export function bindFolderFiles({ canOpenMemo, openMemo }) {
       objectUrl = URL.createObjectURL(file);
       download.href = objectUrl;
       download.download = file.name;
-      let encoding = 'utf-8';
-      if (bytes[0] === 0xff && bytes[1] === 0xfe) encoding = 'utf-16le';
-      if (bytes[0] === 0xfe && bytes[1] === 0xff) encoding = 'utf-16be';
       const partial = bytes.length < file.size;
-      let content;
-      if (encoding !== 'utf-8' || !bytes.includes(0)) {
-        try { content = new TextDecoder(encoding, { fatal: true }).decode(bytes, { stream: partial }); } catch {}
-      }
+      let content, encoding;
+      try {
+        const decoded = decodeText(bytes, { stream: partial });
+        if (!decoded.text.includes('\0')) ({ text: content, encoding } = decoded);
+      } catch {}
       element('file-info').textContent = file.size.toLocaleString('ko-KR') + '바이트 · ' +
-        (content === undefined ? '원본 파일을 저장해서 열 수 있습니다.' : partial ? '앞부분 128 KiB 미리보기' : '전체 내용');
+        (content === undefined ? '원본 파일을 저장해서 열 수 있습니다.' : (partial ? '앞부분 128 KiB 미리보기' : '전체 내용')
+          + (encoding === 'utf-8' ? '' : ' · ' + encodingLabels[encoding]));
       element('file-content').textContent = content ?? '';
       if (renderable && content !== undefined) {
         documentPreview.update({ documentPath: entry.path, documentFormat: format, text: content });

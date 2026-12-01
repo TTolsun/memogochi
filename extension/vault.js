@@ -6,7 +6,7 @@ import { backupSnapshot, emptyState, selectDaily, validateBackup } from './store
 import { petHatched, validatePet } from './pet.js';
 import { deriveKey, seal, unseal } from './crypto.js';
 import {
-  invalidateDocumentInventory, openDocuments, persistentDocuments, prepareDocuments,
+  importDocuments, invalidateDocumentInventory, openDocuments, persistentDocuments, prepareDocuments,
   relinkInPayload, rememberDocumentRevision, storeDocumentHandles
 } from './documents.js';
 
@@ -256,6 +256,18 @@ function plainPayload(change, expected, record, { createFiles, relink }) {
     }
     assertGeneration(expected);
     return { payload, revision };
+  });
+}
+
+// Copy files into the folder under the storage lock, so no scan in another tab links a
+// half-imported batch and the reserved paths match the record the copies are linked into.
+export function importIntoFolder(sources) {
+  const expected = generation;
+  return access(async (current, _put, directory) => {
+    assertGeneration(expected);
+    if (current.mode !== 'plain') throw new LockedError();
+    const reserved = new Set(Object.values(current.payload.documents ?? {}).map(binding => binding.path));
+    return importDocuments(directory, sources, reserved);
   });
 }
 
