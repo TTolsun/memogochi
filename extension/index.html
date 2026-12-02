@@ -87,14 +87,11 @@
               <button id="relink-document-submit" class="document-action" type="submit">연결</button>
             </div>
           </form>
-          <button id="toggle-document-source" class="document-action" type="button" aria-controls="detail-original detail-preview" aria-pressed="false" hidden>원문 보기</button>
-          <p class="original" id="detail-original"></p>
-          <div id="detail-preview" class="document-preview" hidden></div>
           <div id="memo-tools">
             <div class="detail-actions">
+              <button type="button" id="toggle-document-source" aria-controls="detail-original detail-preview" aria-pressed="false" hidden>원문 보기</button>
               <button type="button" id="copy-memo" aria-label="메모 원문 복사">원문 복사</button>
               <button type="button" id="edit-memo">원문 수정</button>
-              <button type="button" id="pet-read-memo" hidden>펫에게 읽어 주기</button>
               <button type="button" id="delete-memo">메모 삭제</button>
             </div>
             <form id="edit-form" hidden>
@@ -123,6 +120,8 @@
               </section>
             </form>
           </div>
+          <p class="original" id="detail-original"></p>
+          <div id="detail-preview" class="document-preview" hidden></div>
           <div id="detail-replies" class="replies"></div>
           <template id="reply-actions-template">
             <div class="detail-actions">
@@ -276,7 +275,6 @@
           <button type="button" id="pet-remember" hidden></button>
           <p id="pet-condition" hidden></p>
           <p id="pet-status" role="status"></p>
-          <blockquote id="pet-memo-excerpt" hidden></blockquote>
         </div>
       </div>
     </section>

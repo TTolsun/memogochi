@@ -163,12 +163,13 @@ mark { color: var(--ink); background: #fbe6a2; padding: 0 1px; border-radius: 2p
 .journal-disclosure > summary:hover { color: var(--ink); }
 .journal-disclosure > summary::after { content: ''; width: 6px; height: 6px; margin-inline: 3px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
 .journal-disclosure[open] > summary::after { transform: rotate(225deg); }
-#memo-tools .detail-actions { flex-wrap: wrap; gap: 6px; }
+#memo-tools .detail-actions { gap: 6px; overflow-x: auto; }
+#memo-tools .detail-actions button:focus-visible { outline-offset: -2px; }
 #memo-tools .detail-actions button { padding: 6px 10px; border-color: var(--line); background: var(--surface); color: var(--ink); }
 #memo-tools .detail-actions button:not(:disabled):hover { background: var(--raised); }
 #memo-tools .detail-actions button:disabled { opacity: .5; }
 #memo-tools #delete-memo { margin-left: auto; color: var(--danger); }
-#memo-tools { margin-bottom: 18px; }
+#memo-tools { margin: 8px 0 18px; }
 #reply-form { border-top: 1px solid var(--line); padding-top: 14px; }
 #memo-search .search-field { margin-top: 2px; }
 .writing-copy { min-width: 0; }
@@ -282,7 +283,6 @@ h1 { font-weight: 700; }
 .note-byline { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--muted); font-size: .79rem; }
 .original { margin: 12px 0 24px; font-size: 1.05rem; line-height: 1.65; overflow-wrap: anywhere; white-space: pre-wrap; }
 .detail-path { margin-top: 5px; color: var(--muted); font-size: .82rem; }
-#toggle-document-source { display: block; margin: 10px 0; }
 .document-preview { margin: 12px 0 24px; overflow-wrap: anywhere; font-size: 1rem; line-height: 1.65; }
 .document-preview :is(h1, h2, h3, h4, h5, h6) { margin: 1em 0 .35em; line-height: 1.28; }
 .document-preview > :first-child { margin-top: 0; }
@@ -397,6 +397,8 @@ dialog p { margin: 8px 0 13px; font-size: .9rem; line-height: 1.6; color: var(--
   .jump-alley { display: inline-block; }
 }
 @media (max-width: 630px) {
+  #memo-tools .detail-actions { gap: 2px; margin-inline: -8px; }
+  #memo-tools .detail-actions button { padding-inline: 3px; font-size: .75rem; }
   #journal { display: flex; flex-direction: column; align-items: stretch; }
   #archive-toggle {
     display: block;
@@ -598,8 +600,8 @@ dialog button:disabled, #unlock-submit:disabled { opacity: .56; }
   background: var(--garden-paper);
   scrollbar-width: thin;
 }
-.pet-popover-notes:not(:has(#pet-remember:not([hidden]), #pet-condition:not([hidden]), #pet-status:not(:empty), #pet-memo-excerpt:not([hidden]))) { display: none; }
-#pet-device:not([data-mode="idle"]):not([data-mode="select"]) ~ .pet-popover-notes:not(:has(#pet-status:not(:empty), #pet-memo-excerpt:not([hidden]))) { display: none; }
+.pet-popover-notes:not(:has(#pet-remember:not([hidden]), #pet-condition:not([hidden]), #pet-status:not(:empty))) { display: none; }
+#pet-device:not([data-mode="idle"]):not([data-mode="select"]) ~ .pet-popover-notes:not(:has(#pet-status:not(:empty))) { display: none; }
 .pet-device-mark { position: absolute; top: 9%; left: 50%; transform: translateX(-50%); color: var(--shell-ink); }
 .pet-device-emblem { display: block; width: 15px; height: 17px; border: 2px solid currentColor; border-radius: 8px 8px 1px 1px; position: relative; }
 .pet-device-emblem::after { content: ""; position: absolute; width: 3px; height: 3px; border-radius: 50%; background: currentColor; bottom: 3px; right: 2px; }
@@ -753,14 +755,6 @@ dialog button:disabled, #unlock-submit:disabled { opacity: .56; }
 .pet-sleeping:not([data-motion]) #pet-effect::after { content: "z z"; }
 #pet-status { margin: 6px 9px 0; font-size: .8rem; line-height: 1.5; }
 #pet-status:empty { display: none; }
-#pet-memo-excerpt {
-  margin: 8px 0 0;
-  padding: 8px 13px;
-  border-left: 3px solid #84a276;
-  background: var(--garden-paper);
-  overflow-wrap: anywhere;
-  line-height: 1.55;
-}
 .pet-screen-panel { position: absolute; z-index: 2; inset: 0; padding: 8px 10px; overflow: auto; background: var(--lcd); }
 .pet-screen-panel h2 { color: var(--lcd-ink); font-size: 1rem; }
 #pet-device:is([data-mode="clock"], [data-mode="status"], [data-mode="menu"], [data-mode="confirm"]) .pet-stage { visibility: hidden; }

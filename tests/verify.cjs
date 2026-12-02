@@ -248,6 +248,12 @@ async function createSource(session) {
   await a.locator('.linked-reply p').getByText(reply, {exact:true}).waitFor();
   assert.equal(await a.locator('.linked-reply p').innerText(), reply);
   await a.setViewportSize({width:390,height:840});
+  const actions = await a.locator('#memo-tools .detail-actions').boundingBox();
+  const content = await a.locator(':is(#detail-original, #detail-preview):visible').boundingBox();
+  assert.ok(actions.y + actions.height <= content.y, '메모 동작 버튼이 본문 위에 표시되어야 합니다.');
+  const source = await a.locator('#toggle-document-source').boundingBox();
+  const copy = await a.locator('#copy-memo').boundingBox();
+  assert.ok(source.y === copy.y && source.x + source.width <= copy.x, '원문 보기는 원문 복사 왼쪽에 표시되어야 합니다.');
   await copyText(a,'#copy-memo',note);
   await copyText(a,'.copy-reply',reply,true);
   await a.setViewportSize({width:1280,height:840});
@@ -308,8 +314,7 @@ async function checkVault(session, a) {
   await liftPet(owner);
   await owner.locator('#archive-list button').filter({hasText:note}).click();
   await owner.locator(':is(#detail-original, #detail-preview):visible').getByText(note, {exact:true}).waitFor();
-  await owner.locator('#pet-read-memo').click();
-  await pet.locator('#pet-memo-excerpt').getByText(note, {exact:true}).waitFor();
+  assert.equal(await owner.locator('#pet-read-memo').count(), 0);
   const petState = (await readState(owner)).pet;
   assert.ok(petState);
   await petAction(owner, 'play');

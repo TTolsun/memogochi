@@ -126,7 +126,7 @@ async function checkGrowthPaths() {
   }
 
   const clean = {pet: {...legacyPet(hatchedAt, 'fire-pup', ['egg', 'fire-pup']), lineage: 'fire', hunger: 90, poop: 1, health: 50}};
-  for (const action of ['feed', 'snack', 'clean', 'heal', 'sleep', 'wake', 'memo']) act(clean, action, hatchedAt);
+  for (const action of ['feed', 'snack', 'clean', 'heal', 'sleep', 'wake']) act(clean, action, hatchedAt);
   assert.deepEqual([clean.pet.play, clean.pet.explore, clean.pet.affection], [0, 0, 0]);
   assert.equal(petView(clean.pet, firstAt - 1).form, 'fire-pup');
   assert.equal(PET_FORM_DETAILS[petView(clean.pet, firstAt).form].stage, 2);
@@ -462,15 +462,11 @@ async function checkPet(session) {
     await page.locator('#memo-input').fill(memo);
     await page.locator('#memo-save').click();
     await page.locator(':is(#detail-original, #detail-preview):visible').getByText(memo).waitFor();
-    await page.locator('#pet-read-memo').click();
     await liftPet(page);
-    await page.locator('#pet-memo-excerpt').getByText(memo).waitFor();
     await page.locator('#detail-dialog:visible').waitFor();
     await page.locator('#reply-input').fill('같은 화면에 답장을 남겼다.');
     await page.locator('#reply-save').click();
     await page.locator('#detail-replies').getByText('같은 화면에 답장을 남겼다.').waitFor();
-    assert.equal(await page.locator('#pet-memo-excerpt').textContent(), memo);
-    assert.equal((await readPet(page)).memoVisits, 1);
 
     for (const catchBall of [false, true]) {
       await action('play');
@@ -631,7 +627,7 @@ async function checkPet(session) {
     await page.locator('#pet-habitat[data-form="egg"]').waitFor({state:'attached'});
     assert.equal((await readPet(page)).lineage, 'fire');
     assert.deepEqual((await readPet(page)).discovered, migrated);
-    console.log('PASS  three-button menus, cancel and commit ball game, fire pet care, two timed stages, reaction image, cross-tab persistence, memo reading, legacy pets, collection and responsive layout');
+    console.log('PASS  three-button menus, cancel and commit ball game, fire pet care, two timed stages, reaction image, cross-tab persistence, legacy pets, collection and responsive layout');
   } finally {
     await peer.close();
     await page.close();

@@ -84,6 +84,60 @@ async function reply(page, text) {
 
 const readState = page => page.evaluate(async () => (await import('./vault.js')).transact());
 
+async function checkQuietReading(page, date, oldMemo) {
+  await page.evaluate(async pet => {
+    await (await import('./vault.js')).transact(state => { state.pet = pet; });
+  }, {...hatchedPet(at(date)), memoVisits: 2, wroteOn: date});
+  await setDay(page, date);
+  await page.bringToFront();
+  await page.evaluate(() => {
+    const habitat = document.getElementById('pet-habitat');
+    window.readingReactions = 0;
+    new MutationObserver(() => {
+      if (habitat.dataset.motion === 'memo') window.readingReactions++;
+    }).observe(habitat, {attributes: true, attributeFilter: ['data-motion']});
+  });
+  const before = (await readState(page)).pet;
+  const todayText = '오늘 산책한 길';
+  await writeMemo(page, todayText);
+  const old = page.locator('.archive-entry').filter({hasText: oldMemo.text});
+  const recent = page.locator('.archive-entry').filter({hasText: todayText});
+  await old.click();
+  await recent.click();
+  await page.clock.runFor(3500);
+  assert.equal(await page.evaluate(() => window.readingReactions), 0);
+  await old.click();
+  const viewport = page.viewportSize();
+  await page.setViewportSize({width: viewport.width, height: 180});
+  const covered = await page.locator('#detail-preview').evaluate(body => {
+    const header = document.querySelector('.site-header').getBoundingClientRect();
+    window.scrollBy(0, body.getBoundingClientRect().bottom - header.height / 2);
+    const bottom = body.getBoundingClientRect().bottom;
+    return bottom > 0 && bottom <= header.bottom;
+  });
+  assert.ok(covered, 'the text is inside the viewport but behind the sticky header');
+  await page.clock.runFor(3500);
+  assert.equal(await page.evaluate(() => window.readingReactions), 0);
+  await page.setViewportSize(viewport);
+  await page.locator('#detail-preview').scrollIntoViewIfNeeded();
+  // Headless Chromium keeps every tab visible. Deliver the same lifecycle event as a tab switch.
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'hidden', {configurable: true, value: true});
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await page.clock.runFor(3500);
+  assert.equal(await page.evaluate(() => window.readingReactions), 0);
+  await page.evaluate(() => {
+    delete document.hidden;
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await page.waitForFunction(() => window.readingReactions === 1);
+  await page.clock.runFor(4500);
+  assert.equal(await page.evaluate(() => window.readingReactions), 1);
+  assert.deepEqual((await readState(page)).pet, before);
+  console.log('PASS  deliberate rereading gives one quiet reaction, preserves legacy pet scores, and skips quick switches and today\'s memo');
+}
+
 // A hatched pet brings back one older memo a day; answering or putting it back is shared by tabs,
 // and writing or rereading memos feeds the pet only once a day for each kind.
 async function checkFoundNotes(session) {
@@ -150,6 +204,7 @@ async function checkFoundNotes(session) {
     const folded = (await readState(later)).memos.find(record => record.id === next.memoId);
     await later.locator('.archive-entry').filter({hasText: folded.text}).click();
     assert.match(await reply(later, '묻어 둔 쪽지도 결국 읽었다'), /함께 들여다봤어요/);
+    await checkQuietReading(later, third, folded);
     console.log('PASS  pet-found daily notes, shared answers and put-backs, and once-a-day memo care');
   } finally {
     for (const page of pages) await page.close();

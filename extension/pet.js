@@ -366,7 +366,6 @@ function actionList(pet, now) {
   };
   const actions = CARE_ACTIONS.filter(action => ready[action]);
   if (rememberedFind(pet, now)) actions.push('remember');
-  actions.push('memo');
   return actions;
 }
 
@@ -420,10 +419,6 @@ export function applyPetAction(state, action, now = Date.now(), random = Math.ra
   if (!actionList(pet, now).includes(action)) {
     if (evolution) state.pet = pet;
     return { changed: Boolean(evolution), event: evolution || '' };
-  }
-  if (action === 'memo' && pet.memoVisits === 2) {
-    if (evolution) state.pet = pet;
-    return { changed: Boolean(evolution), event: evolution || '펫이 글을 읽는 동안 곁에 앉았어요.' };
   }
   let event;
   let discovery;
@@ -510,11 +505,6 @@ export function applyPetAction(state, action, now = Date.now(), random = Math.ra
       else if (pet.energy <= 30) event = `${subject} 손바닥에 턱을 괴고 눈을 반쯤 감았어요.`;
       else if (pet.affection % 4 === 0) event = `손을 떼자 ${subject} 한 뼘 다가와 손등에 이마를 댔어요.`;
       else event = form.petReaction ?? `${subject} 손길을 따라 고개를 기울였어요.`;
-      break;
-    case 'memo':
-      pet.happiness = clamp(pet.happiness + 5);
-      pet.memoVisits += 1;
-      event = '펫이 글을 읽는 동안 곁에 앉았어요.';
       break;
   }
   if (wished) {

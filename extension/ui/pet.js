@@ -432,8 +432,6 @@ export function bindPet(change, saveError, editorReturn) {
     lastHabit = 0;
     retryGrowthAt = 0;
     greeted = undefined;
-    element('pet-memo-excerpt').textContent = '';
-    element('pet-memo-excerpt').hidden = true;
     element('pet-need-symbol').textContent = '';
     element('pet-need-symbol').hidden = true;
     element('pet-poop').hidden = true;
@@ -458,5 +456,12 @@ export function bindPet(change, saveError, editorReturn) {
     if (device.isIdle()) showEffect('memo');
   }
 
-  return { render, reset, readMemo };
+  function reactToReading() {
+    const pet = petView(current);
+    if (pet?.stage > 0 && !pet.sleeping && device.isIdle() && !pending && habitat.dataset.motion !== 'evolve') {
+      showEffect('memo');
+    }
+  }
+
+  return { render, reset, readMemo, reactToReading };
 }
