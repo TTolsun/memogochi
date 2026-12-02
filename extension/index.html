@@ -182,9 +182,7 @@
                 </div>
                 <div id="pet-state" class="pet-screen-panel pet-state" data-page="meters" hidden>
                   <div id="pet-state-overview">
-                    <p id="pet-stage-label" hidden></p>
-                    <h2 id="pet-name">낯선 알</h2>
-                    <p id="pet-path" hidden></p>
+                    <h2 id="pet-name"></h2>
                     <p id="pet-growth-hint" hidden></p>
                   </div>
                   <dl id="pet-meters" class="pet-meters" hidden>
@@ -194,6 +192,10 @@
                     <div><dt id="pet-health-label">건강</dt><dd><progress id="pet-health" max="100" aria-labelledby="pet-health-label"></progress><span></span></dd></div>
                     <div id="pet-growth-meter"><dt id="pet-growth-label">성장</dt><dd><progress id="pet-growth" max="100" aria-labelledby="pet-growth-label"></progress><span></span></dd></div>
                   </dl>
+                  <div class="pet-state-pages" role="group" aria-label="상태 페이지 이동">
+                    <button type="button" id="pet-state-prev" aria-label="이전 페이지" disabled>‹ 이전</button>
+                    <button type="button" id="pet-state-next" aria-label="다음 페이지">다음 ›</button>
+                  </div>
                 </div>
                 <div id="pet-menu" class="pet-screen-panel pet-menu" hidden role="group" aria-labelledby="pet-menu-title">
                   <h2 id="pet-menu-title"></h2>
