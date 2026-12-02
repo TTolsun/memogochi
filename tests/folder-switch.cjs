@@ -108,6 +108,17 @@ async function failNextVaultWrite(page, directory) {
 }
 
 async function checkUnloadWarning(page) {
+  // A durable draft can be reopened. Exercise the warning when the browser cannot store one.
+  await page.evaluate(() => {
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function(...args) {
+      if (this.name === 'sessions') throw new DOMException('용량 부족', 'QuotaExceededError');
+      return put.apply(this, args);
+    };
+    window.restoreDraftWrites = () => { IDBObjectStore.prototype.put = put; };
+    document.getElementById('edit-input').dispatchEvent(new Event('input', {bubbles: true}));
+  });
+  await page.locator('#draft-status').getByText(/보관하지 못했어요/).waitFor();
   for (const leave of [
     () => page.evaluate(() => { setTimeout(() => location.reload(), 0); }),
     () => page.close({runBeforeUnload: true})
@@ -120,6 +131,11 @@ async function checkUnloadWarning(page) {
     assert.equal(page.isClosed(), false);
     assert.equal(await page.locator('#edit-input').inputValue(), editDraft);
   }
+  await page.evaluate(() => {
+    window.restoreDraftWrites();
+    document.getElementById('edit-input').dispatchEvent(new Event('input', {bubbles: true}));
+  });
+  await page.locator('#draft-status').getByText('초안 보관됨').waitFor();
 }
 
 async function checkFilePagination(page) {
@@ -213,6 +229,18 @@ async function checkFolderSwitch(session) {
     await page.locator('#detail-status').getByText(/테스트 저장 공간 부족/).waitFor();
     await expectConnection(page, source);
     assert.deepEqual(await filesOnDisk(page, target), targetBefore);
+    // Saving in the source succeeded. New text entered after the destination failed
+    // must get a fresh ID even though the same inputs are still on screen.
+    await page.locator('#reply-input').fill('전환 실패 뒤에 쓴 두 번째 답장');
+    await page.locator('#reply-save').click();
+    await page.locator('#detail-replies').getByText('전환 실패 뒤에 쓴 두 번째 답장').waitFor();
+    await page.locator('#memo-input').fill('전환 실패 뒤에 쓴 두 번째 메모');
+    await page.locator('#memo-save').click();
+    await memoRow(page, '전환 실패 뒤에 쓴 두 번째 메모').waitFor();
+    const records = await page.evaluate(async () => (await import('./vault.js')).transact());
+    assert.equal(new Set(records.memos.map(memo => memo.id)).size, records.memos.length);
+    const replies = records.memos.find(memo => memo.text === editDraft).replies;
+    assert.equal(new Set(replies.map(reply => reply.id)).size, 2);
     const sourceSaved = await filesOnDisk(page, source);
     assert.deepEqual(sourceSaved[originalPath], [...Buffer.from(editDraft)]);
     assert.equal(Object.entries(sourceSaved).filter(([file, bytes]) => file !== vaultFile && Buffer.from(bytes).toString() === newDraft).length, 1);

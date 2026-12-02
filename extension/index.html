@@ -34,6 +34,7 @@
             <span id="file-import-hint">.txt, .md 파일을 고르거나 이 화면에 끌어다 놓으면 저장 폴더로 복사해 메모로 엽니다.</span></p>
           <p class="legacy-writing" hidden>새 메모를 쓰려면 <button type="button" class="document-action">일반 폴더로 복사</button>해 주세요.</p>
           <p class="status" id="home-status" role="status"></p>
+          <p class="status" id="draft-status" role="status"></p>
           <section id="found-note" class="found-note" aria-labelledby="found-note-title" hidden>
             <img id="found-note-pet" width="44" height="44" alt="">
             <div class="found-note-body">
@@ -79,6 +80,12 @@
           </div>
           <div class="note-byline"><time id="detail-date"></time></div>
           <p id="detail-path" class="detail-path" hidden></p>
+          <div id="match-tools" class="match-tools" role="group" aria-label="메모 안의 검색 결과" hidden>
+            <span id="match-count" role="status"></span>
+            <button type="button" id="match-prev" aria-label="이전 일치 항목">이전</button>
+            <button type="button" id="match-next" aria-label="다음 일치 항목">다음</button>
+            <button type="button" id="match-edit">이 위치 수정</button>
+          </div>
           <p id="document-missing" class="status" hidden>폴더에서 이 파일을 찾거나 읽을 수 없습니다. 답장과 펫 기록은 남아 있어요.</p>
           <form id="relink-document" hidden>
             <label for="document-path-choice" class="field-label">옮긴 파일 다시 연결</label>
@@ -97,6 +104,11 @@
             <form id="edit-form" hidden>
               <label class="field-label" for="edit-input">원문 수정</label>
               <textarea id="edit-input" rows="7"></textarea>
+              <div id="draft-find" class="match-tools" hidden>
+                <input id="draft-find-query" type="search" aria-label="초안에서 찾을 문구">
+                <button type="button" id="draft-find-next">초안에서 찾기</button>
+                <span id="draft-find-status" role="status"></span>
+              </div>
               <div class="inline-form edit-actions">
                 <button id="edit-save" type="submit">수정 저장</button>
                 <button id="edit-cancel" type="button">취소</button>

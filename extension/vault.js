@@ -331,8 +331,20 @@ export async function unlockVault(password) {
   await unseal(record, key, 'vault');
   assertEpoch(await access(), record);
   assertGeneration(expected);
-  session = { epoch: record.epoch, location: record[locationKey], key };
+  session = { epoch: record.epoch, location: record[locationKey], salt: record.salt, key };
   generation += 1;
+}
+
+// Drafts stay in this Chrome profile. Use the unlocked vault key and a distinct AES-GCM purpose.
+export function draftCodec(mode) {
+  if (mode === 'plain') return { encode: value => value, decode: value => value };
+  if (!session || session.location !== connection?.id) throw new LockedError();
+  const { key, salt } = session;
+  return {
+    salt,
+    encode: value => seal(value, key, salt, 'editor-drafts'),
+    decode: value => unseal(value, key, 'editor-drafts')
+  };
 }
 
 export function copyVaultToFolder(target) {

@@ -226,5 +226,5 @@ export function bindDocumentPreview({ folder, hasDocument, openDocument,
   }
 
   toggle.addEventListener('click', () => showSource(raw.hidden));
-  return { update, reset };
+  return { update, reset, showSource };
 }

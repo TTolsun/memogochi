@@ -80,5 +80,15 @@ export function bindReplyPreviews({ folder, hasDocument, openDocument }) {
     for (const view of [...views.values()]) drop(view);
   }
 
-  return { bodyFor, prune, reset };
+  function originalFor(id) {
+    const view = views.get(id);
+    if (!view) return;
+    observer.unobserve(view.body);
+    view.render();
+    const raw = view.body.querySelector('.reply-original');
+    if (raw.hidden) view.controller.showSource(true);
+    return raw;
+  }
+
+  return { bodyFor, originalFor, prune, reset };
 }
