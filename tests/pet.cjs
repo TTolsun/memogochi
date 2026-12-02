@@ -500,9 +500,13 @@ async function checkPet(session) {
     const panel = page.locator('#pet-state');
     const next = panel.getByRole('button', {name: '다음 페이지'});
     const previous = panel.getByRole('button', {name: '이전 페이지'});
+    const back = panel.getByRole('button', {name: '뒤로', exact: true});
     const fitsPanel = () => panel.evaluate(node => node.scrollHeight === node.clientHeight && node.scrollWidth === node.clientWidth);
     assert.ok(await previous.isDisabled());
     assert.ok(await fitsPanel(), 'the meters and page controls fit on the narrow screen');
+    await back.click();
+    await page.locator('#pet-popover #pet-device[data-mode="idle"] #pet-b:focus').waitFor();
+    await page.locator('[data-pet-menu="status"]').click();
     await next.click();
     await panel.getByRole('heading', {name: '타닥이', exact: true}).waitFor();
     assert.doesNotMatch(await panel.innerText(), /첫 번째 진화|→/);
@@ -514,6 +518,9 @@ async function checkPet(session) {
     await page.keyboard.press('Enter');
     await panel.locator('#pet-hunger').waitFor();
     assert.ok(await previous.isDisabled());
+    await next.click();
+    await back.press('Enter');
+    await page.locator('#pet-popover #pet-device[data-mode="idle"] #pet-b:focus').waitFor();
     await layPet(page);
     await later(finalGrowth - 1);
     await showForm('fire-runner');
