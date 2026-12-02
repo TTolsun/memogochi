@@ -5,8 +5,9 @@ import { legacySnapshot, removeMigratedProfile } from './legacy-profile.js';
 import { backupSnapshot, emptyState, localDate, selectDaily, validateBackup } from './store.js';
 import { petHatched, validatePet } from './pet.js';
 import { deriveKey, seal, unseal } from './crypto.js';
+import { requestFileSetAccess } from './file-set.js';
 import {
-  importDocuments, invalidateDocumentInventory, openDocuments, persistentDocuments, prepareDocuments,
+  importDocuments, linkDocuments, invalidateDocumentInventory, openDocuments, persistentDocuments, prepareDocuments,
   relinkInPayload, rememberDocumentRevision, storeDocumentHandles
 } from './documents.js';
 
@@ -33,6 +34,12 @@ const storageLock = 'jjokmun-storage';
 
 function readGarden(payload) {
   if (payload.state.pet) Object.assign(payload.state.pet, validatePet(payload.state.pet));
+}
+
+// A folder handle throws when compared with a file mode set, so only like kinds are compared.
+function sameLocation(a, b) {
+  if (Boolean(a.fileSet) !== Boolean(b.fileSet)) return false;
+  return a.isSameEntry(b);
 }
 
 export function folderConnection() {
@@ -80,7 +87,7 @@ export function inspectFolder(directory, { reopen = false } = {}) {
   const expected = generation;
   return navigator.locks.request(storageLock, { mode: 'shared' }, async () => {
     await checkFolderPermission(directory);
-    const same = connection && await connection.directory.isSameEntry(directory);
+    const same = connection && await sameLocation(connection.directory, directory);
     const record = !same || reopen ? await readSelectedFolder(directory, !reopen) : undefined;
     const legacyAvailable = Boolean(connection && !same && !record && (await legacySnapshot())?.state);
     assertGeneration(expected);
@@ -100,7 +107,7 @@ export function useFolder(directory, { reopen = false, remember = true, initiali
   return navigator.locks.request(storageLock, async () => {
     await checkFolderPermission(directory);
     assertGeneration(expected);
-    if (connection && await connection.directory.isSameEntry(directory)) {
+    if (connection && await sameLocation(connection.directory, directory)) {
       if (reopen) await readSelectedFolder(directory, false);
       assertGeneration(expected);
       return { same: true };
@@ -154,10 +161,19 @@ export function useFolder(directory, { reopen = false, remember = true, initiali
   });
 }
 
-export async function reconnectFolder() {
-  if (connection && await connection.directory.requestPermission({ mode: 'readwrite' }) !== 'granted') {
+// Returns how many linked files still wait for permission (always 0 for a folder).
+export async function reconnectFolder(directory = connection?.directory) {
+  if (!directory) return 0;
+  if (directory.fileSet) {
+    const { vault, remaining } = await requestFileSetAccess(directory);
+    if (!vault) throw new FolderAccessError('저장 파일의 읽기 및 쓰기를 허용해 주세요.');
+    if (connection?.directory === directory) invalidateDocumentInventory(directory);
+    return remaining;
+  }
+  if (await directory.requestPermission({ mode: 'readwrite' }) !== 'granted') {
     throw new FolderAccessError('저장 폴더의 읽기 및 쓰기를 허용해 주세요.');
   }
+  return 0;
 }
 
 export function dropVaultKey() {
@@ -234,7 +250,8 @@ function plainPayload(change, expected, record, { createFiles, relink }) {
       relinkInPayload(payload, documents, relink.id, relink.path);
       revision += 1;
     } else if (change && change(payload.state, payload, revision) !== false) {
-      writeDocument = await prepareDocuments(directory, payload, documents, before, createFiles && payload.undo === beforeUndo);
+      writeDocument = await prepareDocuments(directory, payload, documents, before,
+        createFiles && directory.canCreateFiles !== false && payload.undo === beforeUndo);
       revision += 1;
     }
     if (revision > current.revision) {
@@ -259,6 +276,8 @@ function plainPayload(change, expected, record, { createFiles, relink }) {
   });
 }
 
+// Sources are file handles or File objects. A folder vault copies them into the folder; a file
+// mode vault links the handles where they are.
 // Copy files into the folder under the storage lock, so no scan in another tab links a
 // half-imported batch and the reserved paths match the record the copies are linked into.
 // The copies are linked and dated from their source files in the same lock, because a copy's
@@ -269,7 +288,8 @@ export function importIntoFolder(sources) {
     assertGeneration(expected);
     if (current.mode !== 'plain') throw new LockedError();
     const reserved = new Set(Object.values(current.payload.documents ?? {}).map(binding => binding.path));
-    const result = await importDocuments(directory, sources, reserved);
+    const result = directory.fileSet ? await linkDocuments(directory, sources, reserved)
+      : await importDocuments(directory, await Promise.all(sources.map(source => source.getFile?.() ?? source)), reserved);
     if (!result.imported.length) return result;
     const { payload } = current;
     const existing = new Set(payload.state.memos.map(memo => memo.id));
@@ -277,7 +297,8 @@ export function importIntoFolder(sources) {
     const times = new Map(result.imported.map(entry => [entry.path, entry.time]));
     for (const memo of payload.state.memos) {
       const time = times.get(memo.documentPath);
-      if (existing.has(memo.id) || !Number.isFinite(time) || time < 0) continue;
+      // The vault validator accepts only safe integers from 0 to the end of the Date range.
+      if (existing.has(memo.id) || !Number.isSafeInteger(time) || time < 0 || time > 8640000000000000) continue;
       memo.createdAt = memo.updatedAt = time;
       memo.createdOn = localDate(new Date(time));
     }
