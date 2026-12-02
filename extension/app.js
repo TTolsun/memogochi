@@ -10,18 +10,19 @@ import { FolderAccessError } from './folder.js';
 import { FileSet } from './file-set.js';
 import { checkMemoSize, detectFormat, documentChanged, unreadableDocuments, unreadableReasons } from './documents.js';
 import { bindFolderFiles } from './ui/folder-files.js';
-import { applyMemoCare, applyPetAction, petHatched, petSubject, petView, PET_FORM_DETAILS } from './pet.js';
+import { applyMemoCare, petHatched, petSubject, petView, PET_FORM_DETAILS } from './pet.js';
 import { bindPet } from './ui/pet.js';
 import { bindDocumentPreview } from './ui/document-preview.js';
 import { bindEditorReturn } from './ui/editor-return.js';
 import { bindReplyPreviews } from './ui/reply-previews.js';
+import { watchMemoReading } from './ui/memo-reading.js';
 
 const channel = new BroadcastChannel('memo-alley');
 const requestedDate = new URLSearchParams(location.search).get('date');
 const today = () => validDate(requestedDate) ? requestedDate : localDate();
 let state = emptyState();
 let displayedDate;
-let readPetMemoId;
+let stopWatchingMemo;
 let detailId;
 let detailExpanded = false;
 let linkedReply;
@@ -88,6 +89,7 @@ function setStatus(id, message) {
 function clearSensitive(showLock) {
   viewGeneration += 1;
   workspaceReady = false;
+  stopWatchingMemo?.();
   editorReturn.reset();
   workspace.hidden = true;
   pendingArchiveChoice = undefined;
@@ -135,7 +137,7 @@ function clearSensitive(showLock) {
   clearBackupDialogs();
   state = emptyState();
   renderedRevision = -1;
-  detailId = linkedReply = returnFocus = deletionTarget = displayedDate = readPetMemoId = undefined;
+  detailId = linkedReply = returnFocus = deletionTarget = displayedDate = undefined;
   detailExpanded = false;
   if (showLock && !lockPending) element('unlock-password').focus();
 }
@@ -272,7 +274,6 @@ async function change(mutator) {
 function render(date) {
   displayedDate = date;
   pet.render(state.pet);
-  renderPetMemo();
   renderFoundNote(date);
   element('today-date').textContent = formatDate(date, longDate);
   const sorted = newestMemos(state.memos);
@@ -476,44 +477,6 @@ element('found-note-fold').addEventListener('click', async event => {
   }
 });
 
-function renderPetMemo() {
-  if (!petHatched(state.pet)) readPetMemoId = undefined;
-  const memo = state.memos.find(record => record.id === readPetMemoId);
-  const quote = element('pet-memo-excerpt');
-  quote.hidden = !memo || Boolean(memo.documentMissing);
-  quote.textContent = quote.hidden ? '' : memoExcerpt(memo, 160);
-}
-
-element('pet-read-memo').addEventListener('click', async event => {
-  const button = event.currentTarget;
-  if (button.disabled) return;
-  button.disabled = true;
-  const expected = viewGeneration;
-  const id = detailId;
-  try {
-    let result;
-    await change(draft => {
-      if (findMemo(draft, id).documentMissing) return false;
-      result = applyPetAction(draft, 'memo');
-      return result.changed;
-    });
-    if (expected !== viewGeneration || detailId !== id || !result) return;
-    const ready = petView(state.pet)?.available.includes('memo');
-    if (!ready && (!result.changed || state.pet?.form === 'memorial')) {
-      setStatus('detail-status', result.event || '펫이 깨어 있을 때 메모를 읽어 줄 수 있어요.');
-      return;
-    }
-    readPetMemoId = id;
-    renderPetMemo();
-    pet.readMemo(result.event);
-    setStatus('detail-status', result.event);
-  } catch (error) {
-    if (expected === viewGeneration && detailId === id) setStatus('detail-status', textSaveError(error));
-  } finally {
-    button.disabled = false;
-  }
-});
-
 function findMemo(draft, id) {
   const memo = draft.memos.find((record) => record.id === id);
   if (!memo) throw new Error('목록에서 이 메모를 찾을 수 없습니다.');
@@ -662,8 +625,7 @@ function renderDetail() {
   element('document-missing').hidden = !memo.documentMissing;
   element('copy-memo').disabled = Boolean(memo.documentMissing);
   element('edit-memo').disabled = Boolean(memo.documentMissing);
-  const petState = petView(state.pet);
-  element('pet-read-memo').hidden = Boolean(memo.documentMissing) || !(petState?.stage > 0);
+  if (memo.documentMissing) stopWatchingMemo?.();
   renderRelink(memo);
   renderEditConflict(memo);
   element('detail-original').textContent = memo.text;
@@ -1035,7 +997,9 @@ function selectionFilteredOut() {
 
 function openDetail(id, replyId, source) {
   pendingArchiveChoice = undefined;
-  if (!state.memos.some((memo) => memo.id === id)) return;
+  const memo = state.memos.find(record => record.id === id);
+  if (!memo) return;
+  stopWatchingMemo?.();
   if (detailId !== id) {
     rememberDetailDrafts();
     setStatus('home-status', '');
@@ -1067,6 +1031,9 @@ function openDetail(id, replyId, source) {
     const title = element('detail-title');
     title.focus({ preventScroll: true });
     title.scrollIntoView({ block: 'start', inline: 'nearest' });
+    if (memo.createdOn < today() && !memo.documentMissing && !editBase) {
+      stopWatchingMemo = watchMemoReading(pet.reactToReading);
+    }
   }
 }
 
@@ -1096,6 +1063,7 @@ function renderSelection() {
   element('detail-dialog').hidden = !hasMemo;
   if (hasMemo) renderDetail();
   else {
+    stopWatchingMemo?.();
     documentPreview.reset();
     replyPreviews.reset();
   }
@@ -1132,6 +1100,7 @@ element('edit-memo').addEventListener('click', () => {
 });
 
 function startEdit(memo, text = memo.text) {
+  stopWatchingMemo?.();
   resetEdit();
   editBase = memo;
   editSession = Symbol();
