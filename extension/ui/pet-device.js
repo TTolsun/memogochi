@@ -49,6 +49,8 @@ export function bindPetDevice(act, editorReturn, startGame) {
   const habitat = element('pet-habitat');
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const buttonB = element('pet-b');
+  const previousPage = element('pet-state-prev');
+  const nextPage = element('pet-state-next');
   const icons = [...shell.querySelectorAll('[data-pet-menu]')];
   const actions = [...shell.querySelectorAll('[data-pet-action]')];
   const confirmButtons = [shell.querySelector('[data-pet-keep]'), shell.querySelector('[data-pet-confirm]')];
@@ -301,6 +303,8 @@ export function bindPetDevice(act, editorReturn, startGame) {
     element('pet-screen-label').textContent = mode === 'clock' ? '시계' : mode === 'game' ? '미니게임'
       : mode === 'status' ? `상태 ${statusPage + 1}/2` : mode === 'confirm' ? '새 알' : mode === 'idle' ? '' : MENUS[menuKey]?.title || '돌봄';
     element('pet-state').dataset.page = statusPage ? 'overview' : 'meters';
+    previousPage.disabled = statusPage === 0;
+    nextPage.disabled = statusPage === 1;
     element('pet-attention').hidden = !pet || pet.sleeping || !pet.needs.length;
     element('pet-attention-label').textContent = pet?.needs.length === 1 && pet.needs[0] === 'feed'
       ? '밥 먹을 때예요' : '돌봄이 필요해요';
@@ -340,7 +344,9 @@ export function bindPetDevice(act, editorReturn, startGame) {
     }
     renderGame();
     if (shell.contains(focus) && (focus.closest('[hidden]') || focus.matches(':disabled'))) {
-      buttonB.focus({ preventScroll: true });
+      const target = mode === 'status' && (focus === previousPage || focus === nextPage)
+        ? (statusPage ? previousPage : nextPage) : buttonB;
+      target.focus({ preventScroll: true });
     }
   }
 
@@ -462,6 +468,8 @@ export function bindPetDevice(act, editorReturn, startGame) {
   }
 
   trigger.addEventListener('click', open);
+  previousPage.addEventListener('click', () => press('a'));
+  nextPage.addEventListener('click', () => press('a'));
   const reposition = () => {
     if (expanded) place();
     else {

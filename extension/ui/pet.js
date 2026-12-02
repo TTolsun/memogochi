@@ -1,7 +1,7 @@
 import { petView, applyPetAction, petEvolution, dominantPetHabit, cherishGoal, PET_FORM_DETAILS } from '../pet.js';
 import { element } from './dom.js';
 import { FINDS, rememberedFind } from '../pet-finds.js';
-import { bindPetCollection, familyPath, STAGE_NAMES } from './pet-collection.js';
+import { bindPetCollection } from './pet-collection.js';
 import { bindPetDevice } from './pet-device.js';
 import { FAMILY_NAMES, familyHabit, familyPrecursor, familyReaction } from './pet-family-motion.js';
 
@@ -15,9 +15,9 @@ const FIRE_PUP_HABITS = {
   affection: { action: 'pet', reaction: 'nestle' }
 };
 const ACTIVE_HABITS = {
-  play: '이번 성장기에는 공놀이를 가장 자주 했어요.',
-  explore: '이번 성장기에는 정원을 가장 자주 탐색했어요.',
-  affection: '이번 성장기에는 쓰다듬으며 가장 자주 교감했어요.'
+  play: '자주 한 활동 · 공놀이',
+  explore: '자주 한 활동 · 정원 탐색',
+  affection: '자주 한 활동 · 쓰다듬기'
 };
 const FIRE_MOTIONS = {
   'fire-runner': ['play', 'look-back'],
@@ -89,8 +89,8 @@ function growthHint(pet) {
 function careHint(pet) {
   const goal = pet && cherishGoal(pet);
   if (!goal) return '';
-  return pet.care >= goal ? `정성 ${goal}/${goal} · 이대로면 반짝이며 자라요.`
-    : `정성 ${pet.care}/${goal} · 들러서 필요한 걸 챙기고 오늘의 바람을 들어주면 쌓여요.`;
+  return pet.care >= goal ? `정성 ${goal}/${goal} · 반짝일 준비 완료`
+    : `정성 ${pet.care}/${goal} · 바람을 들어주세요`;
 }
 
 function growthTime(pet, now) {
@@ -195,17 +195,10 @@ export function bindPet(change, saveError, editorReturn) {
       souvenir.removeAttribute('src');
       remember.textContent = '';
     }
-    element('pet-name').textContent = name;
     element('pet-lcd-name').textContent = name;
-    const stageLabel = element('pet-stage-label');
-    stageLabel.hidden = !pet || atGrave;
-    stageLabel.textContent = stage > 0 && FAMILY_NAMES[pet?.lineage] ? FAMILY_NAMES[pet.lineage] + ' · ' + STAGE_NAMES[stage]
-      : STAGE_NAMES[stage];
-    const path = element('pet-path');
-    path.textContent = stage > 1 ? familyPath(form) : '';
-    path.hidden = !path.textContent;
+    element('pet-name').textContent = name;
     const nextGrowth = element('pet-growth-hint');
-    nextGrowth.textContent = [growthHint(pet), careHint(pet)].filter(Boolean).join(' ');
+    nextGrowth.textContent = [growthHint(pet), careHint(pet)].filter(Boolean).join('\n');
     nextGrowth.hidden = !nextGrowth.textContent;
     const condition = element('pet-condition');
     condition.textContent = pet?.sleeping ? '잠들었어요.' : conditions || WISHES[pet?.wish]?.[1] || '';
@@ -428,14 +421,12 @@ export function bindPet(change, saveError, editorReturn) {
     status.textContent = '';
     clearEffect();
     collection.reset();
-    element('pet-name').textContent = '';
     element('pet-lcd-name').textContent = '';
+    element('pet-name').textContent = '';
     element('pet-condition').textContent = '';
-    for (const id of ['pet-stage-label', 'pet-path', 'pet-growth-hint']) {
-      const label = element(id);
-      label.textContent = '';
-      label.hidden = true;
-    }
+    const hint = element('pet-growth-hint');
+    hint.textContent = '';
+    hint.hidden = true;
     habit = undefined;
     rest = undefined;
     lastHabit = 0;
