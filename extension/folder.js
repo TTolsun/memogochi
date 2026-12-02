@@ -98,7 +98,7 @@ export async function writeVaultFile(directory, record, create = false) {
 export async function scanFiles(root, signal) {
   const files = [];
   const pending = [{ directory: root, prefix: '' }];
-  let skipped = 0;
+  const skipped = [];
   while (pending.length) {
     signal.throwIfAborted();
     const { directory, prefix } = pending.pop();
@@ -111,7 +111,7 @@ export async function scanFiles(root, signal) {
       }
     } catch (error) {
       if (!prefix || signal.aborted) throw error;
-      skipped++;
+      skipped.push(prefix.slice(0, -1));
     }
   }
   const collator = new Intl.Collator('ko', { numeric: true });

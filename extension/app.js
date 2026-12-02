@@ -755,8 +755,8 @@ function importSummary(imported, skipped) {
   return parts.join(' ') || '불러올 파일이 없습니다.';
 }
 
-// Imported copies keep the source file's modification date as the memo date, so an old note
-// lands where it belongs in the journal and can resurface instead of looking like today's memo.
+// Imported copies keep the source file's modification date as the memo date (set by
+// importIntoFolder), so an old note lands where it belongs in the journal and can resurface.
 async function importFiles(read) {
   if (importing || !workspaceReady || mode !== 'plain') return;
   const expected = viewGeneration;
@@ -766,20 +766,13 @@ async function importFiles(read) {
   try {
     const files = await read();
     if (!files) return setStatus('home-status', '');
+    if (expected !== viewGeneration) return;
     const { imported, skipped } = await importIntoFolder(files);
     if (expected !== viewGeneration) return;
-    const times = new Map(imported.filter(entry => entry.time > 0).map(entry => [entry.path, entry.time]));
-    await change(draft => {
-      let changed = false;
-      for (const memo of draft.memos) {
-        const time = times.get(memo.documentPath);
-        if (time === undefined || memo.replies.length || !(time < (memo.createdAt ?? memo.updatedAt))) continue;
-        memo.createdAt = memo.updatedAt = time;
-        memo.createdOn = localDate(new Date(time));
-        changed = true;
-      }
-      return changed;
-    });
+    if (imported.length) {
+      await change(() => false);
+      announce('changed');
+    }
     if (expected === viewGeneration) setStatus('home-status', importSummary(imported, skipped));
   } catch (error) {
     if (expected === viewGeneration) setStatus('home-status', error.message || '파일을 불러오지 못했습니다.');

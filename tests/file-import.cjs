@@ -109,13 +109,18 @@ async function checkEncodingsAndImport(session) {
     assert.equal(imported.createdAt, oldTime);
     assert.ok(!(await disk(page, 'list')).includes('같은 내용.txt'));
 
-    await page.evaluate(() => {
-      window.showOpenFilePicker = async () => [new File(['이름만 같은 다른 글\n'], '옛 메모.md')].map(file => ({getFile: async () => file}));
-    });
+    // A source date later than the copy still wins, and the stale status from the first import is cleared first.
+    const laterTime = Date.now() + 3 * 24 * 60 * 60 * 1000;
+    await page.locator('#home-status').evaluate(node => { node.textContent = ''; });
+    await page.evaluate(laterTime => {
+      window.showOpenFilePicker = async () => [new File(['이름만 같은 다른 글\n'], '옛 메모.md', {lastModified: laterTime})]
+        .map(file => ({getFile: async () => file}));
+    }, laterTime);
     await page.locator('#import-files').click();
     await page.locator('#home-status').filter({hasText: '파일 1개를'}).waitFor();
     assert.equal(Buffer.from(await disk(page, 'read', '옛 메모 (2).md')).toString('utf8'), '이름만 같은 다른 글\n');
     assert.equal(Buffer.from(await disk(page, 'read', '옛 메모.md')).toString('utf8'), '# 옛 메모\n\n예전에 쓴 글\n');
+    assert.equal((await memoByPath(page, '옛 메모 (2).md')).createdAt, laterTime);
     console.log('PASS  picked files are copied unchanged with their dates; duplicates, names and formats are handled');
 
     const dropTime = Date.UTC(2020, 4, 6, 3);
