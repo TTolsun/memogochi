@@ -491,6 +491,7 @@ async function run() {
     await require('./pet.cjs').checkPet(session);
     await require('./pet.cjs').checkFamilyCollection(session);
     await require('./pet.cjs').checkPetDeviceGeometry(session);
+    await require('./pet-high-miss.cjs').checkHighMiss(session);
     assert.deepEqual(session.external, []);
     await session.context.close();
     session = await launch(path.join(directory, 'found-note-profile'));

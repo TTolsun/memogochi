@@ -1,4 +1,5 @@
 import { createBallGame, pressBallGame, throwOptions } from '../ball-game.js';
+import { PET_FORM_DETAILS } from '../pet.js';
 import { isArchiveSearchShortcut } from './archive.js';
 import { element } from './dom.js';
 
@@ -21,6 +22,12 @@ const BALL_CUES = {
   low: '배를 땅에 붙이고 앞발을 내밀었어요.', high: '몸을 길게 펴고 위로 뛰어올랐어요.'
 };
 const BALL_BUTTON = { ready: '시작', aim: '던지기', result: '다음', complete: '정원' };
+const STARTER_MISS_HABITS = { fire: 'play', water: 'explore', grass: 'affection' };
+const HIGH_MISS_TEXT = {
+  play: '공을 지나쳐서 뒤를 돌아봐요.',
+  explore: '공이 떨어진 자리를 살펴봐요.',
+  affection: '한 발 물러나 공을 바라봐요.'
+};
 const FORMAT_TIME = new Intl.DateTimeFormat('ko-KR', { hour: 'numeric', minute: '2-digit', hour12: false });
 const FORMAT_DAY = new Intl.DateTimeFormat('ko-KR', { month: 'long', day: 'numeric', weekday: 'long' });
 
@@ -245,6 +252,7 @@ export function bindPetDevice(act, editorReturn, startGame) {
     const ball = element('pet-game-ball');
     const cue = element('pet-game-cue');
     if (!game || mode !== 'game') {
+      delete habitat.dataset.highMiss;
       delete panel.dataset.phase;
       delete panel.dataset.target;
       delete panel.dataset.direction;
@@ -257,12 +265,20 @@ export function bindPetDevice(act, editorReturn, startGame) {
       return;
     }
     const { phase, turn, turns, target, direction, hits, lastHit } = game;
+    let highMiss;
+    if (phase === 'result' && !lastHit && direction === 'high') {
+      const form = PET_FORM_DETAILS[pet.form];
+      highMiss = form.habit || STARTER_MISS_HABITS[form.lineage];
+      habitat.dataset.highMiss = highMiss;
+    } else {
+      delete habitat.dataset.highMiss;
+    }
     const options = throwOptions(game);
     const height = options.length === 2;
     panel.dataset.phase = phase;
     panel.dataset.target = target || '';
     panel.dataset.direction = phase === 'ready' ? '' : direction;
-    element('pet-game-lanes').hidden = phase === 'ready' || phase === 'complete';
+    element('pet-game-lanes').hidden = phase !== 'aim';
     ball.hidden = phase !== 'result';
     ball.dataset.direction = direction;
     ball.dataset.hit = String(lastHit === true);
@@ -270,7 +286,7 @@ export function bindPetDevice(act, editorReturn, startGame) {
     const description = phase === 'aim' ? `${turn}번째. ${BALL_CUES[target]}` : '';
     if (cue.textContent !== description) cue.textContent = description;
     const caught = { low: '몸을 낮춰 굴러온 공을 품었어요!', high: '폴짝 뛰어 공을 낚아챘어요!' };
-    const missed = { low: '공이 발밑을 지나갔어요!', high: '머리 위로 공이 넘어갔어요!' };
+    const missed = { low: '공이 발밑을 지나갔어요!', high: HIGH_MISS_TEXT[highMiss] };
     const text = phase === 'ready' ? '펫의 자세를 보고 던져요. B로 시작!'
       : phase === 'aim' ? height ? '어느 높이로 줄까요?' : '어디로 뛰려고 할까요?'
         : phase === 'result' ? lastHit ? caught[target] || '앞발로 공을 받았어요!' : missed[direction] || '앗, 빗나갔어요! 뒤따라가요.'
