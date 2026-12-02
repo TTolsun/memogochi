@@ -20,13 +20,16 @@ export class FileSet {
   get canCreateFiles() { return false; }
 
   // Reuse the set already recorded for this vault file, so reopening it finds its linked files.
-  static async open(vault) {
-    for (const record of await readFileSets()) {
-      if (await record.vault.isSameEntry(vault).catch(() => false)) return new FileSet(record.id, vault);
-    }
-    const id = crypto.randomUUID();
-    await writeFileSet({ id, vault, files: [] });
-    return new FileSet(id, vault);
+  // The lock keeps two tabs opening the same new vault from recording two sets for it.
+  static open(vault) {
+    return navigator.locks.request('jjokmun-file-sets', async () => {
+      for (const record of await readFileSets()) {
+        if (await record.vault.isSameEntry(vault).catch(() => false)) return new FileSet(record.id, vault);
+      }
+      const id = crypto.randomUUID();
+      await writeFileSet({ id, vault, files: [] });
+      return new FileSet(id, vault);
+    });
   }
 
   async members() {
@@ -100,11 +103,12 @@ export class FileSet {
 }
 
 function uniqueKey(name, taken) {
+  // A name such as ".md" has no stem; its copies become "(2).md" so the format stays recognizable.
   const dot = name.lastIndexOf('.');
-  const stem = dot > 0 ? name.slice(0, dot) : name;
-  const extension = dot > 0 ? name.slice(dot) : '';
+  const stem = dot >= 0 ? name.slice(0, dot) : name;
+  const extension = dot >= 0 ? name.slice(dot) : '';
   for (let index = 1; ; index++) {
-    const key = index === 1 ? name : `${stem} (${index})${extension}`;
+    const key = index === 1 ? name : (stem ? `${stem} (${index})` : `(${index})`) + extension;
     if (!taken(key)) return key;
   }
 }

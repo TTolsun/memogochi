@@ -65,7 +65,29 @@ async function checkFileMode(session) {
     await page.locator('#import-files').click();
     await page.locator('#home-status').filter({hasText: '이미 연결됨'}).waitFor();
     assert.equal((await memos(page)).length, 3);
+    // File mode always offers the access button: a linked file may be readable but not writable.
+    assert.equal(await page.locator('#grant-file-access').isVisible(), true);
     console.log('PASS  linked files open in place, names stay unique, and relinking is refused');
+
+    // A name that is only an extension keeps the extension when it is made unique.
+    await disk(page, 'write', '문서', '.md', '확장자만 있는 이름\n');
+    await disk(page, 'write', '다른 곳', '.md', '또 하나\n');
+    await page.locator('#home-status').evaluate(node => { node.textContent = ''; });
+    await stubPickers(page, {save: ['저장', '메모고치.json'], open: [['문서', '.md'], ['다른 곳', '.md']]});
+    await page.locator('#import-files').click();
+    await page.locator('#home-status').filter({hasText: '파일 2개를 연결해'}).waitFor();
+    current = await memos(page);
+    assert.equal(current.find(memo => memo.documentPath === '.md').text, '확장자만 있는 이름\n');
+    assert.equal(current.find(memo => memo.documentPath === '(2).md').text, '또 하나\n');
+    await page.evaluate(async () => (await import('./vault.js')).transact(state => {
+      state.memos = state.memos.filter(memo => !['.md', '(2).md'].includes(memo.documentPath));
+    }));
+    await page.evaluate(async () => {
+      const set = (await import('./vault.js')).folderConnection().directory;
+      await set.removeEntry('.md');
+      await set.removeEntry('(2).md');
+    });
+    console.log('PASS  extension-only file names stay recognizable when made unique');
 
     await page.evaluate(async id => {
       await (await import('./vault.js')).readPayload(state => {

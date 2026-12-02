@@ -167,8 +167,9 @@ function renderPayload(result, date, storageMode = mode) {
     : '.txt, .md 파일을 고르거나 이 화면에 끌어다 놓으면 저장 폴더로 복사해 메모로 엽니다.';
   renderDocumentProblems();
   setStatus('vault-state', mode === 'encrypted'
-    ? '메모고치 저장 파일에 메모를 암호화해 저장합니다. 폴더에 남은 .md와 .txt 파일은 계속 열 수 있습니다.'
-    : '새 메모는 저장 폴더에 파일로 저장됩니다. 답장과 펫 기록은 메모고치 저장 파일에 남습니다.');
+    ? '메모고치 저장 파일에 메모를 암호화해 저장합니다. ' + (linking ? '연결한 .md와 .txt 파일은 계속 열 수 있습니다.' : '폴더에 남은 .md와 .txt 파일은 계속 열 수 있습니다.')
+    : linking ? '새 메모와 답장, 펫 기록은 메모고치 저장 파일에 남습니다. 연결한 파일을 고치면 그 파일에 저장합니다.'
+      : '새 메모는 저장 폴더에 파일로 저장됩니다. 답장과 펫 기록은 메모고치 저장 파일에 남습니다.');
   render(date);
   if (resumed && ['#journal', '#pet'].includes(location.hash)) {
     element(location.hash.slice(1)).scrollIntoView();
@@ -184,8 +185,9 @@ function renderDocumentProblems() {
   element('document-problems').hidden = !problems.length;
   element('document-problems-summary').textContent = problems.length
     ? (linked ? '읽지 못한 연결 파일 ' : '읽지 못한 폴더 문서 ') + problems.length + '개' : '';
-  // Chrome forgets per-file access when the tab closes unless the user allowed it on every visit.
-  element('grant-file-access').hidden = !linked || !problems.some(problem => problem.reason === 'access');
+  // Chrome forgets per-file access when the tab closes unless the user allowed it on every visit,
+  // and a file can stay readable without write access, so file mode always offers the button.
+  element('grant-file-access').hidden = !linked;
   if (linked && problems.some(problem => problem.reason === 'access')) element('document-problems').open = true;
   element('document-problem-list').replaceChildren(...problems.map(({ path, reason }) => {
     const item = document.createElement('li');
@@ -788,7 +790,10 @@ async function importFiles(read) {
     }
     if (expected === viewGeneration) setStatus('home-status', importSummary(imported, skipped));
   } catch (error) {
-    if (expected === viewGeneration) setStatus('home-status', error.message || '파일을 불러오지 못했습니다.');
+    if (expected !== viewGeneration) return;
+    setStatus('home-status', error.message || '파일을 불러오지 못했습니다.');
+    // Files linked before the vault write failed stay in the set; the next scan opens them as memos.
+    if (folderConnection()?.directory.fileSet) refresh();
   } finally {
     importing = button.disabled = false;
   }
@@ -1387,6 +1392,7 @@ async function chooseFolder(button, reopen, pick = pickDirectory) {
         return;
       }
       if (initialize === 'copy' && mode === 'encrypted') {
+        if (directory.fileSet) throw new Error('암호화한 기록은 빈 폴더로만 복사할 수 있습니다. 「저장 폴더 선택」으로 폴더를 골라 주세요.');
         showCopyTarget(directory, expected);
         return;
       }

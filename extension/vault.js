@@ -297,7 +297,8 @@ export function importIntoFolder(sources) {
     const times = new Map(result.imported.map(entry => [entry.path, entry.time]));
     for (const memo of payload.state.memos) {
       const time = times.get(memo.documentPath);
-      if (existing.has(memo.id) || !Number.isFinite(time) || time < 0) continue;
+      // The vault validator accepts only safe integers from 0 to the end of the Date range.
+      if (existing.has(memo.id) || !Number.isSafeInteger(time) || time < 0 || time > 8640000000000000) continue;
       memo.createdAt = memo.updatedAt = time;
       memo.createdOn = localDate(new Date(time));
     }
