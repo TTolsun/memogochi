@@ -492,6 +492,16 @@ async function run() {
     await require('./journal-layout.cjs').checkJournalLayout(session);
     assert.deepEqual(session.external, []);
     await session.context.close();
+    const editorProfile = path.join(directory, 'editor-recovery-profile');
+    const {checkEditorRecovery, checkRestartedEditor} = require('./editor-recovery.cjs');
+    session = await launch(editorProfile);
+    await checkEditorRecovery(session);
+    assert.deepEqual(session.external, []);
+    await session.context.close();
+    session = await launch(editorProfile);
+    await checkRestartedEditor(session);
+    assert.deepEqual(session.external, []);
+    await session.context.close();
     session = await launch(path.join(directory, 'pet-profile'));
     await require('./pet.cjs').checkPet(session);
     await require('./pet.cjs').checkFamilyCollection(session);

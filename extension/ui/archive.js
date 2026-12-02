@@ -2,7 +2,7 @@ import { createTime, element, memoExcerpt } from './dom.js';
 
 const graphemes = new Intl.Segmenter('ko', { granularity: 'grapheme' });
 
-function searchText(text) {
+export function searchText(text) {
   return text.normalize('NFC').toLocaleLowerCase('ko-KR');
 }
 
