@@ -485,6 +485,7 @@ export function bindPetDevice(act, editorReturn, startGame) {
 
   trigger.addEventListener('click', open);
   previousPage.addEventListener('click', () => press('a'));
+  element('pet-state-back').addEventListener('click', () => press('b'));
   nextPage.addEventListener('click', () => press('a'));
   const reposition = () => {
     if (expanded) place();
