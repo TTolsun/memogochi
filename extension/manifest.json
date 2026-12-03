@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "메모고치 · 그때의 나에게 답장하는 메모장",
   "short_name": "메모고치",
-  "version": "1.12.0",
+  "version": "1.12.1",
   "description": "지난 메모를 열어 그때의 나에게 답장을 씁니다. 내 폴더에서 Markdown과 PlantUML·Mermaid 도표를 읽고, 메모장 곁의 작은 펫을 돌보세요.",
   "icons": { "16": "icon-16.png", "32": "icon-32.png", "128": "icon-128.png" },
   "action": {
