@@ -43,6 +43,7 @@ h1, h2, h3 { margin: 0; letter-spacing: -.035em; }
 }
 .brand { letter-spacing: -.045em; display: flex; align-items: center; gap: 9px; font-size: 1.45rem; font-weight: 750; white-space: nowrap; }
 .brand img { padding: 1px; image-rendering: pixelated; }
+.lock-screen > img, #pet-sprite, #pet-collection li img { image-rendering: pixelated; }
 nav { display: flex; align-items: center; gap: 8px; }
 nav button, nav a, .jump-alley, .detail-actions button {
   border: 1px solid transparent;
