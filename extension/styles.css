@@ -534,8 +534,6 @@ dialog button:disabled, #unlock-submit:disabled { opacity: .56; }
 .pet-device {
   --lcd-ink: #253a33;
   --lcd: #dcf0e5;
-  --lcd-night: #82968f;
-  --lcd-field: radial-gradient(circle at 15% 25%, #e8b8cc55 0 1px, transparent 2px) 0 0 / 19px 17px, var(--lcd);
   --lcd-strip: #f5efc9;
   --lcd-edge: #94aca1;
   --shell-ink: #423749;
@@ -645,20 +643,18 @@ dialog button:disabled, #unlock-submit:disabled { opacity: .56; }
   overflow: hidden;
   width: 100%;
   min-height: 0;
-  background: var(--lcd-field);
+  background: #fdefc5;
 }
 .pet-habitat::before {
   content: "";
   position: absolute;
   inset: 0;
-  background: linear-gradient(transparent 73%, #737f5655 73% 74%, transparent 74%), url('art/habitat.png') center / cover;
-  filter: grayscale(1);
-  opacity: .16;
+  background: url('art/habitat.png') center / 100% 100% no-repeat;
+  image-rendering: pixelated;
 }
-.pet-habitat.pet-night { background: var(--lcd-night); }
-.pet-habitat.pet-night::before { background-image: linear-gradient(transparent 73%, #46504677 73% 74%, transparent 74%), url('art/habitat-night.png'); opacity: .25; }
-.pet-habitat.pet-sleeping { background: #6e827a; }
-.pet-habitat.pet-sleeping::before { opacity: .1; }
+.pet-habitat.pet-night { background: #b0abbd; }
+.pet-habitat.pet-night::before { background-image: url('art/habitat-night.png'); }
+.pet-habitat.pet-sleeping::before { filter: brightness(.86); }
 .pet-stage { position: absolute; inset: 0; }
 #pet-memorial { position: absolute; left: 50%; bottom: 13%; width: 43%; max-height: 78%; object-fit: contain; transform: translateX(-50%); }
 .pet-stage::before {
