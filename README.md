@@ -31,11 +31,12 @@ cd desktop
 npm install
 npm start            # 개발 실행
 npm test             # 데스크톱 회귀 테스트 (tests 폴더에서 npm install이 먼저 필요합니다)
-npm run dist:win     # dist/desktop에 Windows 설치 파일(NSIS)과 zip 생성
+npm run dist:win     # dist/desktop에 Windows 설치 파일(NSIS)과 zip 생성 (인증서가 있으면 서명)
+npm run dist:win:release   # 서명이 유효해야만 끝나는 배포용 빌드
 npm run dist:linux   # Linux에서 실행: AppImage와 deb 생성
 ```
 
-설치 파일은 아직 코드 서명을 하지 않으므로 Windows SmartScreen 경고가 표시될 수 있습니다. 앱 설정과 기억한 폴더 목록은 `%APPDATA%\memogochi`(Linux는 `~/.config/memogochi`)에 있습니다.
+코드 서명 인증서를 설정하는 방법은 [Windows 코드 서명](docs/code-signing.md)에 있습니다. 서명하지 않은 설치 파일은 Windows SmartScreen 경고가 표시될 수 있습니다. 앱 설정과 기억한 폴더 목록은 `%APPDATA%\memogochi`(Linux는 `~/.config/memogochi`)에 있습니다.
 
 ## 확장 프로그램 설치와 업데이트
 
