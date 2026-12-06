@@ -1,4 +1,5 @@
 import { VAULT_FILE } from './folder.js';
+import { reviveHandles } from './native-fs.js';
 
 // A lease protects a tab's drafts even when two tabs edit the same memo. On restart the
 // most recently used available session for this exact file/directory can be reclaimed.
@@ -29,7 +30,7 @@ async function access(store, mode, operation) {
 
 function locationId(handle) {
   return navigator.locks.request('memogochi-draft-locations', async () => {
-    const locations = await access('locations', 'readonly', store => store.getAll());
+    const locations = reviveHandles(await access('locations', 'readonly', store => store.getAll()));
     for (const location of locations) {
       if (location.handle.kind === handle.kind && await location.handle.isSameEntry(handle)) return location.id;
     }

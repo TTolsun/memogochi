@@ -1,3 +1,5 @@
+// Installs the desktop app's native pickers before any module asks for a folder.
+import './native-fs.js';
 import { localDate, validDate, emptyState, selectDaily, REPLY_LIMIT } from './store.js';
 import { LockedError, readPayload, vaultStatus, dropVaultKey, lockVault, unlockVault, draftCodec } from './vault.js';
 import { createTime, element, formatDate, longDate, memoExcerpt } from './ui/dom.js';
