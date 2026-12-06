@@ -228,6 +228,8 @@ const operations = {
   // since, the write is refused instead of silently discarding that program's change.
   async write(window, target, bytes, expected) {
     await guard(target);
+    // Write through symlinks: renaming over the link itself would replace it with a plain file.
+    target = await realTarget(target);
     if (!(bytes instanceof Uint8Array)) throw new Refusal('TypeMismatchError', '저장할 내용이 올바르지 않습니다.');
     const directory = path.dirname(target);
     const temporary = path.join(directory, '.' + path.basename(target) + '.' + crypto.randomUUID().slice(0, 8) + '.memogochi-tmp');

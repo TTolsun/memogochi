@@ -56,7 +56,7 @@ async function checkShell(app, page) {
     const response = await net.fetch('memogochi://app/' + name);
     return [name, response.status, response.headers.get('content-security-policy') || ''];
   })), paths);
-  for (const [name, status] of await probe(['manifest.json', 'background.js', '..%2Fdesktop%2Fmain.cjs', '%2e%2e/desktop/main.cjs']))
+  for (const [name, status] of await probe(['manifest.json', 'Manifest.JSON', 'background.js', '..%2Fdesktop%2Fmain.cjs', '%2e%2e/desktop/main.cjs']))
     assert.equal(status, 404, name + ' must not be served');
   const manifestPolicy = manifest.content_security_policy;
   const [[, homeStatus, homePolicy], [, sandboxStatus, sandboxPolicy]] = await probe(['index.html', 'plantuml-sandbox.html']);
@@ -145,7 +145,8 @@ async function checkVaultAndSync(app, page, folder) {
   await write(page, '두 번째 창에도 보여야 하는 메모');
   await second.waitForFunction(() => document.body.textContent.includes('두 번째 창에도 보여야 하는 메모'));
   const locked = await Promise.all([page, second].map(p => p.evaluate(() =>
-    navigator.locks.request('jjokmun-storage', { ifAvailable: true }, lock => !!lock))));
+    // Waits instead of using ifAvailable: the other window may hold the lock while it refreshes.
+    navigator.locks.request('jjokmun-storage', lock => !!lock))));
   assert.deepEqual(locked, [true, true]);
   await second.close();
   console.log('PASS  Ctrl+N window reopens the folder and shares BroadcastChannel sync and Web Locks');

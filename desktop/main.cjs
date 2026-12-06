@@ -56,7 +56,8 @@ function resolveFile(url) {
   let pathname;
   try { pathname = decodeURIComponent(url.pathname); } catch { return null; }
   if (pathname === '/') pathname = '/index.html';
-  if (HIDDEN.has(pathname) || pathname.includes('\0')) return null;
+  // Windows and macOS file systems ignore case, so /Manifest.json must stay hidden too.
+  if (HIDDEN.has(pathname.toLowerCase()) || pathname.includes('\0')) return null;
   const file = path.resolve(ROOT, '.' + pathname);
   return file.startsWith(ROOT + path.sep) ? { file, pathname } : null;
 }
