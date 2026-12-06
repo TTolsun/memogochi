@@ -1,10 +1,10 @@
 'use strict';
 
 // Builds the Windows installer and zip, signing them when a code signing certificate is set up,
-// then checks the Authenticode signature of what was built.
+// then checks the Authenticode signature of every executable that was built.
 //
 //   npm run dist:win           signs if a certificate is configured, otherwise builds unsigned
-//   npm run dist:win:release   refuses to finish unless every file carries a valid signature
+//   npm run dist:win:release   refuses to finish unless every executable carries a valid signature
 //
 // Certificate (one of):
 //   MEMOGOCHI_SIGN_SHA1         thumbprint of a certificate in the Windows certificate store.
@@ -14,17 +14,25 @@
 // Optional:
 //   MEMOGOCHI_TIMESTAMP_URL     RFC 3161 time stamp server (default: DigiCert). Time stamping keeps
 //                               signatures valid after the certificate expires.
+//
+// Each run builds into its own staging folder and moves the results into dist/desktop only after
+// every check passes, so a failed or concurrent run never leaves unchecked files there.
 // See docs/code-signing.md.
 
 const { execFileSync } = require('node:child_process');
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const { build, Platform } = require('electron-builder');
+const { getPath7za } = require('app-builder-lib/out/toolsets/7zip.js');
 
 const desktop = path.resolve(__dirname, '..');
 const release = process.argv.includes('--release');
 const pkg = JSON.parse(fs.readFileSync(path.join(desktop, 'package.json'), 'utf8'));
 const output = path.resolve(desktop, pkg.build.directories.output);
+const installerName = `memogochi-${pkg.version}-setup-x64.exe`;
+// A self-signed test certificate is untrusted (UnknownError); anything else must be Valid.
+const ACCEPTED = release ? new Set(['Valid']) : new Set(['Valid', 'UnknownError']);
 
 function signing() {
   const sha1 = process.env.MEMOGOCHI_SIGN_SHA1?.replace(/\s+/g, '').toUpperCase();
@@ -39,15 +47,62 @@ function signing() {
   };
 }
 
-// Reads the Authenticode signature with PowerShell, which uses the same trust store as Windows.
-function signatureOf(file) {
-  const script = '$s = Get-AuthenticodeSignature -LiteralPath $env:TARGET; [pscustomobject]@{'
-    + ' status = [string]$s.Status; signer = $s.SignerCertificate.Subject;'
-    + ' thumbprint = $s.SignerCertificate.Thumbprint; timestamped = [bool]$s.TimeStamperCertificate } | ConvertTo-Json -Compress';
+// Only one packaging run may use dist/desktop at a time.
+function acquireLock() {
+  fs.mkdirSync(output, { recursive: true });
+  const lock = path.join(output, '.dist-win.lock');
+  try { fs.writeFileSync(lock, String(process.pid), { flag: 'wx' }); }
+  catch (error) {
+    if (error.code !== 'EEXIST') throw error;
+    throw new Error('다른 Windows 패키지 빌드가 실행 중입니다. 끝난 뒤 다시 실행해 주세요. 실행 중인 빌드가 없다면 '
+      + lock + ' 파일을 지워 주세요.');
+  }
+  return () => fs.rmSync(lock, { force: true });
+}
+
+function executables(directory) {
+  return fs.readdirSync(directory, { recursive: true, withFileTypes: true })
+    .filter(entry => entry.isFile() && /\.exe$/i.test(entry.name))
+    .map(entry => path.join(entry.parentPath, entry.name));
+}
+
+// Reads Authenticode signatures with PowerShell, which uses the same trust store as Windows.
+function signaturesOf(files) {
+  const script = '$env:TARGETS -split "`n" | Where-Object { $_ } | ForEach-Object {'
+    + ' $s = Get-AuthenticodeSignature -LiteralPath $_; [pscustomobject]@{ file = $_; status = [string]$s.Status;'
+    + ' signer = $s.SignerCertificate.Subject; thumbprint = $s.SignerCertificate.Thumbprint;'
+    + ' timestamped = [bool]$s.TimeStamperCertificate } } | ConvertTo-Json -Compress';
   const text = execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], {
-    env: { ...process.env, TARGET: file }, encoding: 'utf8'
+    env: { ...process.env, TARGETS: files.join('\n') }, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024
   });
-  return JSON.parse(text);
+  // Windows PowerShell 5.1 has no -AsArray; a single result comes back as an object.
+  const parsed = JSON.parse(text);
+  return Array.isArray(parsed) ? parsed : [parsed];
+}
+
+// The installer carries the uninstaller and helpers such as elevate.exe; unpack it to check them.
+async function installerContents(installer, scratch) {
+  const target = path.join(scratch, 'installer');
+  execFileSync(await getPath7za(), ['x', '-y', '-bd', '-o' + target, installer], { stdio: 'ignore' });
+  return executables(target);
+}
+
+function check(signatures, signtoolOptions, label) {
+  let problems = 0;
+  for (const signature of signatures) {
+    const signed = signature.status !== 'NotSigned';
+    const name = label(signature.file);
+    const reasons = [];
+    if (signtoolOptions || release) {
+      if (!ACCEPTED.has(signature.status)) reasons.push('서명 상태 ' + signature.status);
+      if (signtoolOptions?.certificateSha1 && signed && signature.thumbprint !== signtoolOptions.certificateSha1) reasons.push('다른 인증서');
+      if (signed && !signature.timestamped) reasons.push('타임스탬프 없음');
+    }
+    problems += reasons.length;
+    console.log(`${reasons.length ? '실패' : '확인'}  ${name}: ${signature.status}`
+      + (signed ? ` · ${signature.signer} · ${signature.thumbprint}` : '') + (reasons.length ? ' — ' + reasons.join(', ') : ''));
+  }
+  return problems;
 }
 
 async function main() {
@@ -57,28 +112,40 @@ async function main() {
     if (release) throw new Error('서명용 인증서가 없습니다. MEMOGOCHI_SIGN_SHA1을 설정해 주세요 (docs/code-signing.md).');
     console.warn('주의: 서명용 인증서가 설정되지 않아 서명 없이 빌드합니다. Windows SmartScreen이 경고를 표시합니다.');
   }
-  const config = { ...pkg.build, win: { ...pkg.build.win, ...(signtoolOptions ? { signtoolOptions } : {}) } };
-  await build({ projectDir: desktop, targets: Platform.WINDOWS.createTarget(['nsis', 'zip']), config });
+  const unlock = acquireLock();
+  const staging = fs.mkdtempSync(path.join(output, '.staging-'));
+  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'memogochi-sign-check-'));
+  try {
+    const config = {
+      ...pkg.build,
+      directories: { ...pkg.build.directories, output: staging },
+      win: { ...pkg.build.win, ...(signtoolOptions ? { signtoolOptions } : {}) }
+    };
+    await build({ projectDir: desktop, targets: Platform.WINDOWS.createTarget(['nsis', 'zip']), config });
 
-  const files = [
-    path.join(output, 'win-unpacked', pkg.build.productName + '.exe'),
-    path.join(output, `memogochi-${pkg.version}-setup-x64.exe`)
-  ];
-  let problems = 0;
-  for (const file of files) {
-    const signature = signatureOf(file);
-    const signed = signature.status !== 'NotSigned';
-    console.log(`${path.basename(file)}: ${signature.status}${signed ? ` · ${signature.signer} · ${signature.thumbprint}`
-      + (signature.timestamped ? ' · 타임스탬프 있음' : ' · 타임스탬프 없음') : ''}`);
-    if (signtoolOptions && !signed) problems++;
-    if (signtoolOptions?.certificateSha1 && signed && signature.thumbprint !== signtoolOptions.certificateSha1) problems++;
-    if (signtoolOptions && signed && !signature.timestamped) problems++;
-    if (release && signature.status !== 'Valid') problems++;
+    const installer = path.join(staging, installerName);
+    const files = [...executables(path.join(staging, 'win-unpacked')), installer, ...await installerContents(installer, scratch)];
+    const label = file => file.startsWith(scratch) ? '설치 파일 안: ' + path.relative(path.join(scratch, 'installer'), file)
+      : path.relative(staging, file);
+    const problems = check(signaturesOf(files), signtoolOptions, label);
+    if (problems) throw new Error('서명 확인에 실패했습니다. 결과물은 dist/desktop에 옮기지 않고 지웠습니다.');
+
+    // Every check passed: replace the published outputs with this run's files.
+    for (const name of fs.readdirSync(staging)) {
+      if (name === 'builder-debug.yml' || name === 'builder-effective-config.yaml') continue;
+      fs.rmSync(path.join(output, name), { recursive: true, force: true });
+      fs.renameSync(path.join(staging, name), path.join(output, name));
+    }
+    console.log('완료: 확인한 결과물을 ' + output + '에 두었습니다.');
+  } finally {
+    fs.rmSync(staging, { recursive: true, force: true });
+    fs.rmSync(scratch, { recursive: true, force: true });
+    unlock();
   }
-  if (problems) throw new Error('서명 확인에 실패했습니다. 위의 결과를 확인해 주세요.');
 }
 
-main().catch(error => {
+main().then(() => process.exit(0), error => {
   console.error(error.message || error);
-  process.exitCode = 1;
+  // electron-builder can reset process.exitCode on its way out, so exit explicitly.
+  process.exit(1);
 });
