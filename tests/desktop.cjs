@@ -44,8 +44,11 @@ async function checkShell(app, page) {
   assert.ok(page.url().startsWith('memogochi://app/'), page.url());
   assert.equal(await page.title(), '메모고치');
   const manifest = JSON.parse(fs.readFileSync(path.join(extension, 'manifest.json'), 'utf8'));
-  const version = JSON.parse(fs.readFileSync(path.join(desktop, 'package.json'), 'utf8')).version;
-  assert.equal(version, manifest.version, 'desktop/package.json version must follow manifest.json');
+  const desktopPackage = JSON.parse(fs.readFileSync(path.join(desktop, 'package.json'), 'utf8'));
+  assert.equal(desktopPackage.version, manifest.version, 'desktop/package.json version must follow manifest.json');
+  // Electron links libasound at startup, and electron-builder's default deb depends omit it.
+  assert.ok(desktopPackage.build.deb.depends.some(entry => /^libasound2t64 \| libasound2$/.test(entry)),
+    'the deb package must depend on libasound2');
   const secure = await page.evaluate(() => ({
     secure: isSecureContext, picker: typeof showDirectoryPicker, locks: !!navigator.locks,
     subtle: !!crypto.subtle, chrome: typeof chrome !== 'undefined' && !!chrome.runtime?.id, node: typeof process
