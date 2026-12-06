@@ -1,3 +1,5 @@
+import { reviveHandles } from './native-fs.js';
+
 const DATABASE = 'jjokmun-folders';
 const STORE = 'folders';
 const DOCUMENTS = 'documents';
@@ -59,7 +61,7 @@ function access(name, write, operation) {
       try {
         const tx = db.transaction(name, write ? 'readwrite' : 'readonly');
         const request = operation(tx.objectStore(name));
-        tx.oncomplete = () => { db.close(); resolve(request?.result); };
+        tx.oncomplete = () => { db.close(); resolve(reviveHandles(request?.result)); };
         tx.onabort = () => { db.close(); reject(tx.error); };
       } catch (error) {
         db.close();

@@ -1,6 +1,6 @@
 export const VAULT_FILE = 'jjokmun-vault.json';
-// Undefined outside the extension (Node tests); then files are written without a version stamp.
-export const APP_VERSION = globalThis.chrome?.runtime?.getManifest?.().version;
+// Undefined outside the extension and the desktop app (Node tests); then files are written without a version stamp.
+export const APP_VERSION = globalThis.chrome?.runtime?.getManifest?.().version ?? globalThis.memogochiNative?.version;
 
 export class FolderAccessError extends Error {}
 

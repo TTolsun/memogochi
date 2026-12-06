@@ -1,0 +1,76 @@
+{
+  "name": "memogochi-desktop",
+  "productName": "Memogochi",
+  "version": "1.13.0",
+  "description": "메모고치 Windows/Linux 데스크톱 앱",
+  "private": true,
+  "main": "main.cjs",
+  "author": "TTolsun",
+  "license": "UNLICENSED",
+  "scripts": {
+    "start": "electron .",
+    "test": "node ../tests/desktop.cjs",
+    "dist:win": "electron-builder --win",
+    "dist:linux": "electron-builder --linux"
+  },
+  "build": {
+    "appId": "io.github.ttolsun.memogochi",
+    "productName": "Memogochi",
+    "directories": {
+      "output": "../dist/desktop",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.cjs",
+      "native-fs.cjs",
+      "preload.cjs",
+      "package.json",
+      "build/icon.png"
+    ],
+    "extraResources": [
+      {
+        "from": "../extension",
+        "to": "extension",
+        "filter": [
+          "**/*",
+          "!background.js",
+          "!local-art/**"
+        ]
+      }
+    ],
+    "publish": null,
+    "win": {
+      "target": [
+        "nsis",
+        "zip"
+      ],
+      "icon": "build/icon.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "shortcutName": "메모고치",
+      "artifactName": "memogochi-${version}-setup-${arch}.${ext}"
+    },
+    "linux": {
+      "target": [
+        "AppImage",
+        "deb"
+      ],
+      "category": "Office",
+      "icon": "build/icon.png",
+      "synopsis": "그때의 나에게 답장하는 메모장",
+      "executableName": "memogochi",
+      "artifactName": "memogochi-${version}-${arch}.${ext}"
+    },
+    "electronLanguages": [
+      "ko",
+      "en-US"
+    ]
+  },
+  "devDependencies": {
+    "electron": "45.6.1",
+    "electron-builder": "26.18.0"
+  }
+}

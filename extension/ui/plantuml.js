@@ -9,7 +9,7 @@ let nextId = 0;
 function startRenderer() {
   frame = document.createElement('iframe');
   frame.hidden = true;
-  frame.src = chrome.runtime.getURL('plantuml-sandbox.html');
+  frame.src = 'plantuml-sandbox.html';
   frame.title = 'PlantUML 미리보기';
   return new Promise((resolve, reject) => {
     const wait = setTimeout(() => fail('PlantUML 미리보기를 열지 못했습니다.'), TIMEOUT);

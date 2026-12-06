@@ -1,0 +1,371 @@
+// Runs the desktop (Electron) shell against the unchanged extension/ sources.
+// Usage: cd desktop && npm install && npm test   (or: node tests/desktop.cjs)
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const http = require('node:http');
+const os = require('node:os');
+const path = require('node:path');
+const { _electron } = require('playwright-core');
+
+const desktop = path.resolve(__dirname, '../desktop');
+const extension = path.resolve(__dirname, '../extension');
+
+function electronPath() {
+  try { return require(path.join(desktop, 'node_modules', 'electron')); }
+  catch (error) { throw new Error('desktop 폴더에서 npm install을 실행하세요.', { cause: error }); }
+}
+
+async function launch(profile) {
+  const app = await _electron.launch({
+    executablePath: electronPath(),
+    args: [desktop],
+    cwd: desktop,
+    env: { ...process.env, MEMOGOCHI_USER_DATA: profile },
+    locale: 'ko-KR',
+    timezoneId: 'Asia/Seoul'
+  });
+  const external = [];
+  app.context().on('request', request => {
+    if (/^(https?|wss?|ftp|file):/.test(request.url())) external.push(request.url());
+  });
+  const page = await app.firstWindow();
+  page.setDefaultTimeout(15000);
+  await page.waitForLoadState('domcontentloaded');
+  return { app, page, external };
+}
+
+async function write(page, text) {
+  await page.locator('#memo-input').fill(text);
+  await page.locator('#memo-input').press('Enter');
+  await page.waitForFunction(t => document.querySelector('#detail-original').textContent === t, text);
+}
+
+async function checkShell(app, page) {
+  assert.ok(page.url().startsWith('memogochi://app/'), page.url());
+  assert.equal(await page.title(), '메모고치');
+  const manifest = JSON.parse(fs.readFileSync(path.join(extension, 'manifest.json'), 'utf8'));
+  const version = JSON.parse(fs.readFileSync(path.join(desktop, 'package.json'), 'utf8')).version;
+  assert.equal(version, manifest.version, 'desktop/package.json version must follow manifest.json');
+  const secure = await page.evaluate(() => ({
+    secure: isSecureContext, picker: typeof showDirectoryPicker, locks: !!navigator.locks,
+    subtle: !!crypto.subtle, chrome: typeof chrome !== 'undefined' && !!chrome.runtime?.id, node: typeof process
+  }));
+  assert.deepEqual(secure, { secure: true, picker: 'function', locks: true, subtle: true, chrome: false, node: 'undefined' });
+  // Pages cannot fetch at all (connect-src 'none'), so probe the protocol from the main process.
+  const probe = paths => app.evaluate(async ({ net }, paths) => Promise.all(paths.map(async name => {
+    const response = await net.fetch('memogochi://app/' + name);
+    return [name, response.status, response.headers.get('content-security-policy') || ''];
+  })), paths);
+  for (const [name, status] of await probe(['manifest.json', 'Manifest.JSON', 'background.js', '..%2Fdesktop%2Fmain.cjs', '%2e%2e/desktop/main.cjs']))
+    assert.equal(status, 404, name + ' must not be served');
+  const manifestPolicy = manifest.content_security_policy;
+  const [[, homeStatus, homePolicy], [, sandboxStatus, sandboxPolicy]] = await probe(['index.html', 'plantuml-sandbox.html']);
+  assert.deepEqual([homeStatus, homePolicy], [200, manifestPolicy.extension_pages]);
+  assert.deepEqual([sandboxStatus, sandboxPolicy], [200, manifestPolicy.sandbox]);
+  console.log('PASS  desktop shell: private secure origin, browser APIs present, no Node or chrome.* exposure');
+}
+
+async function checkNetwork(app, page, external) {
+  const seen = [];
+  const server = http.createServer((req, res) => {
+    seen.push(req.url); res.writeHead(200, { 'Access-Control-Allow-Origin': '*' }); res.end('ok');
+  });
+  await new Promise((resolve, reject) => { server.on('error', reject); server.listen(0, '127.0.0.1', resolve); });
+  const base = 'http://127.0.0.1:' + server.address().port;
+  try {
+    const directive = await page.evaluate(async url => {
+      const violation = new Promise(resolve => {
+        addEventListener('securitypolicyviolation', e => resolve(e.effectiveDirective), { once: true });
+        setTimeout(() => resolve('missing-event'), 3000);
+      });
+      try { await fetch(url); return 'unexpected-success'; } catch { return await violation; }
+    }, base + '/blocked');
+    assert.equal(directive, 'connect-src');
+    // Navigation is not covered by connect-src. The shell keeps the window on its origin and hands
+    // web links to the system browser; record that hand-off instead of opening a real browser.
+    await app.evaluate(({ shell }) => {
+      globalThis.openedExternally = [];
+      shell.openExternal = async url => { globalThis.openedExternally.push(url); };
+    });
+    await page.evaluate(url => { location.href = url; }, base + '/navigate');
+    await page.evaluate(url => { open(url); }, base + '/popup');
+    await page.waitForTimeout(1000);
+    assert.ok(page.url().startsWith('memogochi://app/'), page.url());
+    assert.equal(app.windows().length, 1);
+    assert.deepEqual(await app.evaluate(() => globalThis.openedExternally), [base + '/navigate', base + '/popup']);
+    assert.deepEqual(seen, []);
+    console.log('PASS  CSP and shell block network requests and off-origin navigation');
+  } finally {
+    server.closeAllConnections();
+    await new Promise(resolve => server.close(resolve));
+  }
+  external.length = 0;
+}
+
+// The native folder dialog cannot be clicked from a test; answer it from the main process.
+function stubDialog(app, folder) {
+  return app.evaluate(({ dialog }, folder) => {
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
+  }, folder);
+}
+
+function readDisk(folder) {
+  return JSON.parse(fs.readFileSync(path.join(folder, 'jjokmun-vault.json'), 'utf8'));
+}
+
+// Folder mode keeps each new memo in its own Markdown file and links it from the vault.
+function memoOnDisk(folder, text) {
+  const record = readDisk(folder);
+  return Object.values(record.payload.documents ?? {}).some(binding =>
+    fs.readFileSync(path.join(folder, ...binding.path.split('/')), 'utf8') === text);
+}
+
+async function checkVaultAndSync(app, page, folder) {
+  await page.locator('#storage-start:visible, .workspace:visible').waitFor();
+  await stubDialog(app, folder);
+  await page.locator('#choose-first-folder').click();
+  await page.locator('.workspace:visible').waitFor();
+  await write(page, '데스크톱에서 쓴 첫 메모');
+  const record = readDisk(folder);
+  assert.equal(record.format, 2);
+  assert.equal(record.mode, 'plain');
+  assert.equal(record.appVersion, JSON.parse(fs.readFileSync(path.join(desktop, 'package.json'), 'utf8')).version);
+  assert.ok(memoOnDisk(folder, '데스크톱에서 쓴 첫 메모'), JSON.stringify(record.payload.documents));
+  assert.deepEqual(fs.readdirSync(folder).filter(name => name.endsWith('.memogochi-tmp')), [], 'no temporary files may remain');
+  console.log('PASS  native folder pick writes a format 2 vault with appVersion straight to disk');
+
+  const [second] = await Promise.all([
+    app.waitForEvent('window'),
+    // CDP key events skip before-input-event, so send the shortcut through Electron itself.
+    app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.sendInputEvent({ type: 'keyDown', keyCode: 'N', modifiers: ['control'] }))
+  ]);
+  second.setDefaultTimeout(15000);
+  // The new window reopens the remembered folder from IndexedDB without another pick.
+  await second.locator('.workspace:visible').waitFor();
+  await write(page, '두 번째 창에도 보여야 하는 메모');
+  await second.waitForFunction(() => document.body.textContent.includes('두 번째 창에도 보여야 하는 메모'));
+  const locked = await Promise.all([page, second].map(p => p.evaluate(() =>
+    // Waits instead of using ifAvailable: the other window may hold the lock while it refreshes.
+    navigator.locks.request('jjokmun-storage', lock => !!lock))));
+  assert.deepEqual(locked, [true, true]);
+  await second.close();
+  console.log('PASS  Ctrl+N window reopens the folder and shares BroadcastChannel sync and Web Locks');
+}
+
+async function checkNativeSafety(page, folder, outside) {
+  const root = () => import('./vault.js').then(vault => vault.folderConnection().directory);
+  const attempt = `async work => { try { await work(); return 'ok'; } catch (error) { return error.name; } }`;
+  // This window writes and reads probe.md, so it remembers the file's size and time.
+  await page.evaluate(async () => {
+    const { folderConnection } = await import('./vault.js');
+    const probe = await folderConnection().directory.getFileHandle('probe.md', { create: true });
+    const writer = await probe.createWritable();
+    await writer.write('첫 내용');
+    await writer.close();
+    await probe.getFile();
+  });
+  // Another program (an editor, a sync client, the Chrome extension) changes it afterwards.
+  await new Promise(resolve => setTimeout(resolve, 50));
+  fs.writeFileSync(path.join(folder, 'probe.md'), '다른 프로그램이 바꾼 내용입니다');
+  const result = await page.evaluate(async ({ outside, attempt }) => {
+    const outcome = (0, eval)(attempt);
+    const { folderConnection } = await import('./vault.js');
+    const root = folderConnection().directory;
+    const probe = await root.getFileHandle('probe.md');
+    const stale = await (async () => {
+      const writer = await probe.createWritable();
+      await writer.write('덮어쓰면 안 되는 내용');
+      return outcome(() => writer.close());
+    })();
+    const seen = await (await probe.getFile()).text();
+    const writer = await probe.createWritable();
+    await writer.write('최신 내용');
+    const fresh = await outcome(() => writer.close());
+    const sub = await root.getDirectoryHandle('sub', { create: true });
+    const nested = await sub.getFileHandle('x.md', { create: true });
+    const scan = (await (await import('./folder.js')).scanFiles(root, new AbortController().signal)).files.map(file => file.path);
+    return {
+      stale, seen, fresh,
+      parent: await outcome(() => root.getFileHandle('..')),
+      slash: await outcome(() => root.getFileHandle('a/b')),
+      outside: await outcome(async () => {
+        const reply = await memogochiNative.read(outside);
+        if (reply.error) throw new DOMException(reply.error.message, reply.error.name);
+      }),
+      resolve: await root.resolve(nested),
+      foreign: await sub.resolve(root),
+      scanned: ['probe.md', 'sub/x.md'].every(name => scan.includes(name))
+    };
+  }, { outside, attempt });
+  assert.deepEqual(result, {
+    stale: 'InvalidModificationError', seen: '다른 프로그램이 바꾼 내용입니다', fresh: 'ok',
+    parent: 'TypeError', slash: 'TypeError', outside: 'NotAllowedError',
+    resolve: ['sub', 'x.md'], foreign: null, scanned: true
+  });
+  assert.equal(fs.readFileSync(path.join(folder, 'probe.md'), 'utf8'), '최신 내용');
+  assert.equal(fs.readFileSync(outside, 'utf8'), '밖에 있는 파일');
+  assert.deepEqual(fs.readdirSync(folder).filter(name => name.endsWith('.memogochi-tmp')), []);
+  console.log('PASS  native writes refuse stale overwrites, bad names and paths outside the picked folder');
+}
+
+async function checkRestart(profile, folder) {
+  const { app, page } = await launch(profile);
+  try {
+    await page.locator('.workspace:visible').waitFor();
+    await page.waitForFunction(() => document.body.textContent.includes('두 번째 창에도 보여야 하는 메모'));
+    await write(page, '다시 실행한 뒤 쓴 메모');
+    assert.ok(memoOnDisk(folder, '다시 실행한 뒤 쓴 메모'));
+    console.log('PASS  restart reopens the last folder without asking again');
+  } finally { await app.close(); }
+}
+
+async function checkDiagrams(page) {
+  const mermaid = await page.evaluate(async () =>
+    (await import('./ui/mermaid.js')).renderMermaid('graph TD\n  A[메모] --> B[답장]'));
+  assert.match(mermaid, /^<svg[\s>]/);
+  assert.ok(mermaid.includes('답장'));
+  const plantuml = await page.evaluate(async () =>
+    (await import('./ui/plantuml.js')).renderPlantuml('@startuml\nAlice -> Bob : 안녕\n@enduml'));
+  const svg = typeof plantuml === 'string' ? plantuml : plantuml?.svg;
+  assert.match(svg, /<svg[\s>]/);
+  assert.ok(svg.includes('안녕'));
+  const frames = await page.evaluate(() => [...document.querySelectorAll('iframe')].map(frame => ({
+    src: new URL(frame.src).pathname, sandbox: frame.getAttribute('sandbox')
+  })));
+  assert.ok(frames.some(frame => frame.src === '/plantuml-sandbox.html'));
+  console.log('PASS  Mermaid and PlantUML render inside opaque-origin sandbox frames');
+}
+
+async function memos(page) {
+  return page.evaluate(async () => (await (await import('./vault.js')).transact()).memos);
+}
+
+// Drops real disk files on the memo field. Files set on a file input carry their paths,
+// as files dragged from the system file manager do; synthetic File objects would not.
+async function dropFiles(page, files) {
+  await page.evaluate(() => {
+    const input = Object.assign(document.createElement('input'), { type: 'file', multiple: true, id: 'test-drop-source', hidden: true });
+    document.body.append(input);
+  });
+  await page.locator('#test-drop-source').setInputFiles(files);
+  return page.evaluate(() => {
+    const input = document.querySelector('#test-drop-source');
+    const transfer = new DataTransfer();
+    for (const file of input.files) transfer.items.add(file);
+    input.remove();
+    const target = document.querySelector('#memo-input');
+    const over = new DragEvent('dragover', { dataTransfer: transfer, bubbles: true, cancelable: true });
+    target.dispatchEvent(over);
+    const drop = new DragEvent('drop', { dataTransfer: transfer, bubbles: true, cancelable: true });
+    target.dispatchEvent(drop);
+    return over.defaultPrevented && drop.defaultPrevented;
+  });
+}
+
+async function checkFileMode(temporary) {
+  const profile = path.join(temporary, 'file-mode-profile');
+  const saved = path.join(temporary, '저장');
+  const documents = path.join(temporary, '문서');
+  const elsewhere = path.join(temporary, '다른 곳');
+  for (const folder of [saved, documents, elsewhere]) fs.mkdirSync(folder);
+  const vault = path.join(saved, '메모고치.json');
+  fs.writeFileSync(path.join(documents, '계획.md'), '# 계획\n\n첫 계획\n');
+  fs.writeFileSync(path.join(documents, '연결 안 함.md'), '이 파일은 고르지 않았습니다\n');
+  fs.writeFileSync(path.join(elsewhere, '계획.md'), '# 다른 계획\n');
+  fs.writeFileSync(path.join(elsewhere, '끌어온 메모.md'), '끌어다 놓은 메모\n');
+
+  let { app, page, external } = await launch(profile);
+  try {
+    await page.locator('#create-vault-file').waitFor();
+    await app.evaluate(({ dialog }, vault) => {
+      dialog.showSaveDialog = async () => ({ canceled: false, filePath: vault });
+    }, vault);
+    await page.locator('#create-vault-file').click();
+    await page.locator('.workspace:visible').waitFor();
+    assert.equal(await page.evaluate(async () => (await import('./vault.js')).folderConnection().directory.fileSet), true);
+    assert.equal(JSON.parse(fs.readFileSync(vault, 'utf8')).format, 2);
+    // A new memo stays inside the vault file; file mode never creates files on its own.
+    await page.locator('#memo-input').fill('저장 파일 안의 메모');
+    await page.locator('#memo-save').click();
+    await page.waitForFunction(async () => (await (await import('./vault.js')).transact()).memos.length === 1);
+    assert.deepEqual(fs.readdirSync(saved), ['메모고치.json']);
+    assert.match(fs.readFileSync(vault, 'utf8'), /저장 파일 안의 메모/);
+    console.log('PASS  desktop file mode creates the vault file from the save dialog and keeps memos inside it');
+
+    await app.evaluate(({ dialog }, files) => {
+      dialog.showOpenDialog = async () => ({ canceled: false, filePaths: files });
+    }, [path.join(documents, '계획.md'), path.join(elsewhere, '계획.md')]);
+    await page.locator('#import-files').click();
+    await page.locator('#home-status').filter({ hasText: '파일 2개를 연결해' }).waitFor();
+    let current = await memos(page);
+    assert.equal(current.find(memo => memo.documentPath === '계획.md').text, '# 계획\n\n첫 계획\n');
+    assert.equal(current.find(memo => memo.documentPath === '계획 (2).md').text, '# 다른 계획\n');
+    assert.ok(!current.some(memo => memo.text.includes('고르지 않았습니다')));
+    // Picking a file grants that file only, not its folder.
+    const sibling = await page.evaluate(async file => (await memogochiNative.read(file)).error?.name, path.join(documents, '연결 안 함.md'));
+    assert.equal(sibling, 'NotAllowedError');
+    console.log('PASS  desktop open dialog links files in place and grants only the picked files');
+
+    await page.locator('#home-status').evaluate(node => { node.textContent = ''; });
+    assert.equal(await dropFiles(page, [path.join(elsewhere, '끌어온 메모.md')]), true);
+    await page.locator('#home-status').filter({ hasText: '파일 1개를 연결해' }).waitFor();
+    current = await memos(page);
+    assert.equal(current.find(memo => memo.documentPath === '끌어온 메모.md').text, '끌어다 놓은 메모\n');
+    assert.equal(current.length, 4);
+    console.log('PASS  a file dropped from disk is linked in place in file mode');
+
+    // A linked file is written back where it lives, not copied next to the vault.
+    await page.evaluate(async () => {
+      const { folderConnection } = await import('./vault.js');
+      const handle = await folderConnection().directory.getFileHandle('끌어온 메모.md');
+      await handle.getFile();
+      const writer = await handle.createWritable();
+      await writer.write('제자리에서 고친 메모\n');
+      await writer.close();
+    });
+    assert.equal(fs.readFileSync(path.join(elsewhere, '끌어온 메모.md'), 'utf8'), '제자리에서 고친 메모\n');
+    assert.deepEqual(fs.readdirSync(saved), ['메모고치.json']);
+    assert.deepEqual(external, []);
+  } finally { await app.close(); }
+
+  ({ app, page } = await launch(profile));
+  try {
+    await page.locator('.workspace:visible').waitFor();
+    await page.waitForFunction(async () => (await (await import('./vault.js')).transact()).memos.length === 4);
+    const reopened = await memos(page);
+    assert.equal(reopened.find(memo => memo.documentPath === '계획 (2).md').text, '# 다른 계획\n');
+    assert.equal(reopened.find(memo => memo.documentPath === '끌어온 메모.md').text, '제자리에서 고친 메모\n');
+    console.log('PASS  restart reopens the file mode vault and its linked files without asking again');
+  } finally { await app.close(); }
+}
+
+async function run() {
+  const temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'memogochi-desktop-'));
+  const profile = path.join(temporary, 'profile');
+  const folder = path.join(temporary, '메모 폴더');
+  const outside = path.join(temporary, 'outside.txt');
+  fs.mkdirSync(folder);
+  fs.writeFileSync(outside, '밖에 있는 파일');
+  try {
+    let session = await launch(profile);
+    try {
+      await checkShell(session.app, session.page);
+      await checkVaultAndSync(session.app, session.page, folder);
+      await checkNativeSafety(session.page, folder, outside);
+      await checkDiagrams(session.page);
+      assert.deepEqual(session.external, [], 'no request may leave the app');
+    } finally { await session.app.close(); }
+    await checkRestart(profile, folder);
+    await checkFileMode(temporary);
+    session = await launch(profile);
+    try {
+      await checkNetwork(session.app, session.page, session.external); // last: Playwright keeps waiting on the refused navigation
+    } finally { await session.app.close(); }
+    console.log('PASS  no external requests during the desktop run');
+  } finally {
+    fs.rmSync(temporary, { recursive: true, force: true });
+  }
+}
+
+if (require.main === module) run().catch(error => { console.error(error); process.exitCode = 1; });
+module.exports = { run };

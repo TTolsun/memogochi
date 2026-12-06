@@ -1,0 +1,281 @@
+'use strict';
+
+// Main-process half of the desktop storage. The page asks for file operations by absolute path;
+// every path must stay inside a folder or file the user picked in a native dialog (or dropped
+// on the window). Picks are remembered in userData/grants.json so a restart reopens the last
+// vault without asking again, the way a desktop app is expected to behave.
+
+const { app, dialog, ipcMain, BrowserWindow } = require('electron');
+const crypto = require('node:crypto');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const MAX_GRANTS = 500;
+const RENAME_ATTEMPTS = 8;
+const caseless = process.platform === 'win32' || process.platform === 'darwin';
+
+let grants;
+let grantsFile;
+
+function key(target) {
+  const resolved = path.resolve(target);
+  return caseless ? resolved.toLowerCase() : resolved;
+}
+
+function loadGrants() {
+  if (grants) return grants;
+  grantsFile = path.join(app.getPath('userData'), 'grants.json');
+  grants = [];
+  try {
+    const saved = JSON.parse(fs.readFileSync(grantsFile, 'utf8'));
+    if (Array.isArray(saved)) grants = saved.filter(entry =>
+      entry && typeof entry.path === 'string' && path.isAbsolute(entry.path) && (entry.kind === 'file' || entry.kind === 'directory'));
+  } catch { /* No grants yet. */ }
+  return grants;
+}
+
+async function grant(target, kind) {
+  const list = loadGrants();
+  const real = await fs.promises.realpath(target);
+  const index = list.findIndex(entry => key(entry.path) === key(real));
+  if (index >= 0) list.splice(index, 1);
+  list.push({ path: real, kind });
+  if (list.length > MAX_GRANTS) list.splice(0, list.length - MAX_GRANTS);
+  const temporary = grantsFile + '.' + crypto.randomUUID() + '.tmp';
+  await fs.promises.writeFile(temporary, JSON.stringify(list, null, 2));
+  await fs.promises.rename(temporary, grantsFile);
+  return real;
+}
+
+// Resolves symlinks in the deepest existing ancestor so a link inside a granted folder
+// cannot lead outside it.
+async function realTarget(target) {
+  const rest = [];
+  let current = path.resolve(target);
+  for (;;) {
+    try { return path.join(await fs.promises.realpath(current), ...rest.reverse()); }
+    catch (error) {
+      if (error.code !== 'ENOENT') throw error;
+      const parent = path.dirname(current);
+      if (parent === current) throw error;
+      rest.push(path.basename(current));
+      current = parent;
+    }
+  }
+}
+
+function inside(root, target) {
+  const relative = path.relative(key(root), key(target));
+  return relative === '' || (!relative.startsWith('..') && !path.isAbsolute(relative));
+}
+
+async function allowed(target) {
+  if (typeof target !== 'string' || !path.isAbsolute(target)) return false;
+  const real = await realTarget(target).catch(() => null);
+  if (!real) return false;
+  return loadGrants().some(entry => entry.kind === 'directory' ? inside(entry.path, real) : key(entry.path) === key(real));
+}
+
+class Refusal extends Error {
+  constructor(name, message) { super(message); this.name = name; }
+}
+
+function domName(error) {
+  if (error instanceof Refusal) return error.name;
+  switch (error.code) {
+    case 'ENOENT': return 'NotFoundError';
+    case 'EISDIR': case 'ENOTDIR': return 'TypeMismatchError';
+    case 'EACCES': case 'EPERM': case 'EROFS': return 'NotAllowedError';
+    case 'ENOTEMPTY': case 'EEXIST': return 'InvalidModificationError';
+    default: return 'UnknownError';
+  }
+}
+
+async function guard(target) {
+  if (!await allowed(target)) throw new Refusal('NotAllowedError', '이 위치에 접근할 권한이 없습니다. 폴더를 다시 선택해 주세요.');
+}
+
+function describe(stats) {
+  return { kind: stats.isDirectory() ? 'directory' : 'file', size: stats.size, mtimeMs: stats.mtimeMs };
+}
+
+function toFilters(types) {
+  if (!Array.isArray(types)) return [];
+  return types.map(type => ({
+    name: String(type?.description || '파일'),
+    extensions: Object.values(type?.accept ?? {}).flat().map(ext => String(ext).replace(/^\./, '')).filter(Boolean)
+  })).filter(filter => filter.extensions.length);
+}
+
+async function renameOver(source, target) {
+  // Antivirus and sync clients briefly hold files open on Windows, which makes rename fail.
+  for (let attempt = 1; ; attempt++) {
+    try { return await fs.promises.rename(source, target); }
+    catch (error) {
+      if (!['EPERM', 'EACCES', 'EBUSY'].includes(error.code) || attempt >= RENAME_ATTEMPTS) throw error;
+      await new Promise(resolve => setTimeout(resolve, 25 * attempt));
+    }
+  }
+}
+
+const operations = {
+  async pickDirectory(window) {
+    const result = await dialog.showOpenDialog(window, { properties: ['openDirectory', 'createDirectory'] });
+    if (result.canceled || !result.filePaths[0]) return null;
+    const real = await grant(result.filePaths[0], 'directory');
+    return { path: real, name: path.basename(real) || real };
+  },
+
+  async pickFiles(window, { multiple = false, types } = {}) {
+    const properties = ['openFile'];
+    if (multiple) properties.push('multiSelections');
+    const result = await dialog.showOpenDialog(window, { properties, filters: toFilters(types) });
+    if (result.canceled) return [];
+    const picked = [];
+    for (const file of result.filePaths) {
+      const real = await grant(file, 'file');
+      picked.push({ path: real, name: path.basename(real) });
+    }
+    return picked;
+  },
+
+  async pickSave(window, { suggestedName, types } = {}) {
+    const result = await dialog.showSaveDialog(window, {
+      defaultPath: suggestedName ? path.join(app.getPath('documents'), path.basename(String(suggestedName))) : undefined,
+      filters: toFilters(types), properties: ['createDirectory', 'showOverwriteConfirmation']
+    });
+    if (result.canceled || !result.filePath) return null;
+    // Like Chrome's save picker, the chosen file starts empty; the app treats it as a new vault.
+    await fs.promises.writeFile(result.filePath, '');
+    const real = await grant(result.filePath, 'file');
+    return { path: real, name: path.basename(real) };
+  },
+
+  // A file dropped on the window: the user chose it, so it is granted like a picked file.
+  async grantDropped(window, target) {
+    if (typeof target !== 'string' || !path.isAbsolute(target)) return null;
+    const stats = await fs.promises.stat(target);
+    if (!stats.isFile()) return null;
+    const real = await grant(target, 'file');
+    return { path: real, name: path.basename(real) };
+  },
+
+  async query(window, target) {
+    return await allowed(target) ? 'granted' : 'denied';
+  },
+
+  async stat(window, target) {
+    await guard(target);
+    return describe(await fs.promises.stat(target));
+  },
+
+  async read(window, target) {
+    await guard(target);
+    const handle = await fs.promises.open(target, 'r');
+    try {
+      const stats = await handle.stat();
+      if (stats.isDirectory()) throw Object.assign(new Error(target), { code: 'EISDIR' });
+      const bytes = await handle.readFile();
+      return { ...describe(stats), bytes };
+    } finally { await handle.close(); }
+  },
+
+  async list(window, target) {
+    await guard(target);
+    const entries = [];
+    for (const entry of await fs.promises.readdir(target, { withFileTypes: true })) {
+      let kind = entry.isDirectory() ? 'directory' : entry.isFile() ? 'file' : null;
+      if (entry.isSymbolicLink()) {
+        const full = path.join(target, entry.name);
+        // Links that lead outside the granted folder are left out of scans.
+        if (!await allowed(full)) continue;
+        const stats = await fs.promises.stat(full).catch(() => null);
+        kind = stats?.isDirectory() ? 'directory' : stats?.isFile() ? 'file' : null;
+      }
+      if (kind) entries.push({ name: entry.name, kind });
+    }
+    return entries;
+  },
+
+  async openFile(window, target, create) {
+    await guard(target);
+    try {
+      const stats = await fs.promises.stat(target);
+      if (stats.isDirectory()) throw Object.assign(new Error(target), { code: 'EISDIR' });
+      return describe(stats);
+    } catch (error) {
+      if (error.code !== 'ENOENT' || !create) throw error;
+      await fs.promises.writeFile(target, '', { flag: 'wx' }).catch(error => { if (error.code !== 'EEXIST') throw error; });
+      return describe(await fs.promises.stat(target));
+    }
+  },
+
+  async openDirectory(window, target, create) {
+    await guard(target);
+    try {
+      const stats = await fs.promises.stat(target);
+      if (!stats.isDirectory()) throw Object.assign(new Error(target), { code: 'ENOTDIR' });
+      return describe(stats);
+    } catch (error) {
+      if (error.code !== 'ENOENT' || !create) throw error;
+      await fs.promises.mkdir(target).catch(error => { if (error.code !== 'EEXIST') throw error; });
+      return describe(await fs.promises.stat(target));
+    }
+  },
+
+  // Replaces the file in one rename so a crash or power loss never leaves half a vault.
+  // `expected` is the size and time this window last read; if another program wrote the file
+  // since, the write is refused instead of silently discarding that program's change.
+  async write(window, target, bytes, expected) {
+    await guard(target);
+    // Write through symlinks: renaming over the link itself would replace it with a plain file.
+    target = await realTarget(target);
+    if (!(bytes instanceof Uint8Array)) throw new Refusal('TypeMismatchError', '저장할 내용이 올바르지 않습니다.');
+    const directory = path.dirname(target);
+    const temporary = path.join(directory, '.' + path.basename(target) + '.' + crypto.randomUUID().slice(0, 8) + '.memogochi-tmp');
+    const handle = await fs.promises.open(temporary, 'wx');
+    try {
+      await handle.writeFile(bytes);
+      await handle.sync();
+    } finally { await handle.close(); }
+    try {
+      if (expected) {
+        const current = await fs.promises.stat(target).catch(error => { if (error.code === 'ENOENT') return null; throw error; });
+        if (!current || current.size !== expected.size || current.mtimeMs !== expected.mtimeMs) {
+          throw new Refusal('InvalidModificationError',
+            '다른 프로그램이 ' + path.basename(target) + ' 파일을 먼저 바꿨습니다. 화면을 새로 고친 뒤 다시 저장해 주세요.');
+        }
+      }
+      await renameOver(temporary, target);
+    } catch (error) {
+      await fs.promises.rm(temporary, { force: true }).catch(() => {});
+      throw error;
+    }
+    return describe(await fs.promises.stat(target));
+  },
+
+  async remove(window, target) {
+    await guard(target);
+    const stats = await fs.promises.lstat(target);
+    if (stats.isDirectory()) await fs.promises.rmdir(target);
+    else await fs.promises.unlink(target);
+    return true;
+  }
+};
+
+function register(origin) {
+  for (const [name, operation] of Object.entries(operations)) {
+    ipcMain.handle('native-fs:' + name, async (event, ...args) => {
+      // Only the app's own top-level pages may use the file system; sandbox frames never can.
+      const frame = event.senderFrame;
+      if (!frame || frame.parent || !frame.url.startsWith(origin + '/')) return { error: { name: 'SecurityError', message: '허용되지 않은 요청입니다.' } };
+      try {
+        return { value: await operation(BrowserWindow.fromWebContents(event.sender), ...args) };
+      } catch (error) {
+        return { error: { name: domName(error), message: error instanceof Refusal ? error.message : String(error.message || error) } };
+      }
+    });
+  }
+}
+
+module.exports = { register, operations };
