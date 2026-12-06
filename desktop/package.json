@@ -5,7 +5,11 @@
   "description": "메모고치 Windows/Linux 데스크톱 앱",
   "private": true,
   "main": "main.cjs",
-  "author": "TTolsun",
+  "author": {
+    "name": "TTolsun",
+    "email": "112919054+TTolsun@users.noreply.github.com"
+  },
+  "homepage": "https://github.com/TTolsun/memogochi",
   "license": "UNLICENSED",
   "scripts": {
     "start": "electron .",
@@ -62,7 +66,8 @@
       "icon": "build/icon.png",
       "synopsis": "그때의 나에게 답장하는 메모장",
       "executableName": "memogochi",
-      "artifactName": "memogochi-${version}-${arch}.${ext}"
+      "artifactName": "memogochi-${version}-${arch}.${ext}",
+      "maintainer": "TTolsun <112919054+TTolsun@users.noreply.github.com>"
     },
     "electronLanguages": [
       "ko",
