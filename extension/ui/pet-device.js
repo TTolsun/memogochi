@@ -1,35 +1,53 @@
+import { t, onLanguage, language } from '../language.js';
 import { createBallGame, pressBallGame, throwOptions } from '../ball-game.js';
 import { PET_FORM_DETAILS } from '../pet.js';
 import { isArchiveSearchShortcut } from './archive.js';
 import { element } from './dom.js';
 
-const MENUS = {
-  egg: { title: '알 돌보기', actions: ['adopt', 'pet'] },
-  food: { title: '먹이 주기', actions: ['feed', 'snack'] },
-  activity: { title: '함께 놀기', actions: ['play', 'explore', 'pet'] },
-  trail: { title: '어디를 살필까요?', actions: ['grass', 'water'] },
-  clean: { title: '정원 청소', actions: ['clean'] },
-  lamp: { title: '조명', actions: ['sleep', 'wake'] },
-  heal: { title: '치료', actions: ['heal'] },
-  status: { title: '펫 상태' },
-  restart: { title: '새 알', actions: ['newEgg'] }
-};
+let MENUS;
+onLanguage(() => {
+  MENUS = {
+    egg: { title: t('알 돌보기'), actions: ['adopt', 'pet'] },
+    food: { title: t('먹이 주기'), actions: ['feed', 'snack'] },
+    activity: { title: t('함께 놀기'), actions: ['play', 'explore', 'pet'] },
+    trail: { title: t('어디를 살필까요?'), actions: ['grass', 'water'] },
+    clean: { title: t('정원 청소'), actions: ['clean'] },
+    lamp: { title: t('조명'), actions: ['sleep', 'wake'] },
+    heal: { title: t('치료'), actions: ['heal'] },
+    status: { title: t('펫 상태') },
+    restart: { title: t('새 알'), actions: ['newEgg'] }
+  };
+});
 const PANELS = { clock: 'pet-clock', status: 'pet-state', menu: 'pet-menu', confirm: 'pet-confirm', game: 'pet-game' };
 const KEYS = { a: 'a', b: 'b', c: 'c', ArrowRight: 'a' };
-const DIRECTION_NAMES = { left: '왼쪽', center: '가운데', right: '오른쪽', low: '굴리기', high: '띄우기' };
-const BALL_CUES = {
-  left: '왼쪽으로 몸을 기울였어요.', center: '가운데에서 몸을 곧추세웠어요.', right: '오른쪽으로 몸을 기울였어요.',
-  low: '배를 땅에 붙이고 앞발을 내밀었어요.', high: '몸을 길게 펴고 위로 뛰어올랐어요.'
-};
-const BALL_BUTTON = { ready: '시작', aim: '던지기', result: '다음', complete: '정원' };
+let DIRECTION_NAMES;
+onLanguage(() => {
+  DIRECTION_NAMES = { left: t('왼쪽'), center: t('가운데'), right: t('오른쪽'), low: t('굴리기'), high: t('띄우기') };
+});
+let BALL_CUES;
+onLanguage(() => {
+  BALL_CUES = {
+    left: t('왼쪽으로 몸을 기울였어요.'), center: t('가운데에서 몸을 곧추세웠어요.'), right: t('오른쪽으로 몸을 기울였어요.'),
+    low: t('배를 땅에 붙이고 앞발을 내밀었어요.'), high: t('몸을 길게 펴고 위로 뛰어올랐어요.')
+  };
+});
+let BALL_BUTTON;
+onLanguage(() => {
+  BALL_BUTTON = { ready: t('시작'), aim: t('던지기'), result: t('다음'), complete: t('정원') };
+});
 const STARTER_MISS_HABITS = { fire: 'play', water: 'explore', grass: 'affection' };
-const HIGH_MISS_TEXT = {
-  play: '공을 지나쳐서 뒤를 돌아봐요.',
-  explore: '공이 떨어진 자리를 살펴봐요.',
-  affection: '한 발 물러나 공을 바라봐요.'
-};
-const FORMAT_TIME = new Intl.DateTimeFormat('ko-KR', { hour: 'numeric', minute: '2-digit', hour12: false });
-const FORMAT_DAY = new Intl.DateTimeFormat('ko-KR', { month: 'long', day: 'numeric', weekday: 'long' });
+let HIGH_MISS_TEXT;
+onLanguage(() => {
+  HIGH_MISS_TEXT = {
+    play: t('공을 지나쳐서 뒤를 돌아봐요.'),
+    explore: t('공이 떨어진 자리를 살펴봐요.'),
+    affection: t('한 발 물러나 공을 바라봐요.')
+  };
+});
+let FORMAT_TIME;
+onLanguage(() => { FORMAT_TIME = new Intl.DateTimeFormat(language, { hour: 'numeric', minute: '2-digit', hour12: false }); });
+let FORMAT_DAY;
+onLanguage(() => { FORMAT_DAY = new Intl.DateTimeFormat(language, { month: 'long', day: 'numeric', weekday: 'long' }); });
 
 function keysFor(pet) {
   if (!pet) return ['egg'];
@@ -89,12 +107,12 @@ export function bindPetDevice(act, editorReturn, startGame) {
 
   // Say why a menu is closed instead of a bare refusal.
   function blockedReason() {
-    if (pet?.sleeping) return '자고 있어요. 조명에서 깨울 수 있어요.';
-    if (menuKey === 'food' && pet?.hunger < 8) return '배가 불러요. 조금 있다가 다시 챙겨 주세요.';
-    if (menuKey === 'activity' && pet?.energy < 10) return '기력이 없어요. 조명에서 재워 주세요.';
-    if (menuKey === 'clean' && !pet?.poop) return '정원이 깨끗해요.';
-    if (menuKey === 'heal' && pet?.health >= 100) return '아픈 곳이 없어요.';
-    return '지금은 할 수 없어요.';
+    if (pet?.sleeping) return t('자고 있어요. 조명에서 깨울 수 있어요.');
+    if (menuKey === 'food' && pet?.hunger < 8) return t('배가 불러요. 조금 있다가 다시 챙겨 주세요.');
+    if (menuKey === 'activity' && pet?.energy < 10) return t('기력이 없어요. 조명에서 재워 주세요.');
+    if (menuKey === 'clean' && !pet?.poop) return t('정원이 깨끗해요.');
+    if (menuKey === 'heal' && pet?.health >= 100) return t('아픈 곳이 없어요.');
+    return t('지금은 할 수 없어요.');
   }
 
   function measureView() {
@@ -283,18 +301,18 @@ export function bindPetDevice(act, editorReturn, startGame) {
     ball.dataset.direction = direction;
     ball.dataset.hit = String(lastHit === true);
     // The same pose remains readable after the movement ends, including without animation.
-    const description = phase === 'aim' ? `${turn}번째. ${BALL_CUES[target]}` : '';
+    const description = phase === 'aim' ? t`${turn}번째. ${BALL_CUES[target]}` : '';
     if (cue.textContent !== description) cue.textContent = description;
-    const caught = { low: '몸을 낮춰 굴러온 공을 품었어요!', high: '폴짝 뛰어 공을 낚아챘어요!' };
-    const missed = { low: '공이 발밑을 지나갔어요!', high: HIGH_MISS_TEXT[highMiss] };
-    const text = phase === 'ready' ? '펫의 자세를 보고 던져요. B로 시작!'
-      : phase === 'aim' ? height ? '어느 높이로 줄까요?' : '어디로 뛰려고 할까요?'
-        : phase === 'result' ? lastHit ? caught[target] || '앞발로 공을 받았어요!' : missed[direction] || '앗, 빗나갔어요! 뒤따라가요.'
-          : working ? '저장 중' : hits === turns ? '세 번 다 받았어요!' : hits ? '함께 공을 주고받았어요.' : '공을 주워 돌아왔어요.';
+    const caught = { low: t('몸을 낮춰 굴러온 공을 품었어요!'), high: t('폴짝 뛰어 공을 낚아챘어요!') };
+    const missed = { low: t('공이 발밑을 지나갔어요!'), high: HIGH_MISS_TEXT[highMiss] };
+    const text = phase === 'ready' ? t('펫의 자세를 보고 던져요. B로 시작!')
+      : phase === 'aim' ? height ? t('어느 높이로 줄까요?') : t('어디로 뛰려고 할까요?')
+        : phase === 'result' ? lastHit ? caught[target] || t('앞발로 공을 받았어요!') : missed[direction] || t('앗, 빗나갔어요! 뒤따라가요.')
+          : working ? t('저장 중') : hits === turns ? t('세 번 다 받았어요!') : hits ? t('함께 공을 주고받았어요.') : t('공을 주워 돌아왔어요.');
     const message = element('pet-game-message');
     if (message.textContent !== text) message.textContent = text;
-    element('pet-game-score').textContent = phase === 'complete' ? `${turns}번 중 ${hits}번 받았어요` : `${turn || 1} / ${turns}회 · 성공 ${hits}`;
-    element('pet-game-lanes').setAttribute('aria-label', height ? '공 던질 높이' : '공 던질 방향');
+    element('pet-game-score').textContent = phase === 'complete' ? t`${turns}번 중 ${hits}번 받았어요` : t`${turn || 1} / ${turns}회 · 성공 ${hits}`;
+    element('pet-game-lanes').setAttribute('aria-label', height ? t('공 던질 높이') : t('공 던질 방향'));
     for (const [index, lane] of lanes.entries()) {
       const key = options[index];
       lane.hidden = !key;
@@ -312,18 +330,18 @@ export function bindPetDevice(act, editorReturn, startGame) {
     const keys = keysFor(pet);
     shell.dataset.mode = mode;
     shell.setAttribute('aria-busy', String(working));
-    buttonB.querySelector('span').textContent = mode === 'game' ? BALL_BUTTON[game.phase] : mode === 'idle' ? '시계' : '결정';
+    buttonB.querySelector('span').textContent = mode === 'game' ? BALL_BUTTON[game.phase] : mode === 'idle' ? t('시계') : t('결정');
     const spriteButton = element('pet-sprite-button');
     spriteButton.tabIndex = mode === 'game' ? -1 : 0;
     spriteButton.setAttribute('aria-hidden', String(mode === 'game'));
-    element('pet-screen-label').textContent = mode === 'clock' ? '시계' : mode === 'game' ? '미니게임'
-      : mode === 'status' ? `상태 ${statusPage + 1}/2` : mode === 'confirm' ? '새 알' : mode === 'idle' ? '' : MENUS[menuKey]?.title || '돌봄';
+    element('pet-screen-label').textContent = mode === 'clock' ? t('시계') : mode === 'game' ? t('미니게임')
+      : mode === 'status' ? t`상태 ${statusPage + 1}/2` : mode === 'confirm' ? t('새 알') : mode === 'idle' ? '' : MENUS[menuKey]?.title || t('돌봄');
     element('pet-state').dataset.page = statusPage ? 'overview' : 'meters';
     previousPage.disabled = statusPage === 0;
     nextPage.disabled = statusPage === 1;
     element('pet-attention').hidden = !pet || pet.sleeping || !pet.needs.length;
     element('pet-attention-label').textContent = pet?.needs.length === 1 && pet.needs[0] === 'feed'
-      ? '밥 먹을 때예요' : '돌봄이 필요해요';
+      ? t('밥 먹을 때예요') : t('돌봄이 필요해요');
     for (const [panelMode, id] of Object.entries(PANELS)) element(id).hidden = mode !== panelMode;
     for (const icon of icons) {
       const key = icon.dataset.petMenu;
@@ -337,7 +355,7 @@ export function bindPetDevice(act, editorReturn, startGame) {
     }
     for (const button of actions) {
       const action = button.dataset.petAction;
-      if (action === 'play') button.textContent = game && game.phase !== 'complete' ? '공놀이 계속' : '공놀이';
+      if (action === 'play') button.textContent = game && game.phase !== 'complete' ? t('공놀이 계속') : t('공놀이');
       button.hidden = !options.includes(action);
       button.setAttribute('aria-disabled', String(working || !available(action)));
       button.setAttribute('aria-pressed', String(action === selectedAction));
@@ -345,9 +363,9 @@ export function bindPetDevice(act, editorReturn, startGame) {
     }
     if (mode === 'menu') {
       element('pet-menu-title').textContent = MENUS[menuKey].title;
-      element('pet-menu-help').textContent = working ? '저장 중'
+      element('pet-menu-help').textContent = working ? t('저장 중')
         : !options.some(action => action !== 'back' && available(action)) ? blockedReason()
-          : options.includes(pet?.wish) ? '✦ 표시는 오늘의 바람이에요.' : '';
+          : options.includes(pet?.wish) ? t('✦ 표시는 오늘의 바람이에요.') : '';
     }
     confirmButtons.forEach((button, index) => button.setAttribute('aria-pressed', String(confirm === index)));
     if (mode === 'clock') {
@@ -356,7 +374,7 @@ export function bindPetDevice(act, editorReturn, startGame) {
       time.dateTime = now.toISOString();
       time.textContent = FORMAT_TIME.format(now);
       element('pet-clock-date').textContent = FORMAT_DAY.format(now);
-      element('pet-time').textContent = (pet?.night ?? (now.getHours() < 6 || now.getHours() >= 20)) ? '밤' : '낮';
+      element('pet-time').textContent = (pet?.night ?? (now.getHours() < 6 || now.getHours() >= 20)) ? t('밤') : t('낮');
     }
     renderGame();
     if (shell.contains(focus) && (focus.closest('[hidden]') || focus.matches(':disabled'))) {

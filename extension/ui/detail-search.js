@@ -1,3 +1,4 @@
+import { t } from '../language.js';
 import { element } from './dom.js';
 import { searchText } from './archive.js';
 
@@ -96,7 +97,7 @@ export function bindDetailSearch({ currentMemo, originalFor, openEditor }) {
     panel.hidden = !hit;
     CSS.highlights.delete('memo-match');
     if (!hit) return;
-    element('match-count').textContent = (hit.replyId ? '답장 ' : '원문 ') + (index + 1) + '/' + total;
+    element('match-count').textContent = (hit.replyId ? t('답장 ') : t('원문 ')) + (index + 1) + '/' + total;
     element('match-next').disabled = element('match-prev').disabled = total < 2;
     const raw = originalFor(hit.replyId);
     if (!raw?.firstChild || raw.textContent !== hit.text) return;
@@ -134,7 +135,7 @@ export function bindDetailSearch({ currentMemo, originalFor, openEditor }) {
     if (!replyId) {
       finder.hidden = input.value === saved;
       element('draft-find-query').value = query;
-      element('draft-find-status').textContent = mapped ? '' : '원문과 초안이 달라요. 초안에서 위치를 다시 찾아 주세요.';
+      element('draft-find-status').textContent = mapped ? '' : t('원문과 초안이 달라요. 초안에서 위치를 다시 찾아 주세요.');
     }
     if (mapped) selectInEditor(input, mapped);
     else input.setSelectionRange(input.selectionStart, input.selectionStart);
@@ -158,7 +159,7 @@ export function bindDetailSearch({ currentMemo, originalFor, openEditor }) {
     if (matches.count) {
       selectInEditor(input, matches.range(next));
     }
-    element('draft-find-status').textContent = matches.count ? (next + 1) + '/' + matches.count : '초안에 일치하는 문구가 없습니다.';
+    element('draft-find-status').textContent = matches.count ? (next + 1) + '/' + matches.count : t('초안에 일치하는 문구가 없습니다.');
   }
   element('draft-find-next').addEventListener('click', findInDraft);
   element('draft-find-query').addEventListener('keydown', event => {

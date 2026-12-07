@@ -452,6 +452,8 @@ async function checkRecovery(session, bytes, initial) {
 }
 
 async function run() {
+  (await import('../extension/language.js')).setLanguage('ko');
+  await require('./language.cjs').checkLanguage();
   await require('./vault-copy.cjs').checkVaultCopy();
   await require('./undo.cjs').checkPlainJournal();
   await require('./undo.cjs').checkLegacyFieldOrder();

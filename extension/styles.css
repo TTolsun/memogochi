@@ -1156,3 +1156,19 @@ dialog button:disabled, #unlock-submit:disabled { opacity: .56; }
   #pet-expand.has-note::after { animation: found-note-wiggle 2.6s ease-in-out infinite; }
 }
 @keyframes found-note-wiggle { 0%, 80%, 100% { transform: rotate(8deg); } 86% { transform: rotate(-4deg); } 92% { transform: rotate(12deg); } }
+
+.language-choice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-weight: 600;
+}
+.language-choice select {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: white;
+  color: inherit;
+  padding: 6px 10px;
+}
+.lock-screen .language-choice { margin: 10px 0; }

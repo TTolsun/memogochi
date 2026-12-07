@@ -1,76 +1,80 @@
+import { t, onLanguage } from './language.js';
 import { WATER_FORMS, GRASS_FORMS } from './pet-family-forms.js';
 import { FINDS, FAMILIAR_PLAY, exploreGarden, rememberedFind, validateFinds } from './pet-finds.js';
 
-export const PET_FORM_DETAILS = {
-  egg: { name: '알', stage: 0, description: '정원에 처음 데려온 알이에요.' },
-  'fire-pup': {
-    name: '토도콕', lineage: 'fire', stage: 1, parent: 'egg',
-    description: '공을 보면 냅다 달려가지만, 가까이 가면 사뭇 조심스러워져요.',
-    ballReaction: '토도콕이 냅다 뛰어가더니 공 코앞에서 멈췄어요. 잠깐 보다가 한쪽 앞발로 콕 건드렸어요.'
-  },
-  'fire-runner': {
-    name: '타닥이', lineage: 'fire', stage: 2, parent: 'fire-pup', habit: 'play',
-    description: '기다릴 때도 앞발 하나가 슬쩍 앞서요. 몇 걸음 뛰고 나서야 뒤를 돌아봐요.',
-    ballReaction: '타닥이가 공을 따라 발부터 내달렸어요. 몇 걸음 가서야 같이 오나 뒤를 봤어요.'
-  },
-  'fire-runner-runner': {
-    name: '꼬리팡', lineage: 'fire', stage: 3, parent: 'fire-runner', habit: 'play',
-    description: '달릴 때 꼬리 끝의 두 갈래 불꽃이 활짝 펼쳐져요.',
-    ballReaction: '꼬리팡이 두 갈래 불꽃을 펼치며 굴러가는 공을 앞질렀어요.'
-  },
-  'fire-runner-scout': {
-    name: '호롱꼬', lineage: 'fire', stage: 3, parent: 'fire-runner', habit: 'explore',
-    description: '꼬리 끝의 불을 높이 들어 길을 살펴요.',
-    ballReaction: '호롱꼬가 멈춰 서서 꼬리 끝을 높이 들고 공이 굴러간 쪽을 살폈어요.'
-  },
-  'fire-runner-cuddler': {
-    name: '돌돌이', lineage: 'fire', stage: 3, parent: 'fire-runner', habit: 'affection',
-    description: '자리에 앉으면 기다란 불꼬리를 풀어 두 발에 감아요.',
-    ballReaction: '돌돌이가 꼬리 끝으로 공을 살살 감아 발치에 놓았어요.'
-  },
-  'fire-scout': {
-    name: '킁코', lineage: 'fire', stage: 2, parent: 'fire-pup', habit: 'explore',
-    description: '낯선 냄새가 나면 발끝으로 서요. 고개를 돌리고 한참 코를 킁킁거려요.',
-    ballReaction: '킁코가 코부터 흙에 대고 공이 지나간 자리를 킁킁 맡았어요. 긴 귀가 뒤늦게 바닥에 닿았어요.'
-  },
-  'fire-scout-runner': {
-    name: '팔랑이', lineage: 'fire', stage: 3, parent: 'fire-scout', habit: 'play',
-    description: '달릴 때 귀를 양옆으로 펼치고 앞발부터 뛰어들어요.',
-    ballReaction: '팔랑이가 귀를 활짝 펴고 앞발로 튀어 오른 공을 잡았어요.'
-  },
-  'fire-scout-scout': {
-    name: '소라귀', lineage: 'fire', stage: 3, parent: 'fire-scout', habit: 'explore',
-    description: '발끝으로 서서 귀를 바짝 말아요. 작은 소리가 난 쪽으로 고개가 기울어요.',
-    ballReaction: '소라귀가 귀 끝을 바닥에 대고 공이 멈춘 곳까지 찾아갔어요.'
-  },
-  'fire-scout-cuddler': {
-    name: '귀이불', lineage: 'fire', stage: 3, parent: 'fire-scout', habit: 'affection',
-    description: '넓은 두 귀를 앞으로 늘어뜨려 품처럼 둘러요.',
-    ballReaction: '귀이불이 굴러온 공을 넓은 두 귀 사이에 살며시 품었어요.'
-  },
-  'fire-cuddler': {
-    name: '빼꼼이', lineage: 'fire', stage: 2, parent: 'fire-pup', habit: 'affection',
-    description: '공이 가까이 오면 갈기 아래에서 앞발 하나만 살짝 내밀어요.',
-    ballReaction: '빼꼼이가 공을 내 쪽으로 살짝 밀었어요. 돌아온 공에 앞발 끝만 가만히 얹었어요.'
-  },
-  'fire-cuddler-runner': {
-    name: '해뜰이', lineage: 'fire', stage: 3, parent: 'fire-cuddler', habit: 'play',
-    description: '뛸 때마다 햇살처럼 뻗은 갈기가 들썩여요.',
-    ballReaction: '해뜰이가 햇살 같은 갈기를 들썩이며 공 너머로 뛰어올랐어요.'
-  },
-  'fire-cuddler-scout': {
-    name: '촛불이', lineage: 'fire', stage: 3, parent: 'fire-cuddler', habit: 'explore',
-    description: '이마 위로 솟은 불꽃이 앞길을 밝혀요.',
-    ballReaction: '촛불이가 이마의 불을 앞세워 그늘 아래 공을 비췄어요.'
-  },
-  'fire-cuddler-cuddler': {
-    name: '호빵이', lineage: 'fire', stage: 3, parent: 'fire-cuddler', habit: 'affection',
-    description: '둥글게 퍼진 갈기 속에 앞발을 포개요.',
-    ballReaction: '호빵이가 둥근 갈기 사이로 앞발을 내밀어 공을 이쪽으로 살살 밀어 줬어요.'
-  },
-  ...WATER_FORMS,
-  ...GRASS_FORMS
-};
+export let PET_FORM_DETAILS;
+onLanguage(() => {
+  PET_FORM_DETAILS = {
+    egg: { name: t('알'), stage: 0, description: t('정원에 처음 데려온 알이에요.') },
+    'fire-pup': {
+      name: t('토도콕'), lineage: 'fire', stage: 1, parent: 'egg',
+      description: t('공을 보면 냅다 달려가지만, 가까이 가면 사뭇 조심스러워져요.'),
+      ballReaction: t('토도콕이 냅다 뛰어가더니 공 코앞에서 멈췄어요. 잠깐 보다가 한쪽 앞발로 콕 건드렸어요.')
+    },
+    'fire-runner': {
+      name: t('타닥이'), lineage: 'fire', stage: 2, parent: 'fire-pup', habit: 'play',
+      description: t('기다릴 때도 앞발 하나가 슬쩍 앞서요. 몇 걸음 뛰고 나서야 뒤를 돌아봐요.'),
+      ballReaction: t('타닥이가 공을 따라 발부터 내달렸어요. 몇 걸음 가서야 같이 오나 뒤를 봤어요.')
+    },
+    'fire-runner-runner': {
+      name: t('꼬리팡'), lineage: 'fire', stage: 3, parent: 'fire-runner', habit: 'play',
+      description: t('달릴 때 꼬리 끝의 두 갈래 불꽃이 활짝 펼쳐져요.'),
+      ballReaction: t('꼬리팡이 두 갈래 불꽃을 펼치며 굴러가는 공을 앞질렀어요.')
+    },
+    'fire-runner-scout': {
+      name: t('호롱꼬'), lineage: 'fire', stage: 3, parent: 'fire-runner', habit: 'explore',
+      description: t('꼬리 끝의 불을 높이 들어 길을 살펴요.'),
+      ballReaction: t('호롱꼬가 멈춰 서서 꼬리 끝을 높이 들고 공이 굴러간 쪽을 살폈어요.')
+    },
+    'fire-runner-cuddler': {
+      name: t('돌돌이'), lineage: 'fire', stage: 3, parent: 'fire-runner', habit: 'affection',
+      description: t('자리에 앉으면 기다란 불꼬리를 풀어 두 발에 감아요.'),
+      ballReaction: t('돌돌이가 꼬리 끝으로 공을 살살 감아 발치에 놓았어요.')
+    },
+    'fire-scout': {
+      name: t('킁코'), lineage: 'fire', stage: 2, parent: 'fire-pup', habit: 'explore',
+      description: t('낯선 냄새가 나면 발끝으로 서요. 고개를 돌리고 한참 코를 킁킁거려요.'),
+      ballReaction: t('킁코가 코부터 흙에 대고 공이 지나간 자리를 킁킁 맡았어요. 긴 귀가 뒤늦게 바닥에 닿았어요.')
+    },
+    'fire-scout-runner': {
+      name: t('팔랑이'), lineage: 'fire', stage: 3, parent: 'fire-scout', habit: 'play',
+      description: t('달릴 때 귀를 양옆으로 펼치고 앞발부터 뛰어들어요.'),
+      ballReaction: t('팔랑이가 귀를 활짝 펴고 앞발로 튀어 오른 공을 잡았어요.')
+    },
+    'fire-scout-scout': {
+      name: t('소라귀'), lineage: 'fire', stage: 3, parent: 'fire-scout', habit: 'explore',
+      description: t('발끝으로 서서 귀를 바짝 말아요. 작은 소리가 난 쪽으로 고개가 기울어요.'),
+      ballReaction: t('소라귀가 귀 끝을 바닥에 대고 공이 멈춘 곳까지 찾아갔어요.')
+    },
+    'fire-scout-cuddler': {
+      name: t('귀이불'), lineage: 'fire', stage: 3, parent: 'fire-scout', habit: 'affection',
+      description: t('넓은 두 귀를 앞으로 늘어뜨려 품처럼 둘러요.'),
+      ballReaction: t('귀이불이 굴러온 공을 넓은 두 귀 사이에 살며시 품었어요.')
+    },
+    'fire-cuddler': {
+      name: t('빼꼼이'), lineage: 'fire', stage: 2, parent: 'fire-pup', habit: 'affection',
+      description: t('공이 가까이 오면 갈기 아래에서 앞발 하나만 살짝 내밀어요.'),
+      ballReaction: t('빼꼼이가 공을 내 쪽으로 살짝 밀었어요. 돌아온 공에 앞발 끝만 가만히 얹었어요.')
+    },
+    'fire-cuddler-runner': {
+      name: t('해뜰이'), lineage: 'fire', stage: 3, parent: 'fire-cuddler', habit: 'play',
+      description: t('뛸 때마다 햇살처럼 뻗은 갈기가 들썩여요.'),
+      ballReaction: t('해뜰이가 햇살 같은 갈기를 들썩이며 공 너머로 뛰어올랐어요.')
+    },
+    'fire-cuddler-scout': {
+      name: t('촛불이'), lineage: 'fire', stage: 3, parent: 'fire-cuddler', habit: 'explore',
+      description: t('이마 위로 솟은 불꽃이 앞길을 밝혀요.'),
+      ballReaction: t('촛불이가 이마의 불을 앞세워 그늘 아래 공을 비췄어요.')
+    },
+    'fire-cuddler-cuddler': {
+      name: t('호빵이'), lineage: 'fire', stage: 3, parent: 'fire-cuddler', habit: 'affection',
+      description: t('둥글게 퍼진 갈기 속에 앞발을 포개요.'),
+      ballReaction: t('호빵이가 둥근 갈기 사이로 앞발을 내밀어 공을 이쪽으로 살살 밀어 줬어요.')
+    },
+    ...WATER_FORMS,
+    ...GRASS_FORMS
+  };
+});
 export const PET_FORMS = Object.keys(PET_FORM_DETAILS);
 // Older vaults had a single growth step. A grown pet keeps its final stage and preferred activity.
 const RETIRED_FORMS = new Map([
@@ -112,7 +116,10 @@ const NEED_ACTIONS = { snack: 'play', explore: 'play', pet: 'play' };
 const CHERISH_CARE = [0, 8, 20];
 const CHECK_IN_MS = 2 * 60 * 60_000;
 const AWAY_MS = 6 * 60 * 60_000;
-const AWAY_PLACES = { fire: '볕 드는 자리에서', water: '물가에서', grass: '풀숲에서', legacy: '정원 한쪽에서' };
+let AWAY_PLACES;
+onLanguage(() => {
+  AWAY_PLACES = { fire: t('볕 드는 자리에서'), water: t('물가에서'), grass: t('풀숲에서'), legacy: t('정원 한쪽에서') };
+});
 
 function localDay(now) {
   const date = new Date(now);
@@ -163,7 +170,7 @@ export function validatePet(value) {
       || (value.cherished !== undefined && (!Array.isArray(value.cherished)
         || new Set(value.cherished).size !== value.cherished.length
         || !value.cherished.every(form => form !== 'egg' && value.discovered.includes(form))))) {
-    throw new Error('펫의 돌봄 기록이 올바르지 않습니다.');
+    throw new Error(t('펫의 돌봄 기록이 올바르지 않습니다.'));
   }
   if (value.form === 'memorial' && value.memorial !== undefined) {
     const grave = { form: 'memorial', memorial: value.memorial, startedAt: value.startedAt, discovered: currentForms(value.discovered) };
@@ -184,7 +191,7 @@ export function validatePet(value) {
       || value.sleepStartedAt > value.sleepTickAt || value.sleepTickAt > value.sleepUntil
       || !value.discovered.includes(value.form)
       || !DATE_FIELDS.every(key => value[key] === undefined || dateLike(value[key]))) {
-    throw new Error('펫의 돌봄 기록이 올바르지 않습니다.');
+    throw new Error(t('펫의 돌봄 기록이 올바르지 않습니다.'));
   }
   const clean = newEgg(value.startedAt, value.lineage, value.growthSeed, value.discovered);
   for (const key of Object.keys(clean)) {
@@ -202,7 +209,7 @@ export function validatePet(value) {
     const items = value.familiarFinds;
     if (!Array.isArray(items) || items.length > Object.keys(FINDS).length || new Set(items).size !== items.length
         || !items.every(item => typeof item === 'string' && Object.hasOwn(FINDS, item))) {
-      throw new Error('펫이 기억하는 물건이 올바르지 않습니다.');
+      throw new Error(t('펫이 기억하는 물건이 올바르지 않습니다.'));
     }
     clean.familiarFinds = [...items];
   }
@@ -305,7 +312,7 @@ function mature(pet, now) {
     pet.energy = 80;
     startGrowthStage(pet);
     pet.tickAt = Math.max(pet.tickAt, now);
-    event = '알에서 아기 펫이 태어났어요!';
+    event = t('알에서 아기 펫이 태어났어요!');
   } else {
     const cherished = pet.care >= CHERISH_CARE[PET_FORM_DETAILS[previous].stage];
     const branch = chooseBranch(pet);
@@ -315,11 +322,11 @@ function mature(pet, now) {
       startGrowthStage(pet);
       pet.energy = Math.max(pet.energy, 80);
     }
-    event = PET_FORM_DETAILS[pet.form].name + '의 모습으로 성장했어요!';
+    event = PET_FORM_DETAILS[pet.form].name + t('의 모습으로 성장했어요!');
     if (cherished) {
       pet.cherished = [...new Set([...(pet.cherished ?? []), pet.form])];
       pet.care = 0;
-      event = PET_FORM_DETAILS[pet.form].name + '의 모습으로 반짝이며 성장했어요! 정성껏 돌본 덕분이에요.';
+      event = PET_FORM_DETAILS[pet.form].name + t('의 모습으로 반짝이며 성장했어요! 정성껏 돌본 덕분이에요.');
     }
   }
   pet.startedAt = now;
@@ -336,7 +343,7 @@ function settle(value, now) {
     if (PET_FORM_DETAILS[pet.form].stage === 3) {
       const grave = { form: 'memorial', memorial: pet.form, startedAt: deadline, discovered: pet.discovered };
       if (pet.cherished) grave.cherished = [...pet.cherished];
-      return { pet: grave, event: `${PET_FORM_DETAILS[pet.form].name}의 무덤이 정원에 남았어요.` };
+      return { pet: grave, event: t`${PET_FORM_DETAILS[pet.form].name}의 무덤이 정원에 남았어요.` };
     }
     advance(pet, deadline);
     event = mature(pet, deadline);
@@ -384,11 +391,11 @@ function awayGreeting(saved, pet, now) {
   if (pet.form === 'egg' || now - saved.tickAt < AWAY_MS) return null;
   const hours = Math.floor((now - saved.tickAt) / 3_600_000);
   const name = petSubject(PET_FORM_DETAILS[pet.form].name);
-  const lead = hours >= 48 ? `${Math.floor(hours / 24)}일 만에 왔네요. ` : `${hours}시간 만에 왔네요. `;
+  const lead = hours >= 48 ? t`${Math.floor(hours / 24)}일 만에 왔네요. ` : t`${hours}시간 만에 왔네요. `;
   const sleeping = pet.sleepUntil > now && pet.sleepStartedAt > saved.tickAt;
-  const text = sleeping ? `${name} 기다리다가 혼자 잠들었어요.`
-    : pet.hunger >= 75 ? `${name} 빈 밥그릇 옆에서 기다렸어요.`
-      : `${name} ${AWAY_PLACES[pet.lineage ?? 'legacy']} 기다렸어요.`;
+  const text = sleeping ? t`${name} 기다리다가 혼자 잠들었어요.`
+    : pet.hunger >= 75 ? t`${name} 빈 밥그릇 옆에서 기다렸어요.`
+      : t`${name} ${AWAY_PLACES[pet.lineage ?? 'legacy']} 기다렸어요.`;
   return { hours, text: lead + text };
 }
 
@@ -413,7 +420,7 @@ export function applyPetAction(state, action, now = Date.now(), random = Math.ra
   if (!state.pet) {
     if (action !== 'adopt') return { changed: false, event: '' };
     state.pet = adoptEgg(now, random);
-    return { changed: true, event: '따뜻한 알을 데려왔어요.' };
+    return { changed: true, event: t('따뜻한 알을 데려왔어요.') };
   }
   const { pet, event: evolution } = settle(state.pet, now);
   if (!actionList(pet, now).includes(action)) {
@@ -425,7 +432,7 @@ export function applyPetAction(state, action, now = Date.now(), random = Math.ra
   if (action === 'newEgg') {
     state.pet = adoptEgg(now, random, pet.discovered);
     if (pet.cherished) state.pet.cherished = [...pet.cherished];
-    return { changed: true, event: '새 알을 데려왔어요. 만난 펫은 도감에 남아요.' };
+    return { changed: true, event: t('새 알을 데려왔어요. 만난 펫은 도감에 남아요.') };
   }
   const form = PET_FORM_DETAILS[pet.form];
   const subject = petSubject(form.name);
@@ -441,12 +448,12 @@ export function applyPetAction(state, action, now = Date.now(), random = Math.ra
       pet.hunger = clamp(pet.hunger - 32);
       if (pet.digestion > 0) pet.poop = Math.min(3, pet.poop + 1);
       pet.digestion = 1;
-      event = pet.hunger >= 40 ? `${subject} 밥그릇을 싹 비웠어요. 아직 배가 고파 보여요.` : `${subject} 밥을 다 먹고 입가를 핥았어요.`;
+      event = pet.hunger >= 40 ? t`${subject} 밥그릇을 싹 비웠어요. 아직 배가 고파 보여요.` : t`${subject} 밥을 다 먹고 입가를 핥았어요.`;
       break;
     case 'snack':
       pet.hunger = clamp(pet.hunger - 8);
       pet.happiness = clamp(pet.happiness + 12);
-      event = `${subject} 간식을 한입씩 오물오물 씹었어요.`;
+      event = t`${subject} 간식을 한입씩 오물오물 씹었어요.`;
       break;
     case 'play':
       pet.energy = clamp(pet.energy - 18);
@@ -454,7 +461,7 @@ export function applyPetAction(state, action, now = Date.now(), random = Math.ra
       pet.happiness = clamp(pet.happiness + 22);
       pet.play = scoreHabit(pet.play);
       event = PET_FORM_DETAILS[pet.form].ballReaction
-        ?? (pet.energy < 18 ? '펫이 공을 물고 돌아오더니 바닥에 털썩 앉았어요.' : '펫이 통통 튀는 공을 쫓아갔어요!');
+        ?? (pet.energy < 18 ? t('펫이 공을 물고 돌아오더니 바닥에 털썩 앉았어요.') : t('펫이 통통 튀는 공을 쫓아갔어요!'));
       break;
     case 'explore': {
       const place = choice ?? 'grass';
@@ -465,7 +472,7 @@ export function applyPetAction(state, action, now = Date.now(), random = Math.ra
       discovery = exploreGarden(pet, place, now, random);
       const item = FINDS[discovery];
       event = form.lineage === place && form.exploreReaction && pet.explore === 2
-        ? `${form.exploreReaction} 돌아오는 길에 ${item.name} 하나도 챙겼어요.` : `${subject} ${item.found}`;
+        ? t`${form.exploreReaction} 돌아오는 길에 ${item.name} 하나도 챙겼어요.` : `${subject} ${item.found}`;
       break;
     }
     case 'remember': {
@@ -482,29 +489,29 @@ export function applyPetAction(state, action, now = Date.now(), random = Math.ra
     }
     case 'clean':
       pet.poop = 0;
-      event = `${subject} 말끔해진 자리를 한 바퀴 돌고 앞발을 쭉 뻗었어요.`;
+      event = t`${subject} 말끔해진 자리를 한 바퀴 돌고 앞발을 쭉 뻗었어요.`;
       break;
     case 'sleep':
       pet.sleepStartedAt = now;
       pet.sleepTickAt = now;
       pet.sleepUntil = sleepEnd(now);
-      event = isNight(now) ? `${subject} 몸을 동그랗게 말고 아침까지 잠들었어요.` : `${subject} 눈을 감고 낮잠을 자기 시작했어요.`;
+      event = isNight(now) ? t`${subject} 몸을 동그랗게 말고 아침까지 잠들었어요.` : t`${subject} 눈을 감고 낮잠을 자기 시작했어요.`;
       break;
     case 'wake':
       pet.sleepUntil = Math.max(pet.sleepTickAt, now);
-      event = pet.energy <= 30 ? `${subject} 눈을 비볐어요. 여전히 졸려 보여요.` : `${subject} 눈을 뜨고 기지개를 켰어요.`;
+      event = pet.energy <= 30 ? t`${subject} 눈을 비볐어요. 여전히 졸려 보여요.` : t`${subject} 눈을 뜨고 기지개를 켰어요.`;
       break;
     case 'heal':
       pet.health = clamp(pet.health + 35);
-      event = `${subject} 한결 편안해졌어요.`;
+      event = t`${subject} 한결 편안해졌어요.`;
       break;
     case 'pet':
       pet.happiness = clamp(pet.happiness + 7);
       pet.affection = scoreHabit(pet.affection);
-      if (pet.form === 'egg') event = '알이 손길에 살짝 흔들렸어요.';
-      else if (pet.energy <= 30) event = `${subject} 손바닥에 턱을 괴고 눈을 반쯤 감았어요.`;
-      else if (pet.affection % 4 === 0) event = `손을 떼자 ${subject} 한 뼘 다가와 손등에 이마를 댔어요.`;
-      else event = form.petReaction ?? `${subject} 손길을 따라 고개를 기울였어요.`;
+      if (pet.form === 'egg') event = t('알이 손길에 살짝 흔들렸어요.');
+      else if (pet.energy <= 30) event = t`${subject} 손바닥에 턱을 괴고 눈을 반쯤 감았어요.`;
+      else if (pet.affection % 4 === 0) event = t`손을 떼자 ${subject} 한 뼘 다가와 손등에 이마를 댔어요.`;
+      else event = form.petReaction ?? t`${subject} 손길을 따라 고개를 기울였어요.`;
       break;
   }
   if (wished) {
@@ -530,7 +537,7 @@ export function petHatched(pet, now = Date.now()) {
 // Korean subject particle after a pet name: 이 after a final consonant, 가 otherwise.
 export function petSubject(name) {
   const code = name.charCodeAt(name.length - 1) - 0xac00;
-  return name + (code >= 0 && code < 11172 && code % 28 ? '이' : '가');
+  return name + (code >= 0 && code < 11172 && code % 28 ? t('이') : t('가'));
 }
 
 // Writing and rereading memos care for a hatched pet. The caller applies this inside the same
@@ -552,14 +559,14 @@ export function applyMemoCare(state, kind, date, now = Date.now()) {
   if (kind === 'write') {
     pet.hunger = clamp(pet.hunger - 40);
     pet.happiness = clamp(pet.happiness + 8);
-    event = pet.sleepUntil > now ? `${name} 잠든 사이 머리맡에 새 쪽지를 두었어요.` : `${name} 새 쪽지를 받아 들고 배가 든든해졌어요.`;
+    event = pet.sleepUntil > now ? t`${name} 잠든 사이 머리맡에 새 쪽지를 두었어요.` : t`${name} 새 쪽지를 받아 들고 배가 든든해졌어요.`;
   } else if (kind === 'found') {
     pet.hunger = clamp(pet.hunger - 15);
     pet.happiness = clamp(pet.happiness + 25);
-    event = `${name} 찾아온 쪽지에 답장이 붙자 신이 났어요.`;
+    event = t`${name} 찾아온 쪽지에 답장이 붙자 신이 났어요.`;
   } else {
     pet.happiness = clamp(pet.happiness + 12);
-    event = `${name} 다시 펼친 쪽지를 함께 들여다봤어요.`;
+    event = t`${name} 다시 펼친 쪽지를 함께 들여다봤어요.`;
   }
   state.pet = pet;
   return event;

@@ -1,3 +1,4 @@
+import { t } from './language.js';
 // Earlier backups include furniture positions in floor pixels and the original path constraints.
 const FURNITURE_BOUNDS = {
   literature: [-12, -8, 12, 3],
@@ -65,7 +66,7 @@ function validLayout(layout) {
     && hasPaths(layout);
 }
 export function validateBusiness(b) {
-  const invalid = () => { throw new Error('책방 영업 기록을 읽을 수 없습니다.'); };
+  const invalid = () => { throw new Error(t('책방 영업 기록을 읽을 수 없습니다.')); };
   const point = p => Array.isArray(p) && p.length === 2 && p.every(Number.isSafeInteger);
   if (!b || !Number.isSafeInteger(b.days) || b.days < 0 || !Number.isSafeInteger(b.started) || b.started < 0
     || !b.opening || !keys.every(k => point(b.opening[k])) || !Array.isArray(b.moves) || b.moves.length > (MAX_TICKS+1)*keys.length

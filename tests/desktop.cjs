@@ -31,6 +31,7 @@ async function launch(profile) {
   const page = await app.firstWindow();
   page.setDefaultTimeout(15000);
   await page.waitForLoadState('domcontentloaded');
+  if (await page.locator('#storage-start').isVisible()) await page.selectOption('#start-language', 'ko');
   return { app, page, external };
 }
 

@@ -1,3 +1,4 @@
+import { t } from './language.js';
 import { copySnapshot } from './vault-copy.js';
 import { readVaultFile, writeVaultFile, unreadableVaultMessage, FolderAccessError } from './folder.js';
 import { rememberFolder } from './last-folder.js';
@@ -15,7 +16,7 @@ export { DocumentConflictError, DocumentWriteError } from './documents.js';
 
 export class LockedError extends Error {
   constructor() {
-    super('저장소가 잠겨 있습니다. 잠금을 해제해 주세요.');
+    super(t('저장소가 잠겨 있습니다. 잠금을 해제해 주세요.'));
   }
 }
 
@@ -48,7 +49,7 @@ export function folderConnection() {
 
 async function fileRecord(connection) {
   if (await connection.directory.queryPermission({ mode: 'readwrite' }) !== 'granted') {
-    throw new FolderAccessError('메모를 열려면 저장 폴더의 읽기와 쓰기를 허용해 주세요.');
+    throw new FolderAccessError(t('메모를 열려면 저장 폴더의 읽기와 쓰기를 허용해 주세요.'));
   }
   const record = await readVaultFile(connection.directory);
   if (record.mode === 'plain') readGarden(record.payload);
@@ -58,7 +59,7 @@ async function fileRecord(connection) {
 
 function access(write) {
   return navigator.locks.request(storageLock, { mode: write ? 'exclusive' : 'shared' }, async () => {
-    if (!connection) throw new FolderAccessError('메모 저장 폴더를 선택해 주세요.');
+    if (!connection) throw new FolderAccessError(t('메모 저장 폴더를 선택해 주세요.'));
     const current = await fileRecord(connection);
     if (!write) return current;
     let replacement;
@@ -72,14 +73,14 @@ async function readSelectedFolder(directory, optional) {
   const record = await readVaultFile(directory, optional);
   if (record?.mode === 'plain') {
     try { validateBackup(record.payload.state, { local: true }); }
-    catch { throw new Error(unreadableVaultMessage(record, '저장 파일의 메모 기록을 읽을 수 없습니다. 메모고치가 최신 버전인지 확인해 주세요.')); }
+    catch { throw new Error(unreadableVaultMessage(record, t('저장 파일의 메모 기록을 읽을 수 없습니다. 메모고치가 최신 버전인지 확인해 주세요.'))); }
   }
   return record;
 }
 
 async function checkFolderPermission(directory) {
   if (await directory.queryPermission({ mode: 'readwrite' }) !== 'granted') {
-    throw new FolderAccessError('폴더의 읽기와 쓰기를 허용해 주세요.');
+    throw new FolderAccessError(t('폴더의 읽기와 쓰기를 허용해 주세요.'));
   }
 }
 
@@ -113,12 +114,12 @@ export function useFolder(directory, { reopen = false, remember = true, initiali
       return { same: true };
     }
     const existing = await readSelectedFolder(directory, !reopen);
-    if (existing && initialize) throw new Error('선택한 폴더에 저장 파일이 생겼습니다. 폴더를 다시 선택해 주세요.');
-    if (!existing && connection && !initialize) throw new Error('기록 복사 또는 새로 시작을 선택해 주세요.');
+    if (existing && initialize) throw new Error(t('선택한 폴더에 저장 파일이 생겼습니다. 폴더를 다시 선택해 주세요.'));
+    if (!existing && connection && !initialize) throw new Error(t('기록 복사 또는 새로 시작을 선택해 주세요.'));
     const source = initialize === 'copy' ? await fileRecord(connection) : undefined;
-    if (source?.mode === 'encrypted') throw new Error('일반 폴더로 복사를 선택한 뒤 대상 폴더를 지정해 주세요.');
+    if (source?.mode === 'encrypted') throw new Error(t('일반 폴더로 복사를 선택한 뒤 대상 폴더를 지정해 주세요.'));
     const legacy = !existing && (!connection || initialize === 'legacy') ? await legacySnapshot() : null;
-    if (initialize === 'legacy' && !legacy?.state) throw new Error('옮길 이전 프로필 기록이 없습니다. 폴더를 다시 선택해 주세요.');
+    if (initialize === 'legacy' && !legacy?.state) throw new Error(t('옮길 이전 프로필 기록이 없습니다. 폴더를 다시 선택해 주세요.'));
     const record = existing ?? (initialize === 'copy' ? await currentFolderCopy(source) : normalize(structuredClone(legacy?.state)));
     let documents;
     let revision = record.revision;
@@ -139,7 +140,7 @@ export function useFolder(directory, { reopen = false, remember = true, initiali
         payload: persistentDocuments(record.payload) } : record;
       const written = await writeVaultFile(directory, stored, !existing);
       if (legacy?.state && JSON.stringify(await readVaultFile(directory)) !== written) {
-        throw new Error('저장 파일을 확인하지 못했습니다. 이전 프로필의 기록을 유지합니다.');
+        throw new Error(t('저장 파일을 확인하지 못했습니다. 이전 프로필의 기록을 유지합니다.'));
       }
       if (documents) {
         await storeDocumentHandles(documents);
@@ -166,12 +167,12 @@ export async function reconnectFolder(directory = connection?.directory) {
   if (!directory) return 0;
   if (directory.fileSet) {
     const { vault, remaining } = await requestFileSetAccess(directory);
-    if (!vault) throw new FolderAccessError('저장 파일의 읽기 및 쓰기를 허용해 주세요.');
+    if (!vault) throw new FolderAccessError(t('저장 파일의 읽기 및 쓰기를 허용해 주세요.'));
     if (connection?.directory === directory) invalidateDocumentInventory(directory);
     return remaining;
   }
   if (await directory.requestPermission({ mode: 'readwrite' }) !== 'granted') {
-    throw new FolderAccessError('저장 폴더의 읽기 및 쓰기를 허용해 주세요.');
+    throw new FolderAccessError(t('저장 폴더의 읽기 및 쓰기를 허용해 주세요.'));
   }
   return 0;
 }
@@ -230,7 +231,7 @@ export async function readPayload(change, { createFiles = true } = {}) {
     assertGeneration(expected);
     return { payload, revision };
   }
-  throw new Error('다른 탭에서 저장 작업이 진행 중입니다. 다시 시도해 주세요.');
+  throw new Error(t('다른 탭에서 저장 작업이 진행 중입니다. 다시 시도해 주세요.'));
 }
 
 function plainPayload(change, expected, record, { createFiles, relink }) {
@@ -323,7 +324,7 @@ export async function transact(change) {
 }
 
 export async function unlockVault(password) {
-  if (!password || password.length > 256) throw new Error('저장소 비밀번호를 입력해 주세요.');
+  if (!password || password.length > 256) throw new Error(t('저장소 비밀번호를 입력해 주세요.'));
   const expected = generation;
   const record = await access();
   if (record.mode !== 'encrypted') return;

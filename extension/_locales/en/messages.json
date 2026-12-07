@@ -1,0 +1,14 @@
+{
+  "name": {
+    "message": "Memogochi – Offline journal with a virtual pet"
+  },
+  "shortName": {
+    "message": "Memogochi"
+  },
+  "description": {
+    "message": "Write memos, reply to past entries and care for a tiny pet. Read Markdown and diagrams offline in your own folder."
+  },
+  "open": {
+    "message": "Open Memogochi"
+  }
+}

@@ -25,7 +25,7 @@ async function selectFolder(page, name = 'test-vault', button = '#choose-first-f
   await page.locator('.workspace:visible, #lock-screen:visible').waitFor();
 }
 
-async function launch(profile, extensionPath = extension) {
+async function launch(profile, extensionPath = extension, language = 'ko') {
   const chromium = loadChromium();
   const executablePath = process.env.MEMO_CHROME_PATH || chromium.executablePath();
   const context = await chromium.launchPersistentContext(profile, {
@@ -38,6 +38,11 @@ async function launch(profile, extensionPath = extension) {
   try {
     const worker = context.serviceWorkers()[0] || await context.waitForEvent('serviceworker');
     const home = new URL('index.html', worker.url()).href;
+    if (language) await context.addInitScript(value => {
+      if (location.protocol === 'chrome-extension:' && top === self && !localStorage.getItem('memogochi.language')) {
+        localStorage.setItem('memogochi.language', value);
+      }
+    }, language);
     const external = [];
     context.on('request', request => {
       if (!/^(https?|wss?):/.test(request.url())) return;

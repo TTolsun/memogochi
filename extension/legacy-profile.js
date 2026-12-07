@@ -1,3 +1,4 @@
+import { t } from './language.js';
 // Read pre-folder installations only after the user selects a destination.
 const NAME = 'memo-alley';
 
@@ -25,7 +26,7 @@ export async function removeMigratedProfile(snapshot) {
     let blocked = false;
     open.onblocked = () => {
       blocked = true;
-      reject(new Error('이전 버전의 메모고치 탭을 닫고 같은 폴더를 다시 선택해 주세요.'));
+      reject(new Error(t('이전 버전의 메모고치 탭을 닫고 같은 폴더를 다시 선택해 주세요.')));
     };
     open.onupgradeneeded = () => {
       const tx = open.transaction;
@@ -37,7 +38,7 @@ export async function removeMigratedProfile(snapshot) {
       };
     };
     open.onsuccess = () => { open.result.close(); resolve(); };
-    open.onerror = () => reject(new Error('프로필 기록이 바뀌었습니다. 이전 탭을 닫고 빈 폴더를 선택해 주세요.'));
+    open.onerror = () => reject(new Error(t('프로필 기록이 바뀌었습니다. 이전 탭을 닫고 빈 폴더를 선택해 주세요.')));
   });
   await new Promise((resolve, reject) => {
     const request = indexedDB.deleteDatabase(NAME);

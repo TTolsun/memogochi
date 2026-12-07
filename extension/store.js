@@ -1,3 +1,4 @@
+import { t } from './language.js';
 import { MAX_VAULT_BYTES } from './crypto.js';
 import { validateShop } from './shop.js';
 import { validateBusiness } from './business.js';
@@ -74,7 +75,7 @@ export function backupSnapshot(state) {
 
 export function validateBackup(value, { local = false } = {}) {
   function require(condition) {
-    if (!condition) throw new Error('메모고치에서 내보낸 올바른 JSON 백업 파일을 선택해 주세요.');
+    if (!condition) throw new Error(t('메모고치에서 내보낸 올바른 JSON 백업 파일을 선택해 주세요.'));
   }
   require(object(value) && value.version === VERSION
     && Array.isArray(value.memos) && (local || value.memos.length <= 10_000)

@@ -1,3 +1,4 @@
+import { t, onLanguage, bindLanguage } from './language.js';
 // Installs the desktop app's native pickers before any module asks for a folder.
 import './native-fs.js';
 import { localDate, validDate, emptyState, selectDaily, REPLY_LIMIT } from './store.js';
@@ -21,6 +22,17 @@ import { watchMemoReading } from './ui/memo-reading.js';
 import { openDraftStorage } from './draft-storage.js';
 import { draftWriter } from './ui/draft-writer.js';
 import { bindDetailSearch } from './ui/detail-search.js';
+
+bindLanguage(() => {
+  if (!workspaceReady) return;
+  for (const id of ['home-status', 'detail-status', 'copy-status', 'pet-status', 'document-refresh-status']) {
+    setStatus(id, '');
+  }
+  if (!element('toggle-document-source').hidden) documentPreview.showSource(!element('detail-original').hidden);
+  renderStorageLabels();
+  folderFiles.update(folderConnection());
+  render(displayedDate);
+});
 
 const channel = new BroadcastChannel('memo-alley');
 const requestedDate = new URLSearchParams(location.search).get('date');
@@ -143,7 +155,7 @@ function clearSensitive(showLock) {
   header.hidden = true;
   element('lock-screen').hidden = !showLock;
   element('startup-status').hidden = showLock;
-  if (!showLock) setStatus('startup-status', '메모고치를 여는 중입니다.');
+  if (!showLock) setStatus('startup-status', t('메모고치를 여는 중입니다.'));
   replyDialog.reset();
   pet.reset();
   folderFiles.reset();
@@ -174,7 +186,7 @@ function clearSensitive(showLock) {
   element('found-note').hidden = true;
   element('found-note-hint').hidden = true;
   element('pet-expand').classList.remove('has-note');
-  element('pet-expand').setAttribute('aria-label', '정원 기기 확대');
+  element('pet-expand').setAttribute('aria-label', t('정원 기기 확대'));
   element('detail-date').removeAttribute('datetime');
   element('detail-dialog').hidden = true;
   element('edit-form').hidden = true;
@@ -186,6 +198,19 @@ function clearSensitive(showLock) {
   detailId = linkedReply = returnFocus = deletionTarget = displayedDate = undefined;
   detailExpanded = false;
   if (showLock && !lockPending) element('unlock-password').focus();
+}
+
+function renderStorageLabels() {
+  const linking = Boolean(folderConnection()?.directory.fileSet);
+  element('import-files').textContent = linking ? t('파일 연결') : t('파일 불러오기');
+  element('file-import-hint').textContent = linking
+    ? t('.txt, .md 파일을 고르거나 이 화면에 끌어다 놓으면 그 파일을 그대로 메모로 엽니다. 수정하면 원래 파일에 저장합니다.')
+    : t('.txt, .md 파일을 고르거나 이 화면에 끌어다 놓으면 저장 폴더로 복사해 메모로 엽니다.');
+  renderDocumentProblems();
+  setStatus('vault-state', mode === 'encrypted'
+    ? t('메모고치 저장 파일에 메모를 암호화해 저장합니다. ') + (linking ? t('연결한 .md와 .txt 파일은 계속 열 수 있습니다.') : t('폴더에 남은 .md와 .txt 파일은 계속 열 수 있습니다.'))
+    : linking ? t('새 메모와 답장, 펫 기록은 메모고치 저장 파일에 남습니다. 연결한 파일을 고치면 그 파일에 저장합니다.')
+      : t('새 메모는 저장 폴더에 파일로 저장됩니다. 답장과 펫 기록은 메모고치 저장 파일에 남습니다.'));
 }
 
 async function renderPayload(result, date, storageMode = mode) {
@@ -202,7 +227,7 @@ async function renderPayload(result, date, storageMode = mode) {
       writer = draftWriter(storage, draftSnapshot, reportDraftStatus);
     } catch {
       if (expected !== viewGeneration) return;
-      element('draft-status').textContent = '초안 보관함을 열지 못했어요. 탭을 닫기 전에 저장해 주세요.';
+      element('draft-status').textContent = t('초안 보관함을 열지 못했어요. 탭을 닫기 전에 저장해 주세요.');
     }
   }
   renderedRevision = result.revision;
@@ -222,16 +247,7 @@ async function renderPayload(result, date, storageMode = mode) {
   element('lock-vault').hidden = mode !== 'encrypted';
   element('refresh-documents').hidden = mode !== 'plain';
   element('file-import').hidden = mode !== 'plain';
-  const linking = Boolean(folderConnection()?.directory.fileSet);
-  element('import-files').textContent = linking ? '파일 연결' : '파일 불러오기';
-  element('file-import-hint').textContent = linking
-    ? '.txt, .md 파일을 고르거나 이 화면에 끌어다 놓으면 그 파일을 그대로 메모로 엽니다. 수정하면 원래 파일에 저장합니다.'
-    : '.txt, .md 파일을 고르거나 이 화면에 끌어다 놓으면 저장 폴더로 복사해 메모로 엽니다.';
-  renderDocumentProblems();
-  setStatus('vault-state', mode === 'encrypted'
-    ? '메모고치 저장 파일에 메모를 암호화해 저장합니다. ' + (linking ? '연결한 .md와 .txt 파일은 계속 열 수 있습니다.' : '폴더에 남은 .md와 .txt 파일은 계속 열 수 있습니다.')
-    : linking ? '새 메모와 답장, 펫 기록은 메모고치 저장 파일에 남습니다. 연결한 파일을 고치면 그 파일에 저장합니다.'
-      : '새 메모는 저장 폴더에 파일로 저장됩니다. 답장과 펫 기록은 메모고치 저장 파일에 남습니다.');
+  renderStorageLabels();
   render(date);
   if (resumed && ['#journal', '#pet'].includes(location.hash)) {
     element(location.hash.slice(1)).scrollIntoView();
@@ -247,7 +263,7 @@ function renderDocumentProblems() {
   const linked = Boolean(directory?.fileSet);
   element('document-problems').hidden = !problems.length;
   element('document-problems-summary').textContent = problems.length
-    ? (linked ? '읽지 못한 연결 파일 ' : '읽지 못한 폴더 문서 ') + problems.length + '개' : '';
+    ? (linked ? t('읽지 못한 연결 파일 ') : t('읽지 못한 폴더 문서 ')) + problems.length + t('개') : '';
   // Chrome forgets per-file access when the tab closes unless the user allowed it on every visit,
   // and a file can stay readable without write access, so file mode always offers the button.
   element('grant-file-access').hidden = !linked;
@@ -311,7 +327,7 @@ function refresh() {
         clearSensitive(true);
       }
     } else {
-      setStatus(workspaceReady ? 'home-status' : 'startup-status', error.message || '메모를 불러오지 못했습니다.');
+      setStatus(workspaceReady ? 'home-status' : 'startup-status', error.message || t('메모를 불러오지 못했습니다.'));
     }
   });
   return pendingRefresh;
@@ -380,7 +396,7 @@ function bindTextForm(formId, inputId, buttonId, statusId, onSubmit, readText = 
     const original = input.value;
     const text = readText(input);
     if (input.required && !text.trim()) {
-      setStatus(statusId, '내용을 적어 주세요.');
+      setStatus(statusId, t('내용을 적어 주세요.'));
       input.focus();
       return;
     }
@@ -416,10 +432,10 @@ function bindTextForm(formId, inputId, buttonId, statusId, onSubmit, readText = 
 
 function textSaveError(error) {
   if (error instanceof FolderAccessError || error instanceof DocumentWriteError || error instanceof DocumentConflictError
-    || error.message === '목록에서 이 메모를 찾을 수 없습니다.') return error.message;
-  if (error.name === 'NotAllowedError') return '저장 폴더에 쓰려면 접근을 다시 허용해 주세요.';
-  if (error.name === 'QuotaExceededError') return '저장 공간이 부족합니다. 공간을 확보한 뒤 다시 시도해 주세요.';
-  return '저장하지 못했습니다. 잠시 뒤 다시 시도해 주세요.';
+    || error.message === t('목록에서 이 메모를 찾을 수 없습니다.')) return error.message;
+  if (error.name === 'NotAllowedError') return t('저장 폴더에 쓰려면 접근을 다시 허용해 주세요.');
+  if (error.name === 'QuotaExceededError') return t('저장 공간이 부족합니다. 공간을 확보한 뒤 다시 시도해 주세요.');
+  return t('저장하지 못했습니다. 잠시 뒤 다시 시도해 주세요.');
 }
 
 function newMemo(text, date) {
@@ -429,8 +445,8 @@ function newMemo(text, date) {
 }
 
 function validateNewMemo(text) {
-  if (mode === 'encrypted') throw new DocumentWriteError('새 메모를 쓰려면 먼저 일반 폴더로 복사해 주세요.');
-  if (text.includes('\0')) throw new DocumentWriteError('널 문자는 파일에 저장할 수 없습니다.');
+  if (mode === 'encrypted') throw new DocumentWriteError(t('새 메모를 쓰려면 먼저 일반 폴더로 복사해 주세요.'));
+  if (text.includes('\0')) throw new DocumentWriteError(t('널 문자는 파일에 저장할 수 없습니다.'));
   checkMemoSize(text);
 }
 
@@ -457,7 +473,7 @@ bindTextForm('memo-form', 'memo-input', 'memo-save', 'home-status', async (text)
   if (document.activeElement === document.body) element('memo-input').focus();
   const { care } = saved;
   if (care) pet.readMemo(care);
-  return care ? '메모를 남겼어요. ' + care : '메모를 남겼어요.';
+  return care ? t('메모를 남겼어요. ') + care : t('메모를 남겼어요.');
 }, input => input.value);
 
 // The note the pet found today, unless it was put back or its memo is gone.
@@ -470,7 +486,7 @@ function foundNote(date = displayedDate) {
 }
 
 function petName() {
-  return PET_FORM_DETAILS[petView(state.pet)?.form]?.name ?? '펫';
+  return PET_FORM_DETAILS[petView(state.pet)?.form]?.name ?? t('펫');
 }
 
 function daysBetween(from, to) {
@@ -484,7 +500,7 @@ function renderFoundNote(date) {
   const waiting = Boolean(note && !note.answered);
   const trigger = element('pet-expand');
   trigger.classList.toggle('has-note', waiting);
-  trigger.setAttribute('aria-label', waiting ? '정원 기기 확대 · 펫이 쪽지를 찾아왔어요' : '정원 기기 확대');
+  trigger.setAttribute('aria-label', waiting ? t('정원 기기 확대 · 펫이 쪽지를 찾아왔어요') : t('정원 기기 확대'));
   renderFoundNoteHint(note);
   if (!note) {
     for (const id of ['found-note-title', 'found-note-date', 'found-note-excerpt']) element(id).replaceChildren();
@@ -495,21 +511,21 @@ function renderFoundNote(date) {
   card.classList.toggle('answered', answered);
   element('found-note-pet').src = `art/${element('pet-habitat').dataset.form || 'egg'}.png`;
   element('found-note-title').textContent = answered
-    ? `${name} 찾아온 쪽지에 오늘 답장했어요`
-    : `${name} 정원에서 묻어 둔 쪽지를 찾아왔어요`;
+    ? t`${name} 찾아온 쪽지에 오늘 답장했어요`
+    : t`${name} 정원에서 묻어 둔 쪽지를 찾아왔어요`;
   const [, month, day] = memo.createdOn.split('-').map(Number);
   const time = element('found-note-date');
   time.dateTime = memo.createdOn;
-  time.textContent = `${month}월 ${day}일에 쓴 메모 · ${daysBetween(memo.createdOn, date)}일 전`;
+  time.textContent = t`${month}월 ${day}일에 쓴 메모 · ${daysBetween(memo.createdOn, date)}일 전`;
   element('found-note-excerpt').textContent = memoExcerpt(memo, 120);
-  element('found-note-open').textContent = answered ? '다시 보기' : '다시 읽고 답장';
+  element('found-note-open').textContent = answered ? t('다시 보기') : t('다시 읽고 답장');
   element('found-note-fold').hidden = answered;
 }
 
 function renderFoundNoteHint(note = foundNote()) {
   const hint = element('found-note-hint');
   hint.hidden = !note || note.answered || note.memo.id !== detailId;
-  hint.textContent = hint.hidden ? '' : `${petSubject(petName())} 찾아온 쪽지예요. 답장을 남기면 ${petSubject(petName())} 기뻐해요.`;
+  hint.textContent = hint.hidden ? '' : t`${petSubject(petName())} 찾아온 쪽지예요. 답장을 남기면 ${petSubject(petName())} 기뻐해요.`;
 }
 
 element('found-note-open').addEventListener('click', event => {
@@ -534,7 +550,7 @@ element('found-note-fold').addEventListener('click', async event => {
       entry.folded = true;
     });
     if (expected === viewGeneration) {
-      setStatus('home-status', '쪽지를 정원에 다시 묻어 두었어요.');
+      setStatus('home-status', t('쪽지를 정원에 다시 묻어 두었어요.'));
       element('memo-input').focus();
     }
   } catch (error) {
@@ -546,7 +562,7 @@ element('found-note-fold').addEventListener('click', async event => {
 
 function findMemo(draft, id) {
   const memo = draft.memos.find((record) => record.id === id);
-  if (!memo) throw new Error('목록에서 이 메모를 찾을 수 없습니다.');
+  if (!memo) throw new Error(t('목록에서 이 메모를 찾을 수 없습니다.'));
   return memo;
 }
 
@@ -571,7 +587,7 @@ bindTextForm('reply-form', 'reply-input', 'reply-save', 'detail-status', async (
   creationIds.delete('reply-' + memoId);
   if (detailId === memoId && document.activeElement === document.body) element('reply-input').focus();
   if (care) pet.readMemo(care);
-  return care ? '답장을 저장했어요. ' + care : '답장을 저장했어요.';
+  return care ? t('답장을 저장했어요. ') + care : t('답장을 저장했어요.');
 });
 
 bindTextForm('edit-form', 'edit-input', 'edit-save', 'detail-status', async (text) => {
@@ -609,12 +625,12 @@ bindTextForm('edit-form', 'edit-input', 'edit-save', 'detail-status', async (tex
     element('edit-save').hidden = true;
     renderEditConflict(currentMemo());
     element(mode === 'encrypted' ? 'use-disk-edit' : 'keep-edit-draft').focus();
-    setStatus('detail-status', '원본과 작성본을 비교한 뒤 계속해 주세요.');
+    setStatus('detail-status', t('원본과 작성본을 비교한 뒤 계속해 주세요.'));
     return;
   }
   if (element('edit-input').value === text) hideEdit();
   else editBase = currentMemo();
-  return '원문을 저장했어요.';
+  return t('원문을 저장했어요.');
 }, input => editBase?.documentPath || input.value.trim() ? input.value : '');
 
 function sameDocument(previous, current) {
@@ -637,7 +653,7 @@ function renderEditConflict(memo) {
   if (element('edit-conflict').hidden) return;
   const available = memo && !memo.documentMissing;
   element('edit-conflict-draft').textContent = element('edit-input').value;
-  element('edit-conflict-disk').textContent = available ? memo.text : '파일을 찾거나 읽을 수 없습니다.';
+  element('edit-conflict-disk').textContent = available ? memo.text : t('파일을 찾거나 읽을 수 없습니다.');
   element('use-disk-edit').disabled = !available;
   element('keep-edit-draft').hidden = mode === 'encrypted';
 }
@@ -648,7 +664,7 @@ function renderRelink(memo) {
   form.hidden = !choices.length;
   const input = element('document-path-choice');
   const previous = input.value;
-  const prompt = new Option('파일 선택', '');
+  const prompt = new Option(t('파일 선택'), '');
   input.replaceChildren(prompt, ...choices
     .sort((a, b) => a.documentPath.localeCompare(b.documentPath, 'ko'))
     .map(note => new Option(note.documentPath, note.documentPath)));
@@ -670,7 +686,7 @@ element('relink-document').addEventListener('submit', async (event) => {
     announce('changed');
     if (detailId === id) {
       element('detail-title').focus();
-      setStatus('detail-status', '파일을 다시 연결했어요.');
+      setStatus('detail-status', t('파일을 다시 연결했어요.'));
     }
   } catch (error) {
     if (expected === viewGeneration && detailId === id) {
@@ -705,7 +721,7 @@ function renderDetail() {
   replyPreviews.prune(new Set(replies.map(reply => reply.id)));
   if (!replies.length) return;
   const label = document.createElement('h3');
-  label.textContent = '답장';
+  label.textContent = t('답장');
   container.append(label);
   for (const reply of replies) {
     const article = document.createElement('article');
@@ -714,7 +730,7 @@ function renderDetail() {
       article.className = 'linked-reply';
       const tag = document.createElement('span');
       tag.className = 'reply-tag';
-      tag.textContent = '검색어가 있는 답장';
+      tag.textContent = t('검색어가 있는 답장');
       article.append(tag);
     }
     const text = replyPreviews.bodyFor(reply, memo);
@@ -749,9 +765,9 @@ async function copyText(text) {
     }
     if (expected !== viewGeneration) return;
     await navigator.clipboard.writeText(text);
-    if (expected === viewGeneration && memo === detailId) setStatus('copy-status', '텍스트를 복사했어요.');
+    if (expected === viewGeneration && memo === detailId) setStatus('copy-status', t('텍스트를 복사했어요.'));
   } catch {
-    if (expected === viewGeneration && memo === detailId) setStatus('copy-status', '텍스트를 복사하지 못했습니다.');
+    if (expected === viewGeneration && memo === detailId) setStatus('copy-status', t('텍스트를 복사하지 못했습니다.'));
   }
 }
 
@@ -773,32 +789,35 @@ element('refresh-documents').addEventListener('click', async (event) => {
   const button = event.currentTarget;
   const expected = viewGeneration;
   button.disabled = true;
-  setStatus('document-refresh-status', '폴더 문서를 읽는 중입니다.');
+  setStatus('document-refresh-status', t('폴더 문서를 읽는 중입니다.'));
   try {
     const refreshed = await refresh();
     if (expected === viewGeneration) {
-      setStatus('document-refresh-status', refreshed ? '폴더 문서를 다시 읽었어요.' : '폴더 문서를 읽지 못했습니다. 폴더의 접근 권한을 확인해 주세요.');
+      setStatus('document-refresh-status', refreshed ? t('폴더 문서를 다시 읽었어요.') : t('폴더 문서를 읽지 못했습니다. 폴더의 접근 권한을 확인해 주세요.'));
     }
   } finally {
     button.disabled = false;
   }
 });
 
-const importLabels = {
-  size: '4 MiB 초과', binary: '텍스트 아님', encoding: '인코딩 확인 불가', access: '읽기 실패',
-  duplicate: '이미 폴더에 있음', format: '지원하지 않는 형식', write: '저장 실패', linked: '이미 연결됨'
-};
+let importLabels;
+onLanguage(() => {
+  importLabels = {
+    size: t('4 MiB 초과'), binary: t('텍스트 아님'), encoding: t('인코딩 확인 불가'), access: t('읽기 실패'),
+    duplicate: t('이미 폴더에 있음'), format: t('지원하지 않는 형식'), write: t('저장 실패'), linked: t('이미 연결됨')
+  };
+});
 let importing = false;
 
 function importSummary(imported, skipped) {
   const parts = [];
   const linked = folderConnection()?.directory.fileSet;
-  if (imported.length) parts.push('파일 ' + imported.length + (linked ? '개를 연결해 메모로 열었어요.' : '개를 저장 폴더에 복사해 메모로 열었어요.'));
+  if (imported.length) parts.push(t('파일 ') + imported.length + (linked ? t('개를 연결해 메모로 열었어요.') : t('개를 저장 폴더에 복사해 메모로 열었어요.')));
   if (skipped.length) {
     const named = skipped.slice(0, 3).map(({ path, reason }) => path + '(' + importLabels[reason] + ')').join(', ');
-    parts.push('불러오지 않은 파일 ' + skipped.length + '개: ' + named + (skipped.length > 3 ? ' 외 ' + (skipped.length - 3) + '개' : '') + '.');
+    parts.push(t('불러오지 않은 파일 ') + skipped.length + t('개: ') + named + (skipped.length > 3 ? t(' 외 ') + (skipped.length - 3) + t('개') : '') + '.');
   }
-  return parts.join(' ') || '불러올 파일이 없습니다.';
+  return parts.join(' ') || t('불러올 파일이 없습니다.');
 }
 
 // Imported copies keep the source file's modification date as the memo date (set by
@@ -808,7 +827,7 @@ async function importFiles(read) {
   const expected = viewGeneration;
   const button = element('import-files');
   importing = button.disabled = true;
-  setStatus('home-status', '파일을 불러오는 중입니다.');
+  setStatus('home-status', t('파일을 불러오는 중입니다.'));
   try {
     const files = await read();
     if (!files) return setStatus('home-status', '');
@@ -822,7 +841,7 @@ async function importFiles(read) {
     if (expected === viewGeneration) setStatus('home-status', importSummary(imported, skipped));
   } catch (error) {
     if (expected !== viewGeneration) return;
-    setStatus('home-status', error.message || '파일을 불러오지 못했습니다.');
+    setStatus('home-status', error.message || t('파일을 불러오지 못했습니다.'));
     // Files linked before the vault write failed stay in the set; the next scan opens them as memos.
     if (folderConnection()?.directory.fileSet) refresh();
   } finally {
@@ -845,7 +864,7 @@ async function requestWrite(handles) {
 element('import-files').addEventListener('click', () => importFiles(async () => {
   try {
     const handles = await window.showOpenFilePicker({ multiple: true, types: [{
-      description: '텍스트 문서',
+      description: t('텍스트 문서'),
       accept: { 'text/plain': ['.txt', '.md', '.markdown', '.puml', '.plantuml', '.mmd', '.mermaid'] }
     }] });
     if (folderConnection()?.directory.fileSet) await requestWrite(handles);
@@ -997,7 +1016,7 @@ function restoreDraftSnapshot(snapshot) {
   lastEditor = draftKey(latest);
   input.focus();
   selectDraft(input, lastEditor);
-  reportDraftStatus('초안을 복원했어요.');
+  reportDraftStatus(t('초안을 복원했어요.'));
 }
 
 function recordSelection(event) {
@@ -1038,21 +1057,21 @@ window.addEventListener('beforeunload', event => {
 function validateFolderDraft(draft, entry) {
   const { kind, text, base, memoId } = entry;
   if (kind === 'memo') {
-    if (!text.trim()) throw new DocumentWriteError('메모 내용을 적어 주세요.');
+    if (!text.trim()) throw new DocumentWriteError(t('메모 내용을 적어 주세요.'));
     validateNewMemo(text);
   } else if (kind === 'edit') {
     const memo = findMemo(draft, base.id);
     if (entry.conflict || !sameDocument(base, memo)) throw new DocumentConflictError();
     if (memo.documentPath) {
-      if (text.includes('\0')) throw new DocumentWriteError('널 문자는 파일에 저장할 수 없습니다.');
+      if (text.includes('\0')) throw new DocumentWriteError(t('널 문자는 파일에 저장할 수 없습니다.'));
     } else {
-      if (!text.trim()) throw new DocumentWriteError('메모 내용을 적어 주세요.');
+      if (!text.trim()) throw new DocumentWriteError(t('메모 내용을 적어 주세요.'));
       checkMemoSize(text);
     }
     return memo;
   } else {
-    if (!text.trim()) throw new DocumentWriteError('답장 내용을 적어 주세요.');
-    if (text.trim().length > REPLY_LIMIT) throw new DocumentWriteError('답장은 65,536자까지 저장할 수 있습니다.');
+    if (!text.trim()) throw new DocumentWriteError(t('답장 내용을 적어 주세요.'));
+    if (text.trim().length > REPLY_LIMIT) throw new DocumentWriteError(t('답장은 65,536자까지 저장할 수 있습니다.'));
     if (kind === 'reply') findMemo(draft, memoId);
     else {
       try { return findOriginalReply(draft, entry).reply; }
@@ -1112,7 +1131,7 @@ async function resolveFolderDrafts() {
   const lifetime = new AbortController();
   const { signal } = lifetime;
   let proceed = false;
-  element('folder-drafts-description').textContent = `저장하지 않은 작성본이 ${drafts.length}건 있습니다. 저장하면 현재 폴더에 기록한 뒤 선택한 폴더를 엽니다.`;
+  element('folder-drafts-description').textContent = t`저장하지 않은 작성본이 ${drafts.length}건 있습니다. 저장하면 현재 폴더에 기록한 뒤 선택한 폴더를 엽니다.`;
   status.textContent = '';
   return new Promise(resolve => {
     dialog.addEventListener('close', () => {
@@ -1128,7 +1147,7 @@ async function resolveFolderDrafts() {
     }, { signal });
     save.addEventListener('click', async () => {
       back.disabled = discard.disabled = save.disabled = true;
-      status.textContent = '작성본을 현재 폴더에 저장하는 중입니다.';
+      status.textContent = t('작성본을 현재 폴더에 저장하는 중입니다.');
       let saved = 0;
       try {
         const { payload } = await readPayload();
@@ -1141,7 +1160,7 @@ async function resolveFolderDrafts() {
         proceed = true;
       } catch (error) {
         if (expected === viewGeneration) {
-          folderDraftSaveNotice = textSaveError(error) + (saved ? ` 작성본 ${saved}건을 저장했고 ${drafts.length - saved}건이 남았습니다.` : '');
+          folderDraftSaveNotice = textSaveError(error) + (saved ? t` 작성본 ${saved}건을 저장했고 ${drafts.length - saved}건이 남았습니다.` : '');
         }
       } finally {
         back.disabled = discard.disabled = save.disabled = false;
@@ -1340,7 +1359,7 @@ element('keep-edit-draft').addEventListener('click', async event => {
       openDetail(newId);
       writer?.schedule();
       element('detail-title').focus();
-      setStatus('detail-status', '작성본을 새 메모로 저장했어요.');
+      setStatus('detail-status', t('작성본을 새 메모로 저장했어요.'));
     }
   } catch (error) {
     if (expected === viewGeneration && editBase === base) {
@@ -1354,15 +1373,15 @@ element('keep-edit-draft').addEventListener('click', async event => {
 function describeDeletion(memo, changed = false) {
   const count = memo.replies.length;
   deletionTarget = memo;
-  element('delete-target').textContent = memo.documentPath || memoExcerpt(memo, 80).trim().split(/\r?\n/)[0] || '빈 메모';
+  element('delete-target').textContent = memo.documentPath || memoExcerpt(memo, 80).trim().split(/\r?\n/)[0] || t('빈 메모');
   const message = count
-    ? `메모에 남긴 답장 ${count}개가 함께 삭제됩니다.`
-    : '이 메모에는 답장이 없습니다. 삭제한 메모는 되돌릴 수 없습니다.';
+    ? t`메모에 남긴 답장 ${count}개가 함께 삭제됩니다.`
+    : t('이 메모에는 답장이 없습니다. 삭제한 메모는 되돌릴 수 없습니다.');
   const summary = memo.documentPath ? message + (memo.documentMissing
-    ? ' 사라진 파일에 연결된 메모 기록을 지웁니다.'
-    : ' 전체 메모에서 지우고 폴더의 원본 파일은 보관합니다.') : message;
-  const changedMessage = '메모나 답장이 바뀌었습니다.';
-  element('delete-message').textContent = changed ? `${changedMessage} ${summary} 삭제하려면 다시 확인해 주세요.` : summary;
+    ? t(' 사라진 파일에 연결된 메모 기록을 지웁니다.')
+    : t(' 전체 메모에서 지우고 폴더의 원본 파일은 보관합니다.')) : message;
+  const changedMessage = t('메모나 답장이 바뀌었습니다.');
+  element('delete-message').textContent = changed ? t`${changedMessage} ${summary} 삭제하려면 다시 확인해 주세요.` : summary;
 }
 
 element('delete-memo').addEventListener('click', () => {
@@ -1407,10 +1426,10 @@ element('delete-confirm').addEventListener('click', async () => {
       }
       return;
     }
-    setStatus('home-status', '메모를 삭제했어요.');
+    setStatus('home-status', t('메모를 삭제했어요.'));
   } catch {
     element('delete-dialog').close();
-    setStatus('detail-status', '메모를 삭제하지 못했습니다. 다시 시도해 주세요.');
+    setStatus('detail-status', t('메모를 삭제하지 못했습니다. 다시 시도해 주세요.'));
   } finally {
     button.disabled = false;
   }
@@ -1441,10 +1460,10 @@ function reopenLastFolder() {
 function showLastFolderError(error) {
   const name = lastDirectory.name;
   element('reopen-last-folder').hidden = false;
-  element('reopen-last-folder').textContent = name + ' 다시 연결';
-  element('choose-first-folder').textContent = '기존 저장 폴더 찾아 열기';
+  element('reopen-last-folder').textContent = name + t(' 다시 연결');
+  element('choose-first-folder').textContent = t('기존 저장 폴더 찾아 열기');
   element('choose-new-folder').hidden = false;
-  element('folder-start-status').textContent = '「' + name + '」 ' + (lastDirectory.fileSet ? '저장 파일을' : '폴더를') + ' 열 수 없습니다. ' + error.message;
+  element('folder-start-status').textContent = '「' + name + '」 ' + (lastDirectory.fileSet ? t('저장 파일을') : t('폴더를')) + t(' 열 수 없습니다. ') + error.message;
 }
 
 async function restoreLastFolder() {
@@ -1453,7 +1472,7 @@ async function restoreLastFolder() {
     if (lastDirectory) await reopenLastFolder();
   } catch (error) {
     if (lastDirectory) showLastFolderError(error);
-    else element('folder-start-status').textContent = '마지막 폴더를 확인할 수 없습니다. 저장 폴더를 선택해 주세요.';
+    else element('folder-start-status').textContent = t('마지막 폴더를 확인할 수 없습니다. 저장 폴더를 선택해 주세요.');
   }
 }
 
@@ -1473,14 +1492,14 @@ function chooseFolderStart(directory, legacyAvailable) {
   const dialog = element('folder-switch-dialog');
   const encrypted = mode === 'encrypted';
   const copyAvailable = !encrypted || workspaceReady;
-  element('folder-switch-description').textContent = '「' + directory.name + '」에 메모고치 저장 파일이 없습니다.';
+  element('folder-switch-description').textContent = '「' + directory.name + t('」에 메모고치 저장 파일이 없습니다.');
   const source = '「' + folderConnection().directory.name + '」';
-  const destination = encrypted ? '일반 폴더' : '대상 저장 파일';
-  const copyScope = copyAvailable ? '기록 복사는 ' + source + '의 메모 본문, 답장, 펫 기록과 최근 가져오기를 되돌리는 정보를 '
-    + destination + '에 평문으로 저장합니다.'
-    : '기록을 복사하려면 먼저 ' + source + '의 잠금을 해제해 주세요.';
-  const legacyScope = legacyAvailable ? ' 이전 프로필 기록을 옮기면 대상에서 확인한 뒤 Chrome 프로필의 기록을 정리합니다.' : '';
-  element('folder-switch-scope').textContent = copyScope + ' 새로 시작은 대상 폴더의 문서를 읽어 새 저장소를 엽니다.' + legacyScope;
+  const destination = encrypted ? t('일반 폴더') : t('대상 저장 파일');
+  const copyScope = copyAvailable ? t('기록 복사는 ') + source + t('의 메모 본문, 답장, 펫 기록과 최근 가져오기를 되돌리는 정보를 ')
+    + destination + t('에 평문으로 저장합니다.')
+    : t('기록을 복사하려면 먼저 ') + source + t('의 잠금을 해제해 주세요.');
+  const legacyScope = legacyAvailable ? t(' 이전 프로필 기록을 옮기면 대상에서 확인한 뒤 Chrome 프로필의 기록을 정리합니다.') : '';
+  element('folder-switch-scope').textContent = copyScope + t(' 새로 시작은 대상 폴더의 문서를 읽어 새 저장소를 엽니다.') + legacyScope;
   element('folder-switch-copy').hidden = !copyAvailable;
   element('folder-switch-legacy').hidden = !legacyAvailable;
   dialog.returnValue = '';
@@ -1504,19 +1523,22 @@ async function displaySelectedFolder(selection, date) {
     await renderPayload(selection.result, date, mode);
     folderFiles.update(folderConnection());
   }
-  if (cleanup && !await cleanup) setStatus('home-status', '이전 저장소의 보관된 초안을 지우지 못했어요.');
+  if (cleanup && !await cleanup) setStatus('home-status', t('이전 저장소의 보관된 초안을 지우지 못했어요.'));
 }
 
-const vaultFileTypes = [{ description: '메모고치 저장 파일', accept: { 'application/json': ['.json'] } }];
+let vaultFileTypes;
+onLanguage(() => {
+  vaultFileTypes = [{ description: t('메모고치 저장 파일'), accept: { 'application/json': ['.json'] } }];
+});
 const pickDirectory = () => window.showDirectoryPicker({ mode: 'readwrite' });
 const createVaultFile = async () => FileSet.open(await window.showSaveFilePicker({
-  id: 'memogochi-vault', suggestedName: '메모고치.json', types: vaultFileTypes
+  id: 'memogochi-vault', suggestedName: t('메모고치.json'), types: vaultFileTypes
 }));
 async function openVaultFile() {
   const [vault] = await window.showOpenFilePicker({ id: 'memogochi-vault', types: vaultFileTypes });
   // The open picker grants read access only; the vault also needs write access.
   if (await vault.requestPermission({ mode: 'readwrite' }) !== 'granted') {
-    throw new FolderAccessError('저장 파일을 열려면 읽기와 쓰기를 허용해 주세요.');
+    throw new FolderAccessError(t('저장 파일을 열려면 읽기와 쓰기를 허용해 주세요.'));
   }
   return FileSet.open(vault);
 }
@@ -1550,7 +1572,7 @@ async function chooseFolder(button, reopen, pick = pickDirectory) {
         return;
       }
       if (initialize === 'copy' && mode === 'encrypted') {
-        if (directory.fileSet) throw new Error('암호화한 기록은 빈 폴더로만 복사할 수 있습니다. 「저장 폴더 선택」으로 폴더를 골라 주세요.');
+        if (directory.fileSet) throw new Error(t('암호화한 기록은 빈 폴더로만 복사할 수 있습니다. 「저장 폴더 선택」으로 폴더를 골라 주세요.'));
         showCopyTarget(directory, expected);
         return;
       }
@@ -1565,7 +1587,7 @@ async function chooseFolder(button, reopen, pick = pickDirectory) {
     const selection = await useFolder(directory, { reopen: reopen || choice === 'existing', initialize, date });
     await displaySelectedFolder(selection, date);
     if (!selection.same && !selection.remembered) {
-      setStatus(workspaceReady ? 'home-status' : 'unlock-status', '폴더를 열었지만 다음 실행을 위한 연결 정보를 저장하지 못했습니다.');
+      setStatus(workspaceReady ? 'home-status' : 'unlock-status', t('폴더를 열었지만 다음 실행을 위한 연결 정보를 저장하지 못했습니다.'));
     }
   } catch (error) {
     if (expected !== viewGeneration) return;
@@ -1603,8 +1625,8 @@ let copyView;
 function showCopyTarget(target, expected) {
   copyTarget = target;
   copyView = expected;
-  setStatus('vault-copy-description', '「' + folderConnection().directory.name + '」의 메모, 답장, 펫 기록과 최근 가져오기를 되돌리는 정보를 「'
-    + target.name + '」에 평문으로 복사합니다. 연결된 문서는 두 폴더에서 같은 상대 경로로 찾을 수 있습니다.');
+  setStatus('vault-copy-description', '「' + folderConnection().directory.name + t('」의 메모, 답장, 펫 기록과 최근 가져오기를 되돌리는 정보를 「')
+    + target.name + t('」에 평문으로 복사합니다. 연결된 문서는 두 폴더에서 같은 상대 경로로 찾을 수 있습니다.'));
   setStatus('vault-copy-status', '');
   copyDialog.showModal();
 }
@@ -1659,18 +1681,18 @@ element('vault-copy-confirm').addEventListener('click', async event => {
       return;
     }
     if (expected !== viewGeneration) return;
-    setStatus('vault-copy-status', '문서를 복사하고 메모, 답장, 펫 기록을 다시 읽어 확인하고 있습니다.');
+    setStatus('vault-copy-status', t('문서를 복사하고 메모, 답장, 펫 기록을 다시 읽어 확인하고 있습니다.'));
     await copyVaultToFolder(target);
     if (expected !== viewGeneration) return;
     const date = today();
     const selection = await useFolder(target, { reopen: true, date });
     await displaySelectedFolder(selection, date);
-    setStatus('home-status', '「' + target.name + '」에 복사한 메모, 답장, 펫 기록을 확인했습니다.'
-      + (selection.remembered ? '' : ' 다음 실행 때 이 폴더를 다시 선택해 주세요.'));
+    setStatus('home-status', '「' + target.name + t('」에 복사한 메모, 답장, 펫 기록을 확인했습니다.')
+      + (selection.remembered ? '' : t(' 다음 실행 때 이 폴더를 다시 선택해 주세요.')));
     element('journal').scrollIntoView();
     element('memo-input').focus({ preventScroll: true });
   } catch (error) {
-    if (expected === viewGeneration) setStatus('vault-copy-status', '복사를 마치지 못했습니다. ' + error.message);
+    if (expected === viewGeneration) setStatus('vault-copy-status', t('복사를 마치지 못했습니다. ') + error.message);
   } finally {
     button.disabled = element('vault-copy-cancel').disabled = false;
   }
@@ -1692,8 +1714,8 @@ element('grant-file-access').addEventListener('click', async event => {
     const remaining = await reconnectFolder();
     await refresh();
     setStatus('home-status', remaining > 0
-      ? '파일 ' + remaining + '개가 아직 권한을 기다립니다. 「파일 권한 다시 허용」을 한 번 더 눌러 주세요.'
-      : '연결한 파일의 권한을 다시 허용했습니다.');
+      ? t('파일 ') + remaining + t('개가 아직 권한을 기다립니다. 「파일 권한 다시 허용」을 한 번 더 눌러 주세요.')
+      : t('연결한 파일의 권한을 다시 허용했습니다.'));
   } catch (error) { setStatus('home-status', error.message); }
   finally { button.disabled = false; }
 });
@@ -1728,7 +1750,7 @@ element('lock-vault').addEventListener('click', async () => {
   try {
     await lockVault();
   } catch {
-    setStatus('unlock-status', '잠금 상태를 저장하지 못했습니다. 열린 메모고치 탭을 모두 닫아 주세요.');
+    setStatus('unlock-status', t('잠금 상태를 저장하지 못했습니다. 열린 메모고치 탭을 모두 닫아 주세요.'));
   } finally {
     announce('security');
     lockPending = false;
@@ -1754,7 +1776,7 @@ element('unlock-form').addEventListener('submit', async (event) => {
     if (workspaceReady && !lastEditor) document.querySelector('.writing .legacy-writing button').focus();
   } catch (error) {
     if (expected === viewGeneration) {
-      setStatus('unlock-status', error.message || '저장소를 열지 못했습니다.');
+      setStatus('unlock-status', error.message || t('저장소를 열지 못했습니다.'));
       input.focus();
     }
   } finally {

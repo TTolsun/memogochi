@@ -1,0 +1,16 @@
+“Next time, get off the bus one stop early and walk home.”
+
+Open that memo a few days later and write back. “I tried it today. I found a tiny bakery on the way home.”
+
+Memogochi keeps your original note and your replies together. Write a quick memo with Enter, add a line with Shift+Enter, or search across memos, replies and file paths.
+
+Keep your files on your device
+Choose a folder to save new memos as Markdown and browse documents in subfolders. Or create a standalone vault file and link just the .md and .txt files you want. Edits to linked files are saved to the originals.
+
+Read notes and diagrams offline
+Preview Markdown, Mermaid and PlantUML in the journal. Switch to the source to edit it. Export password-protected backups and review changes before importing them.
+
+Meet your garden companion
+Hatch an egg, play catch and watch your pet grow. Sometimes it digs up an old memo for you to revisit. Discover 40 forms in the collection.
+
+Memogochi starts in English. Choose Korean on the opening screen or in Settings → Language. No account, ads or analytics. Your memos and replies stay on your device.

@@ -1,3 +1,4 @@
+import { t } from '../language.js';
 import { BACKUP_FORMAT, MAX_BACKUP_BYTES, requireNewPassword, encryptBackup, decryptBackup } from '../crypto.js';
 import { mergeImport, undoImport } from '../imports.js';
 import { backupSnapshot, validateBackup } from '../store.js';
@@ -13,15 +14,15 @@ export function bindBackupDialogs({ activeView, today, setStatus, announce, rend
   let preview;
   let undoToken;
 
-  const passwordPrompts = {
-    export: ['암호화 백업 내보내기', '이 파일을 복원할 때 사용할 비밀번호를 8~256자로 입력하세요.', true],
-    import: ['암호화 백업 열기', '이 백업을 만들 때 정한 비밀번호를 입력하세요.', false]
-  };
+  const passwordPrompts = () => ({
+    export: [t('암호화 백업 내보내기'), t('이 파일을 복원할 때 사용할 비밀번호를 8~256자로 입력하세요.'), true],
+    import: [t('암호화 백업 열기'), t('이 백업을 만들 때 정한 비밀번호를 입력하세요.'), false]
+  });
 
   function askPassword(action) {
     if (activeView() === undefined) return;
     passwordAction = action;
-    const [title, description, confirm] = passwordPrompts[action];
+    const [title, description, confirm] = passwordPrompts()[action];
     element('password-title').textContent = title;
     element('password-description').textContent = description;
     element('confirm-password-field').hidden = !confirm;
@@ -37,11 +38,11 @@ export function bindBackupDialogs({ activeView, today, setStatus, announce, rend
 
   function downloadBackup(backup) {
     const blob = new Blob([JSON.stringify(backup)], { type: 'application/json' });
-    if (blob.size > MAX_BACKUP_BYTES) throw new Error('백업이 가져오기 제한인 48 MiB를 넘습니다.');
+    if (blob.size > MAX_BACKUP_BYTES) throw new Error(t('백업이 가져오기 제한인 48 MiB를 넘습니다.'));
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = '메모고치-' + today() + '.json';
+    link.download = t('메모고치-') + today() + '.json';
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
@@ -59,21 +60,21 @@ export function bindBackupDialogs({ activeView, today, setStatus, announce, rend
     const summary = next.summary;
     const list = document.createElement('dl');
     for (const [label, field] of [
-      ['추가할 메모', 'newMemos'], ['바뀔 원문', 'updatedMemos'], ['새 답장', 'newReplies'],
-      ['입간판 기록', 'daily'], ['충돌', 'conflicts']
+      [t('추가할 메모'), 'newMemos'], [t('바뀔 원문'), 'updatedMemos'], [t('새 답장'), 'newReplies'],
+      [t('입간판 기록'), 'daily'], [t('충돌'), 'conflicts']
     ]) {
       const term = document.createElement('dt');
       term.textContent = label;
       const value = document.createElement('dd');
-      value.textContent = summary[field] + '개';
+      value.textContent = summary[field] + t('개');
       list.append(term, value);
     }
-    for (const [key, label] of [['shop', '책방 운영 기록'], ['business', '가구 배치와 단골 기록'], ['pet', '펫 돌봄과 도감 기록']]) {
+    for (const [key, label] of [['shop', t('책방 운영 기록')], ['business', t('가구 배치와 단골 기록')], ['pet', t('펫 돌봄과 도감 기록')]]) {
       if (!next.backup[key]) continue;
       const term = document.createElement('dt');
       term.textContent = label;
       const value = document.createElement('dd');
-      value.textContent = key === 'pet' ? (summary.pet || '현재 기록 유지') : (summary[key] ? '복원' : '현재 기록 유지');
+      value.textContent = key === 'pet' ? (summary.pet || t('현재 기록 유지')) : (summary[key] ? t('복원') : t('현재 기록 유지'));
       list.append(term, value);
     }
     const reasons = document.createElement('ul');
@@ -126,15 +127,15 @@ export function bindBackupDialogs({ activeView, today, setStatus, announce, rend
         return;
       }
     }
-    if (passwordPrompts[action][2] && password !== element('backup-password-confirm').value) {
-      setStatus('password-status', '비밀번호 확인이 일치하지 않습니다.');
+    if (passwordPrompts()[action][2] && password !== element('backup-password-confirm').value) {
+      setStatus('password-status', t('비밀번호 확인이 일치하지 않습니다.'));
       return;
     }
     const envelope = backupEnvelope;
     element('backup-password-form').reset();
     button.disabled = true;
     element('backup-password-cancel').disabled = true;
-    setStatus('password-status', '처리 중입니다.');
+    setStatus('password-status', t('처리 중입니다.'));
     try {
       if (action === 'export') {
         const result = await readPayload();
@@ -145,7 +146,7 @@ export function bindBackupDialogs({ activeView, today, setStatus, announce, rend
         rejectStaleView(expected);
         downloadBackup(backup);
         passwordDialog.close();
-        setStatus('settings-status', '암호화 백업을 내보냈어요.');
+        setStatus('settings-status', t('암호화 백업을 내보냈어요.'));
       } else if (action === 'import') {
         const backup = validateBackup(await decryptBackup(envelope, password));
         const next = await createPreview(backup, expected);
@@ -153,7 +154,7 @@ export function bindBackupDialogs({ activeView, today, setStatus, announce, rend
         showPreview(next);
       }
     } catch (error) {
-      if (expected === activeView()) setStatus('password-status', error.message || '요청을 처리하지 못했습니다.');
+      if (expected === activeView()) setStatus('password-status', error.message || t('요청을 처리하지 못했습니다.'));
     } finally {
       button.disabled = false;
       element('backup-password-cancel').disabled = false;
@@ -170,7 +171,7 @@ export function bindBackupDialogs({ activeView, today, setStatus, announce, rend
     if (expected === undefined || !file) return;
     if (file.size > MAX_BACKUP_BYTES) {
       input.value = '';
-      setStatus('settings-status', '48 MiB 이하의 백업 파일을 선택해 주세요.');
+      setStatus('settings-status', t('48 MiB 이하의 백업 파일을 선택해 주세요.'));
       return;
     }
     const button = element('choose-backup');
@@ -180,7 +181,7 @@ export function bindBackupDialogs({ activeView, today, setStatus, announce, rend
       try {
         parsed = JSON.parse(await file.text());
       } catch {
-        throw new Error('JSON 파일을 읽지 못했습니다. 메모고치 백업 파일을 선택해 주세요.');
+        throw new Error(t('JSON 파일을 읽지 못했습니다. 메모고치 백업 파일을 선택해 주세요.'));
       }
       rejectStaleView(expected);
       if (parsed?.format === BACKUP_FORMAT) {
@@ -190,7 +191,7 @@ export function bindBackupDialogs({ activeView, today, setStatus, announce, rend
         showPreview(await createPreview(validateBackup(parsed), expected));
       }
     } catch (error) {
-      if (expected === activeView()) setStatus('settings-status', error.message || '백업을 읽지 못했습니다.');
+      if (expected === activeView()) setStatus('settings-status', error.message || t('백업을 읽지 못했습니다.'));
     } finally {
       input.value = '';
       button.disabled = false;
@@ -231,15 +232,15 @@ export function bindBackupDialogs({ activeView, today, setStatus, announce, rend
       rejectStaleView(expected);
       if (revised) {
         showPreview(revised);
-        setStatus('import-status', '미리보기 이후 저장된 기록이 바뀌었습니다. 다시 확인해 주세요.');
+        setStatus('import-status', t('미리보기 이후 저장된 기록이 바뀌었습니다. 다시 확인해 주세요.'));
         return;
       }
       previewDialog.close();
       renderResult(result, date);
       if (imported) announce('changed');
-      setStatus('settings-status', imported ? '백업을 가져왔어요.' : '추가하거나 바꿀 기록이 없습니다.');
+      setStatus('settings-status', imported ? t('백업을 가져왔어요.') : t('추가하거나 바꿀 기록이 없습니다.'));
     } catch (error) {
-      if (expected === activeView()) setStatus('import-status', error.message || '가져오지 못했습니다. 기존 기록은 그대로입니다.');
+      if (expected === activeView()) setStatus('import-status', error.message || t('가져오지 못했습니다. 기존 기록은 그대로입니다.'));
     } finally {
       button.disabled = false;
       element('import-cancel').disabled = false;
@@ -269,7 +270,7 @@ export function bindBackupDialogs({ activeView, today, setStatus, announce, rend
     element('undo-cancel').disabled = true;
     try {
       const result = await readPayload((draft, payload) => {
-        if (payload.undo?.token !== token) throw new Error('다른 탭에서 가져오기 기록이 바뀌었습니다. 다시 확인해 주세요.');
+        if (payload.undo?.token !== token) throw new Error(t('다른 탭에서 가져오기 기록이 바뀌었습니다. 다시 확인해 주세요.'));
         summary = undoImport(draft, payload.undo, date);
         payload.undo = null;
       });
@@ -277,14 +278,14 @@ export function bindBackupDialogs({ activeView, today, setStatus, announce, rend
       undoDialog.close();
       renderResult(result, date);
       announce('changed');
-      let message = '가져오기를 되돌렸어요. 제거한 메모 ' + summary.memos + '개, 복원한 원문 '
-        + summary.originals + '개, 제거한 답장 ' + summary.replies + '개.';
-      if (summary.pet) message += ' 펫 기록도 가져오기 전으로 돌아갔어요.';
-      setStatus('undo-result', summary.conflicts ? message + ' 충돌 ' + summary.conflicts + '건. ' + summary.reasons.join(' ') : message);
+      let message = t('가져오기를 되돌렸어요. 제거한 메모 ') + summary.memos + t('개, 복원한 원문 ')
+        + summary.originals + t('개, 제거한 답장 ') + summary.replies + t('개.');
+      if (summary.pet) message += t(' 펫 기록도 가져오기 전으로 돌아갔어요.');
+      setStatus('undo-result', summary.conflicts ? message + t(' 충돌 ') + summary.conflicts + t('건. ') + summary.reasons.join(' ') : message);
     } catch (error) {
       if (expected === activeView()) {
         undoDialog.close();
-        setStatus('undo-result', error.message || '가져오기를 되돌리지 못했습니다.');
+        setStatus('undo-result', error.message || t('가져오기를 되돌리지 못했습니다.'));
       }
     } finally {
       button.disabled = false;

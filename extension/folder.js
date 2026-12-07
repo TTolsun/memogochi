@@ -1,3 +1,4 @@
+import { t } from './language.js';
 export const VAULT_FILE = 'jjokmun-vault.json';
 // Undefined outside the extension and the desktop app (Node tests); then files are written without a version stamp.
 export const APP_VERSION = globalThis.chrome?.runtime?.getManifest?.().version ?? globalThis.memogochiNative?.version;
@@ -20,8 +21,8 @@ function newerThanApp(version) {
 // Older releases reject data that newer ones write, so name the version gap when the file records it.
 export function unreadableVaultMessage(record, fallback) {
   if (newerThanApp(record?.appVersion)) {
-    return '이 저장 파일은 메모고치 ' + record.appVersion + '에서 저장되었습니다. 현재 버전은 ' + APP_VERSION
-      + '입니다. 메모고치를 업데이트한 뒤 다시 열어 주세요.';
+    return t('이 저장 파일은 메모고치 ') + record.appVersion + t('에서 저장되었습니다. 현재 버전은 ') + APP_VERSION
+      + t('입니다. 메모고치를 업데이트한 뒤 다시 열어 주세요.');
   }
   return fallback;
 }
@@ -35,19 +36,19 @@ export async function readVaultFile(directory, optional = false, allowPendingCop
     const record = JSON.parse(await file.text());
     if (record?.format === COPY_FORMAT) {
       if (allowPendingCopy) return record;
-      throw new Error('이 폴더는 아직 복사 중입니다. 기존 암호화 저장소를 열고 같은 대상 폴더를 다시 선택해 주세요.');
+      throw new Error(t('이 폴더는 아직 복사 중입니다. 기존 암호화 저장소를 열고 같은 대상 폴더를 다시 선택해 주세요.'));
     }
     if (record?.format !== 2 || !Number.isSafeInteger(record.revision) || !Number.isSafeInteger(record.epoch)
       || !(record.mode === 'plain' && Array.isArray(record.payload?.state?.memos) && Array.isArray(record.payload?.state?.daily)
         && Array.isArray(record.payload?.state?.props) || record.mode === 'encrypted' && typeof record.salt === 'string'
         && typeof record.iv === 'string' && typeof record.ciphertext === 'string')) {
-      throw new Error(unreadableVaultMessage(record, '메모고치 저장 파일의 형식을 확인해 주세요.'));
+      throw new Error(unreadableVaultMessage(record, t('메모고치 저장 파일의 형식을 확인해 주세요.')));
     }
     return record;
   } catch (error) {
     if (optional && error.name === 'NotFoundError') return null;
-    if (error.name === 'NotAllowedError') throw new FolderAccessError('메모를 열려면 저장 폴더 접근을 다시 허용해 주세요.');
-    if (error.name === 'NotFoundError') throw new FolderAccessError('선택한 폴더에서 ' + VAULT_FILE + ' 파일을 찾을 수 없습니다.');
+    if (error.name === 'NotAllowedError') throw new FolderAccessError(t('메모를 열려면 저장 폴더 접근을 다시 허용해 주세요.'));
+    if (error.name === 'NotFoundError') throw new FolderAccessError(t('선택한 폴더에서 ') + VAULT_FILE + t(' 파일을 찾을 수 없습니다.'));
     throw error;
   }
 }
@@ -55,7 +56,7 @@ export async function readVaultFile(directory, optional = false, allowPendingCop
 // Returns the written JSON text, which includes the appVersion stamp.
 export async function writeVaultFile(directory, record, create = false) {
   const text = JSON.stringify(APP_VERSION ? { ...record, appVersion: APP_VERSION } : record);
-  const replaced = () => new Error('선택한 폴더에 저장 파일이 생겼습니다. 폴더를 다시 선택해 주세요.');
+  const replaced = () => new Error(t('선택한 폴더에 저장 파일이 생겼습니다. 폴더를 다시 선택해 주세요.'));
   if (create) {
     const existing = await directory.getFileHandle(VAULT_FILE).catch(error => {
       if (error.name !== 'NotFoundError') throw error;

@@ -1,9 +1,16 @@
+import { t, onLanguage, language } from '../language.js';
 import { PET_FORM_DETAILS } from '../pet.js';
 import { element } from './dom.js';
 import { FAMILY_NAMES } from './pet-family-motion.js';
 
-const GROUP_NAMES = { egg: '알', ...FAMILY_NAMES };
-export const STAGE_NAMES = ['알', '아기', '첫 번째 진화', '두 번째 진화'];
+let GROUP_NAMES;
+onLanguage(() => {
+  GROUP_NAMES = { egg: t('알'), ...FAMILY_NAMES };
+});
+export let STAGE_NAMES;
+onLanguage(() => {
+  STAGE_NAMES = [t('알'), t('아기'), t('첫 번째 진화'), t('두 번째 진화')];
+});
 const forms = Object.keys(PET_FORM_DETAILS);
 
 function groupOf(form) {
@@ -19,7 +26,7 @@ function growthForms(form) {
 }
 
 export function familyPath(form, discovered) {
-  return growthForms(form).map(key => !discovered || discovered.includes(key) ? PET_FORM_DETAILS[key].name : '미발견').join(' → ');
+  return growthForms(form).map(key => !discovered || discovered.includes(key) ? PET_FORM_DETAILS[key].name : t('미발견')).join(' → ');
 }
 
 function node(tag, className, text) {
@@ -42,10 +49,10 @@ function entry(form, current, discovered, cherished) {
   card.dataset.discoveredForm = form;
   const copy = document.createElement('div');
   const title = node('h4', 'collection-name', details.name);
-  if (form === current) title.append(node('span', 'collection-current', '돌보는 중'));
+  if (form === current) title.append(node('span', 'collection-current', t('돌보는 중')));
   if (cherished.includes(form)) {
     card.dataset.cherished = 'true';
-    title.append(node('span', 'collection-cherished', '✦ 정성'));
+    title.append(node('span', 'collection-cherished', t('✦ 정성')));
   }
   copy.append(title);
   if (details.stage > 1) {
@@ -82,7 +89,7 @@ export function bindPetCollection() {
     }
     book.replaceChildren();
     if (!discovered.length) {
-      book.append(node('p', 'collection-empty', '정원에서 알을 데려오면 첫 모습이 도감에 기록돼요.'));
+      book.append(node('p', 'collection-empty', t('정원에서 알을 데려오면 첫 모습이 도감에 기록돼요.')));
       return;
     }
     const family = forms.filter(form => groupOf(form) === selected);
@@ -92,19 +99,19 @@ export function bindPetCollection() {
       const seen = members.filter(form => discovered.includes(form));
       const section = document.createElement('section');
       const heading = node('h3', 'collection-stage', label);
-      heading.append(node('span', 'collection-stage-count', `${seen.length} / ${members.length} 발견`));
+      heading.append(node('span', 'collection-stage-count', t`${seen.length} / ${members.length} 발견`));
       section.append(heading);
       if (seen.length) {
         const list = document.createElement('ul');
         list.append(...seen.map(form => entry(form, current, discovered, cherished)));
         section.append(list);
       } else {
-        section.append(node('p', 'collection-unseen', '아직 만나지 못한 모습이에요.'));
+        section.append(node('p', 'collection-unseen', t('아직 만나지 못한 모습이에요.')));
       }
       book.append(section);
     }
     if (selected === 'egg' && discovered.length === 1) {
-      book.append(node('p', 'collection-tip', '알이 부화하면 아기 펫의 계열이 도감에 나타나요.'));
+      book.append(node('p', 'collection-tip', t('알이 부화하면 아기 펫의 계열이 도감에 나타나요.')));
     }
   }
 
@@ -135,7 +142,7 @@ export function bindPetCollection() {
   });
 
   function update(nextDiscovered, activeForm, nextCherished = []) {
-    const key = [activeForm, ...nextDiscovered, '/', ...nextCherished].join('|');
+    const key = [language, activeForm, ...nextDiscovered, '/', ...nextCherished].join('|');
     if (key === lastKey) return;
     lastKey = key;
     const followingCurrent = selected === groupOf(current);
@@ -144,14 +151,17 @@ export function bindPetCollection() {
     cherished = nextCherished;
     const groups = new Set(discovered.map(groupOf));
     const total = forms.length;
-    const count = `${discovered.length} / ${total} 발견`;
+    const count = t`${discovered.length} / ${total} 발견`;
     element('pet-collection-count').textContent = count;
-    element('pet-discovery-total').textContent = `전체 ${total}종 중 ${discovered.length}종 발견`
-      + (cherished.length ? ` · 정성 ${cherished.length}종` : '');
+    element('pet-discovery-total').textContent = t`전체 ${total}종 중 ${discovered.length}종 발견`
+      + (cherished.length ? t` · 정성 ${cherished.length}종` : '');
     progress.max = total;
     progress.value = discovered.length;
     filters.hidden = groups.size < 2;
-    for (const button of filters.children) button.hidden = !groups.has(button.dataset.group);
+    for (const button of filters.children) {
+      button.textContent = GROUP_NAMES[button.dataset.group];
+      button.hidden = !groups.has(button.dataset.group);
+    }
     if (guide.open) {
       if (followingCurrent || !groups.has(selected)) selected = groupOf(current);
       renderGroup();

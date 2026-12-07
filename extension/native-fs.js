@@ -1,3 +1,4 @@
+import { t } from './language.js';
 // Desktop storage: file and folder handles backed by the desktop app's native file system.
 // They implement the part of FileSystemHandle that vault.js, folder.js, documents.js,
 // vault-copy.js and file-set.js use, so the record format, Web Locks, scans and conflict checks
@@ -29,7 +30,7 @@ async function call(name, ...args) {
 function child(parent, name) {
   if (typeof name !== 'string' || !name || name === '.' || name === '..' || /[/\\\0]/.test(name)
     || (separator === '\\' && /[:*?"<>|]/.test(name))) {
-    throw new TypeError('올바르지 않은 파일 이름입니다: ' + name);
+    throw new TypeError(t('올바르지 않은 파일 이름입니다: ') + name);
   }
   return parent.endsWith(separator) ? parent + name : parent + separator + name;
 }
@@ -62,20 +63,20 @@ class NativeWritable {
   constructor(handle) { this.#handle = handle; }
 
   async write(data) {
-    if (this.#closed) throw new TypeError('이미 닫힌 파일입니다.');
+    if (this.#closed) throw new TypeError(t('이미 닫힌 파일입니다.'));
     if (data && typeof data === 'object' && 'type' in data && !(data instanceof Blob)) {
-      if (data.type !== 'write' || data.position !== undefined) throw new TypeError('지원하지 않는 쓰기 방식입니다.');
+      if (data.type !== 'write' || data.position !== undefined) throw new TypeError(t('지원하지 않는 쓰기 방식입니다.'));
       data = data.data;
     }
     if (typeof data === 'string') this.#chunks.push(new TextEncoder().encode(data));
     else if (data instanceof Blob) this.#chunks.push(new Uint8Array(await data.arrayBuffer()));
     else if (data instanceof ArrayBuffer) this.#chunks.push(new Uint8Array(data.slice(0)));
     else if (ArrayBuffer.isView(data)) this.#chunks.push(new Uint8Array(data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength)));
-    else throw new TypeError('저장할 내용이 올바르지 않습니다.');
+    else throw new TypeError(t('저장할 내용이 올바르지 않습니다.'));
   }
 
   async close() {
-    if (this.#closed) throw new TypeError('이미 닫힌 파일입니다.');
+    if (this.#closed) throw new TypeError(t('이미 닫힌 파일입니다.'));
     this.#closed = true;
     const bytes = new Uint8Array(await new Blob(this.#chunks).arrayBuffer());
     const path = this.#handle.nativePath;
@@ -168,7 +169,7 @@ export function reviveHandles(value, seen = new Set()) {
 }
 
 function cancelled() {
-  return new DOMException('선택을 취소했습니다.', 'AbortError');
+  return new DOMException(t('선택을 취소했습니다.'), 'AbortError');
 }
 
 if (bridge) {

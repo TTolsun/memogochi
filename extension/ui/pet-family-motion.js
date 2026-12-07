@@ -1,6 +1,10 @@
+import { t, onLanguage } from '../language.js';
 import { PET_FORM_DETAILS } from '../pet.js';
 
-export const FAMILY_NAMES = { fire: '불 강아지', water: '물 고양이', grass: '풀 햄스터' };
+export let FAMILY_NAMES;
+onLanguage(() => {
+  FAMILY_NAMES = { fire: t('불 강아지'), water: t('물 고양이'), grass: t('풀 햄스터') };
+});
 const ACTIONS = { play: 'play', explore: 'explore', affection: 'pet' };
 const MOVEMENTS = {
   water: { play: 'water-ripple', explore: 'water-glide', affection: 'water-curl' },

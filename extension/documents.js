@@ -1,3 +1,4 @@
+import { t, onLanguage } from './language.js';
 import { MAX_VAULT_BYTES } from './crypto.js';
 import { scanFiles } from './folder.js';
 import { readDocumentHandle, rememberDocumentHandles } from './last-folder.js';
@@ -16,7 +17,7 @@ const inventories = new WeakMap();
 const inventoryEpochs = new WeakMap();
 
 export class DocumentConflictError extends Error {
-  constructor(message = '파일이 다른 곳에서 바뀌었습니다. 현재 내용을 확인한 뒤 다시 저장해 주세요.') {
+  constructor(message = t('파일이 다른 곳에서 바뀌었습니다. 현재 내용을 확인한 뒤 다시 저장해 주세요.')) {
     super(message);
   }
 }
@@ -43,7 +44,7 @@ export function detectFormat(text) {
 }
 
 export function checkMemoSize(text) {
-  if (encoder.encode(text).length > MAX_DOCUMENT_BYTES) throw new DocumentWriteError('새로 쓰거나 수정하는 메모는 4 MiB까지 저장할 수 있습니다.');
+  if (encoder.encode(text).length > MAX_DOCUMENT_BYTES) throw new DocumentWriteError(t('새로 쓰거나 수정하는 메모는 4 MiB까지 저장할 수 있습니다.'));
 }
 
 export function memoFormat(memo) {
@@ -108,8 +109,8 @@ export function encodeCp949(text) {
     }
     const pair = table.get(char);
     if (pair === undefined) {
-      throw new DocumentWriteError('이 파일은 CP949(ANSI) 인코딩이라 「' + char + '」 문자를 저장할 수 없습니다. '
-        + '그 문자를 빼거나, 메모장에서 파일을 UTF-8로 다시 저장한 뒤 수정해 주세요.');
+      throw new DocumentWriteError(t('이 파일은 CP949(ANSI) 인코딩이라 「') + char + t('」 문자를 저장할 수 없습니다. ')
+        + t('그 문자를 빼거나, 메모장에서 파일을 UTF-8로 다시 저장한 뒤 수정해 주세요.'));
     }
     bytes.push(pair >> 8, pair & 255);
   }
@@ -142,17 +143,20 @@ async function inspect(handle, cached, limit) {
   return file.reason ? null : file;
 }
 
-export const unreadableReasons = {
-  size: '4 MiB보다 커서 읽지 않았습니다.',
-  binary: '텍스트가 아닌 내용(널 문자)이 들어 있습니다.',
-  encoding: 'UTF-8, UTF-16, CP949(ANSI) 중 어느 인코딩으로도 읽을 수 없습니다.',
-  access: '파일을 읽을 권한이 없거나 다른 프로그램이 사용 중입니다.',
-  linked: '이미 연결한 파일입니다.',
-  folder: '폴더를 열 수 없어서 그 안의 문서를 읽지 못했습니다.',
-  duplicate: '같은 내용의 파일이 이미 저장 폴더에 있습니다.',
-  format: '.md, .txt, .puml, .mmd 파일만 불러올 수 있습니다.',
-  write: '저장 폴더에 파일을 쓰지 못했습니다.'
-};
+export let unreadableReasons;
+onLanguage(() => {
+  unreadableReasons = {
+    size: t('4 MiB보다 커서 읽지 않았습니다.'),
+    binary: t('텍스트가 아닌 내용(널 문자)이 들어 있습니다.'),
+    encoding: t('UTF-8, UTF-16, CP949(ANSI) 중 어느 인코딩으로도 읽을 수 없습니다.'),
+    access: t('파일을 읽을 권한이 없거나 다른 프로그램이 사용 중입니다.'),
+    linked: t('이미 연결한 파일입니다.'),
+    folder: t('폴더를 열 수 없어서 그 안의 문서를 읽지 못했습니다.'),
+    duplicate: t('같은 내용의 파일이 이미 저장 폴더에 있습니다.'),
+    format: t('.md, .txt, .puml, .mmd 파일만 불러올 수 있습니다.'),
+    write: t('저장 폴더에 파일을 쓰지 못했습니다.')
+  };
+});
 
 // The documents that the last folder scan could not read, so the UI can say why they are missing.
 export function unreadableDocuments(directory) {
@@ -351,7 +355,7 @@ export async function openDocuments(directory, payload, force = true, revision) 
 }
 
 async function prepareBody(text, before) {
-  if (text.includes('\0')) throw new DocumentWriteError('널 문자는 파일에 저장할 수 없습니다.');
+  if (text.includes('\0')) throw new DocumentWriteError(t('널 문자는 파일에 저장할 수 없습니다.'));
   if (before?.text.includes('\r\n') && !before.text.replaceAll('\r\n', '').includes('\n')) {
     text = text.replace(/\r?\n/g, '\r\n');
   }
@@ -364,7 +368,7 @@ async function prepareBody(text, before) {
     view.setUint16(0, 0xfeff, littleEndian);
     for (let index = 0; index < text.length; index++) view.setUint16(2 + 2 * index, text.charCodeAt(index), littleEndian);
   } else bytes = encoder.encode((before?.bom ? '\uFEFF' : '') + text);
-  if (bytes.length > MAX_DOCUMENT_BYTES) throw new DocumentWriteError('파일은 4MiB까지 저장할 수 있습니다.');
+  if (bytes.length > MAX_DOCUMENT_BYTES) throw new DocumentWriteError(t('파일은 4MiB까지 저장할 수 있습니다.'));
   return { hash: await digest(bytes), text, bytes };
 }
 
@@ -374,7 +378,7 @@ async function writeDocument(handle, bytes, before) {
     try { writer = await handle.createWritable({ mode: 'exclusive' }); }
     catch (error) {
       if (error.name !== 'NotAllowedError') throw error;
-      throw new DocumentWriteError('이 파일에 저장하려면 쓰기 권한이 필요합니다. 「파일 권한 다시 허용」을 누른 뒤 다시 저장해 주세요.');
+      throw new DocumentWriteError(t('이 파일에 저장하려면 쓰기 권한이 필요합니다. 「파일 권한 다시 허용」을 누른 뒤 다시 저장해 주세요.'));
     }
     const current = await inspect(handle, undefined, MAX_VAULT_BYTES + 3);
     if (!current || current.hash !== before.hash || current.time !== before.time) throw new DocumentConflictError();
@@ -407,7 +411,7 @@ export function persistentDocuments(payload) {
 export function relinkInPayload(payload, documents, id, path) {
   const missing = payload.state.memos.find(memo => memo.id === id && memo.documentMissing);
   const candidate = payload.state.memos.find(memo => memo.documentPath === path && memo.documentRelinkable);
-  if (!missing || !candidate) throw new DocumentConflictError('다시 연결할 파일을 찾을 수 없습니다.');
+  if (!missing || !candidate) throw new DocumentConflictError(t('다시 연결할 파일을 찾을 수 없습니다.'));
   const file = documents.linked.get(candidate.id);
   delete documents.bindings[candidate.id];
   documents.linked.delete(candidate.id);
@@ -424,10 +428,10 @@ export function relinkInPayload(payload, documents, id, path) {
 
 function newDocumentPath(text, format = 'markdown') {
   // A diagram's first line is its @start or header keyword, which says nothing about the content.
-  const title = format === 'plantuml' || format === 'mermaid' ? '다이어그램' : text.trimStart().split(/\r?\n/, 1)[0]
+  const title = format === 'plantuml' || format === 'mermaid' ? t('다이어그램') : text.trimStart().split(/\r?\n/, 1)[0]
     .replace(/[<>:"/\\|?*.\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim();
   const extension = extensions[format] ?? 'md';
-  return `${Array.from(title).slice(0, 48).join('').trim() || '메모'}-${crypto.randomUUID().slice(0, 8)}.${extension}`;
+  return `${Array.from(title).slice(0, 48).join('').trim() || t('메모')}-${crypto.randomUUID().slice(0, 8)}.${extension}`;
 }
 
 async function assertPathAvailable(directory, path) {
@@ -437,7 +441,7 @@ async function assertPathAvailable(directory, path) {
     if (error.name === 'NotFoundError') return;
     if (error.name !== 'TypeMismatchError') throw error;
   }
-  throw new DocumentConflictError('같은 이름의 파일이 이미 있습니다. 다시 저장해 주세요.');
+  throw new DocumentConflictError(t('같은 이름의 파일이 이미 있습니다. 다시 저장해 주세요.'));
 }
 
 async function createDocument(directory, file, id, documents) {
@@ -564,9 +568,9 @@ export async function prepareDocuments(directory, payload, documents, before, cr
     let file = documents.linked.get(memo.id);
     if (previous && Object.hasOwn(documents.bindings, memo.id)) {
       if (memo.text === previous.text) continue;
-      if (!file) throw new DocumentConflictError('파일을 찾을 수 없습니다. 원문을 새 파일로 저장하지 않았습니다.');
+      if (!file) throw new DocumentConflictError(t('파일을 찾을 수 없습니다. 원문을 새 파일로 저장하지 않았습니다.'));
     } else if (previous || !createFiles) continue;
-    if (write) throw new Error('파일로 저장한 메모는 한 번에 하나씩 바꿀 수 있습니다.');
+    if (write) throw new Error(t('파일로 저장한 메모는 한 번에 하나씩 바꿀 수 있습니다.'));
     const body = await prepareBody(memo.text, file);
     const path = file?.path ?? newDocumentPath(memo.text, memo.documentFormat);
     if (!file) await assertPathAvailable(directory, path);

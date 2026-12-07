@@ -1,0 +1,14 @@
+{
+  "name": {
+    "message": "메모고치 · 그때의 나에게 답장하는 메모장"
+  },
+  "shortName": {
+    "message": "메모고치"
+  },
+  "description": {
+    "message": "지난 메모를 열어 그때의 나에게 답장을 씁니다. 내 폴더에서 Markdown과 PlantUML·Mermaid 도표를 읽고, 메모장 곁의 작은 펫을 돌보세요."
+  },
+  "open": {
+    "message": "메모고치 열기"
+  }
+}

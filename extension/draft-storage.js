@@ -1,3 +1,4 @@
+import { t } from './language.js';
 import { VAULT_FILE } from './folder.js';
 import { reviveHandles } from './native-fs.js';
 
@@ -74,5 +75,5 @@ export async function openDraftStorage(directory, mode, codec) {
       };
     } catch (error) { release(); throw error; }
   }
-  throw new Error('초안 보관함을 열 수 없습니다.');
+  throw new Error(t('초안 보관함을 열 수 없습니다.'));
 }

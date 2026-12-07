@@ -1,3 +1,4 @@
+import { t } from '../language.js';
 import { VAULT_FILE, scanFiles } from '../folder.js';
 import { element } from './dom.js';
 import { bindDocumentPreview } from './document-preview.js';
@@ -39,7 +40,7 @@ export function bindFolderFiles({ canOpenMemo, openMemo }) {
     clearPreview();
     const expected = previewId;
     element('file-title').textContent = entry.path;
-    element('file-info').textContent = '파일을 여는 중입니다.';
+    element('file-info').textContent = t('파일을 여는 중입니다.');
     openInJournal.hidden = !canOpenMemo(entry.path);
     openInJournal.onclick = () => {
       preview.close();
@@ -61,15 +62,15 @@ export function bindFolderFiles({ canOpenMemo, openMemo }) {
         const decoded = decodeText(bytes, { stream: partial });
         if (!decoded.text.includes('\0')) ({ text: content, encoding } = decoded);
       } catch {}
-      element('file-info').textContent = file.size.toLocaleString('ko-KR') + '바이트 · ' +
-        (content === undefined ? '원본 파일을 저장해서 열 수 있습니다.' : (partial ? '앞부분 128 KiB 미리보기' : '전체 내용')
+      element('file-info').textContent = file.size.toLocaleString('ko-KR') + t('바이트 · ') +
+        (content === undefined ? t('원본 파일을 저장해서 열 수 있습니다.') : (partial ? t('앞부분 128 KiB 미리보기') : t('전체 내용'))
           + (encoding === 'utf-8' ? '' : ' · ' + encodingLabels[encoding]));
       element('file-content').textContent = content ?? '';
       if (renderable && content !== undefined) {
         documentPreview.update({ documentPath: entry.path, documentFormat: format, text: content });
       }
     } catch {
-      if (expected === previewId) element('file-info').textContent = '파일을 열 수 없습니다. 폴더를 새로고침해 주세요.';
+      if (expected === previewId) element('file-info').textContent = t('파일을 열 수 없습니다. 폴더를 새로고침해 주세요.');
     }
   }
 
@@ -87,8 +88,8 @@ export function bindFolderFiles({ canOpenMemo, openMemo }) {
     });
     list.replaceChildren(...rows);
     element('more-files').hidden = matches.length <= limit;
-    element('file-status').textContent = (query ? '검색 결과 ' : '파일 ') + matches.length + '개' +
-      (skipped ? ' · 접근할 수 없는 하위 폴더 ' + skipped + '개' : '');
+    element('file-status').textContent = (query ? t('검색 결과 ') : t('파일 ')) + matches.length + t('개') +
+      (skipped ? t(' · 접근할 수 없는 하위 폴더 ') + skipped + t('개') : '');
   }
 
   async function rescan() {
@@ -96,7 +97,7 @@ export function bindFolderFiles({ canOpenMemo, openMemo }) {
     if (!connection) return;
     scan = new AbortController();
     const { signal } = scan;
-    element('file-status').textContent = '하위 폴더를 읽는 중입니다.';
+    element('file-status').textContent = t('하위 폴더를 읽는 중입니다.');
     try {
       const result = await scanFiles(connection.directory, signal);
       if (signal.aborted) return;
@@ -104,7 +105,7 @@ export function bindFolderFiles({ canOpenMemo, openMemo }) {
       skipped = result.skipped.length;
       render();
     } catch {
-      if (!signal.aborted) element('file-status').textContent = '폴더를 읽지 못했습니다. 접근 권한을 확인해 주세요.';
+      if (!signal.aborted) element('file-status').textContent = t('폴더를 읽지 못했습니다. 접근 권한을 확인해 주세요.');
     }
   }
 
@@ -136,10 +137,13 @@ export function bindFolderFiles({ canOpenMemo, openMemo }) {
     list.children[firstNewIndex]?.firstElementChild.focus();
   });
   search.addEventListener('input', () => { limit = PAGE_SIZE; render(); });
-  const location = next => next.directory.fileSet ? next.directory.name + ' (저장 파일, 연결한 파일만 사용)' : next.directory.name + ' / ' + VAULT_FILE;
+  const location = next => next.directory.fileSet ? next.directory.name + t(' (저장 파일, 연결한 파일만 사용)') : next.directory.name + ' / ' + VAULT_FILE;
   return { reset, update(next) {
-    element('storage-location').textContent = next ? location(next) : '저장 폴더를 선택해 주세요.';
-    if (connection?.id === next?.id) return;
+    element('storage-location').textContent = next ? location(next) : t('저장 폴더를 선택해 주세요.');
+    if (connection?.id === next?.id) {
+      if (panel.open) render();
+      return;
+    }
     reset();
     connection = next;
     if (next) {

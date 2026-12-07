@@ -1,3 +1,4 @@
+import { t, onLanguage } from '../language.js';
 import { petView, applyPetAction, petEvolution, dominantPetHabit, cherishGoal, PET_FORM_DETAILS } from '../pet.js';
 import { element } from './dom.js';
 import { FINDS, rememberedFind } from '../pet-finds.js';
@@ -14,11 +15,14 @@ const FIRE_PUP_HABITS = {
   explore: { action: 'explore', reaction: 'sniff' },
   affection: { action: 'pet', reaction: 'nestle' }
 };
-const ACTIVE_HABITS = {
-  play: '자주 한 활동 · 공놀이',
-  explore: '자주 한 활동 · 정원 탐색',
-  affection: '자주 한 활동 · 쓰다듬기'
-};
+let ACTIVE_HABITS;
+onLanguage(() => {
+  ACTIVE_HABITS = {
+    play: t('자주 한 활동 · 공놀이'),
+    explore: t('자주 한 활동 · 정원 탐색'),
+    affection: t('자주 한 활동 · 쓰다듬기')
+  };
+});
 const FIRE_MOTIONS = {
   'fire-runner': ['play', 'look-back'],
   'fire-scout': ['explore', 'nose-first'],
@@ -58,17 +62,26 @@ const FIRE_PRECURSORS = {
     affection: 'nestle'
   }
 };
-const NEEDS = {
-  feed: '빈 그릇을 바라보고 있어요. 배가 고픈가 봐요.', play: '같이 놀고 싶어요.', clean: '정원을 청소해 주세요.',
-  sleep: '자꾸 눈을 비비네요. 졸린가 봐요.', heal: '몸이 아파요.', pet: '곁에서 돌봐 주세요.'
-};
-const ADULT_NEEDS = { feed: '배가 고파 보여요.', sleep: '기력이 떨어졌어요.' };
+let NEEDS;
+onLanguage(() => {
+  NEEDS = {
+    feed: t('빈 그릇을 바라보고 있어요. 배가 고픈가 봐요.'), play: t('같이 놀고 싶어요.'), clean: t('정원을 청소해 주세요.'),
+    sleep: t('자꾸 눈을 비비네요. 졸린가 봐요.'), heal: t('몸이 아파요.'), pet: t('곁에서 돌봐 주세요.')
+  };
+});
+let ADULT_NEEDS;
+onLanguage(() => {
+  ADULT_NEEDS = { feed: t('배가 고파 보여요.'), sleep: t('기력이 떨어졌어요.') };
+});
 const ADULT_NEED_SYMBOLS = { feed: '🍎', sleep: '🌙', heal: '🩹', clean: '🧹', play: '🎾' };
-const WISHES = {
-  play: ['🎾', '오늘은 공놀이를 하고 싶어 해요.'],
-  explore: ['🍃', '오늘은 정원을 둘러보고 싶어 해요.'],
-  pet: ['💗', '오늘은 쓰다듬어 주길 바라요.']
-};
+let WISHES;
+onLanguage(() => {
+  WISHES = {
+    play: ['🎾', t('오늘은 공놀이를 하고 싶어 해요.')],
+    explore: ['🍃', t('오늘은 정원을 둘러보고 싶어 해요.')],
+    pet: ['💗', t('오늘은 쓰다듬어 주길 바라요.')]
+  };
+});
 
 function formName(form) {
   return PET_FORM_DETAILS[form]?.name;
@@ -89,17 +102,17 @@ function growthHint(pet) {
 function careHint(pet) {
   const goal = pet && cherishGoal(pet);
   if (!goal) return '';
-  return pet.care >= goal ? `정성 ${goal}/${goal} · 반짝일 준비 완료`
-    : `정성 ${pet.care}/${goal} · 바람을 들어주세요`;
+  return pet.care >= goal ? t`정성 ${goal}/${goal} · 반짝일 준비 완료`
+    : t`정성 ${pet.care}/${goal} · 바람을 들어주세요`;
 }
 
 function growthTime(pet, now) {
-  if (!Number.isFinite(pet?.nextGrowthAt)) return '완료';
+  if (!Number.isFinite(pet?.nextGrowthAt)) return t('완료');
   const remaining = Math.max(0, pet.nextGrowthAt - now);
-  if (remaining < 60000) return '1분 미만';
+  if (remaining < 60000) return t('1분 미만');
   const minutes = Math.ceil(remaining / 60000);
-  if (minutes >= 60) return `${Math.floor(minutes / 60)}시간${minutes % 60 ? ' ' + (minutes % 60) + '분' : ''} 남음`;
-  return `${minutes}분 남음`;
+  if (minutes >= 60) return t`${Math.floor(minutes / 60)}시간${minutes % 60 ? ' ' + (minutes % 60) + t('분') : ''} 남음`;
+  return t`${minutes}분 남음`;
 }
 
 export function bindPet(change, saveError, editorReturn) {
@@ -178,7 +191,7 @@ export function bindPet(change, saveError, editorReturn) {
     needSymbol.hidden = !needSymbol.textContent;
     const grave = element('pet-memorial');
     grave.hidden = !atGrave;
-    const name = atGrave ? formName(pet.memorial) + '의 무덤' : pet ? formName(form) : '낯선 알';
+    const name = atGrave ? formName(pet.memorial) + t('의 무덤') : pet ? formName(form) : t('낯선 알');
     grave.alt = atGrave ? name : '';
     offeredFind = !pet?.sleeping && rememberedFind(pet, now);
     const souvenir = element('pet-souvenir');
@@ -189,8 +202,8 @@ export function bindPet(change, saveError, editorReturn) {
       const item = FINDS[offeredFind.item];
       const art = `art/finds/${offeredFind.item}.png`;
       if (souvenir.getAttribute('src') !== art) souvenir.setAttribute('src', art);
-      const place = item.place === 'water' ? '물가' : '풀숲';
-      remember.textContent = `${offeredFind.when} ${place}에서 찾은 ${item.name} · 함께 보기`;
+      const place = item.place === 'water' ? t('물가') : t('풀숲');
+      remember.textContent = t`${offeredFind.when} ${place}에서 찾은 ${item.name} · 함께 보기`;
     } else {
       souvenir.removeAttribute('src');
       remember.textContent = '';
@@ -201,7 +214,7 @@ export function bindPet(change, saveError, editorReturn) {
     nextGrowth.textContent = [growthHint(pet), careHint(pet)].filter(Boolean).join('\n');
     nextGrowth.hidden = !nextGrowth.textContent;
     const condition = element('pet-condition');
-    condition.textContent = pet?.sleeping ? '잠들었어요.' : conditions || WISHES[pet?.wish]?.[1] || '';
+    condition.textContent = pet?.sleeping ? t('잠들었어요.') : conditions || WISHES[pet?.wish]?.[1] || '';
     if (pet?.away && greeted !== current.tickAt && !pending && !status.textContent) {
       greeted = current.tickAt;
       status.textContent = pet.away.text;
@@ -236,7 +249,7 @@ export function bindPet(change, saveError, editorReturn) {
     sprite.alt = name;
     spriteButton.disabled = !available.includes('pet');
     spriteButton.setAttribute('aria-disabled', String(Boolean(pending) || spriteButton.disabled));
-    spriteButton.setAttribute('aria-label', form === 'egg' ? '알 쓰다듬기' : name + ' 쓰다듬기');
+    spriteButton.setAttribute('aria-label', form === 'egg' ? t('알 쓰다듬기') : name + t(' 쓰다듬기'));
     element('pet-poop').hidden = !pet?.poop;
     element('pet-meters').hidden = !pet || atGrave;
     for (const [key, meter] of meters) {
@@ -330,8 +343,8 @@ export function bindPet(change, saveError, editorReturn) {
       return;
     }
     status.textContent = FAMILY_NAMES[PET_FORM_DETAILS[form]?.lineage] && FAMILY_NAMES[PET_FORM_DETAILS[previousForm]?.lineage]
-      ? `${formName(previousForm)}에서 ${formName(form)} 모습으로 ${cherished ? '반짝이며 ' : ''}자랐어요. `
-        + (cherished ? '정성껏 돌본 덕분에 도감에 정성 표시가 남았어요.' : '앞서 함께 지낸 날들은 그대로 이어져요.')
+      ? t`${formName(previousForm)}에서 ${formName(form)} 모습으로 ${cherished ? t('반짝이며 ') : ''}자랐어요. `
+        + (cherished ? t('정성껏 돌본 덕분에 도감에 정성 표시가 남았어요.') : t('앞서 함께 지낸 날들은 그대로 이어져요.'))
       : event;
     if (!document.hidden && device.isIdle()) showEffect('evolve');
   }
@@ -352,7 +365,7 @@ export function bindPet(change, saveError, editorReturn) {
         const now = Date.now();
         const playable = gameOwner && petView(state.pet, now);
         if (gameOwner && (playable?.form !== gameOwner.form || playable?.startedAt !== gameOwner.startedAt)) {
-          result = { changed: false, event: '펫 상태가 바뀌어 이번 공놀이를 기록하지 못했어요.' };
+          result = { changed: false, event: t('펫 상태가 바뀌어 이번 공놀이를 기록하지 못했어요.') };
           return false;
         }
         result = applyPetAction(state, action, now, roll === undefined ? undefined : () => roll, choice);
@@ -364,8 +377,8 @@ export function bindPet(change, saveError, editorReturn) {
       } else {
         if (result.changed) {
           const reactionText = gameOwner?.hits === 0
-            ? '공을 주워 와서 손등에 툭 밀어 줬어요. 한 번 더 던져 줄까요?' : result.event;
-          status.textContent = (result.wished ? '오늘의 바람을 들어줬어요. ' : '') + reactionText;
+            ? t('공을 주워 와서 손등에 툭 밀어 줬어요. 한 번 더 던져 줄까요?') : result.event;
+          status.textContent = (result.wished ? t('오늘의 바람을 들어줬어요. ') : '') + reactionText;
           const [habitAction, motion] = FIRE_MOTIONS[current?.form] || [];
           const next = action === 'explore' || action === 'pet'
             ? precursor(current?.form, action === 'pet' ? 'affection' : action) : undefined;
@@ -375,7 +388,7 @@ export function bindPet(change, saveError, editorReturn) {
           rest = { motion: action, preview: Boolean(next), form: current?.form };
           showEffect(action, next?.reaction || reaction, Boolean(next), cueAfterPlay, result.discovery);
         } else {
-          status.textContent = result.event || '펫 상태가 바뀌었어요. 지금 할 수 있는 행동을 골라 주세요.';
+          status.textContent = result.event || t('펫 상태가 바뀌었어요. 지금 할 수 있는 행동을 골라 주세요.');
         }
       }
     } catch (error) {

@@ -1,3 +1,4 @@
+import { t } from '../language.js';
 import { createTime, element, memoExcerpt } from './dom.js';
 
 const graphemes = new Intl.Segmenter('ko', { granularity: 'grapheme' });
@@ -115,11 +116,11 @@ export function renderArchive(memos, selectedId, openDetail) {
     text.className = 'archive-text';
     let excerpt = memoExcerpt(memo, 180);
     if (matchedText && !searchText(excerpt).includes(query)) excerpt = memo.text;
-    showMatchingText(text, memo.documentMissing ? '파일 연결 끊김' : excerpt || '빈 문서', query);
+    showMatchingText(text, memo.documentMissing ? t('파일 연결 끊김') : excerpt || t('빈 문서'), query);
     const meta = document.createElement('span');
     meta.className = 'archive-meta';
     meta.append(createTime(memo.createdOn));
-    if (memo.replies.length) meta.append(` · 답장 ${memo.replies.length}개`);
+    if (memo.replies.length) meta.append(t` · 답장 ${memo.replies.length}개`);
     row.append(text);
     if (path) {
       const location = document.createElement('span');
@@ -131,7 +132,7 @@ export function renderArchive(memos, selectedId, openDetail) {
     if (matchedReply) {
       const snippet = document.createElement('span');
       snippet.className = 'archive-snippet';
-      snippet.append('↳ 답장 ');
+      snippet.append(t('↳ 답장 '));
       const matchText = document.createElement('span');
       showMatchingText(matchText, matchedReply.text, query);
       snippet.append(matchText);
@@ -143,7 +144,7 @@ export function renderArchive(memos, selectedId, openDetail) {
   }
   list.scrollTop = scrollTop;
   if (focusedId) (focusTarget || searchControl()).focus({ preventScroll: true });
-  element('archive-status').textContent = list.childElementCount ? '' : query ? '검색 결과가 없습니다.' : '아직 남긴 메모가 없습니다.';
+  element('archive-status').textContent = list.childElementCount ? '' : query ? t('검색 결과가 없습니다.') : t('아직 남긴 메모가 없습니다.');
 }
 
 function openJournal() {

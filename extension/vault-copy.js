@@ -1,3 +1,4 @@
+import { t } from './language.js';
 import { validateBackup } from './store.js';
 import { digest, documentFormat, extensions, openDocuments, persistentDocuments } from './documents.js';
 import { COPY_FORMAT, readVaultFile, writeVaultFile } from './folder.js';
@@ -47,7 +48,7 @@ async function copyDocument(directory, path, bytes, hash) {
       await stream.abort();
       return;
     }
-    if (existing.size) throw new Error('대상의 ' + path + ' 내용이 달라졌습니다. 다른 빈 폴더를 선택해 주세요.');
+    if (existing.size) throw new Error(t('대상의 ') + path + t(' 내용이 달라졌습니다. 다른 빈 폴더를 선택해 주세요.'));
     await stream.write(bytes);
     await stream.close();
   } catch (error) {
@@ -60,16 +61,16 @@ async function verify(directory, record, expected) {
   await openDocuments(directory, record.payload, true);
   if (record.payload.state.memos.some(memo => memo.documentMissing)
     || JSON.stringify(validateBackup(record.payload.state, { local: true })) !== JSON.stringify(expected)) {
-    throw new Error('대상 폴더에서 다시 읽은 메모, 답장 또는 펫 기록이 원본과 다릅니다. 기존 암호화 저장소에서 다시 시도해 주세요.');
+    throw new Error(t('대상 폴더에서 다시 읽은 메모, 답장 또는 펫 기록이 원본과 다릅니다. 기존 암호화 저장소에서 다시 시도해 주세요.'));
   }
 }
 
 export async function copySnapshot(source, target, encrypted, payload, checkSession) {
   if (await target.queryPermission({ mode: 'readwrite' }) !== 'granted') {
-    throw new Error('대상 폴더의 읽기와 쓰기를 허용하고 다시 시도해 주세요.');
+    throw new Error(t('대상 폴더의 읽기와 쓰기를 허용하고 다시 시도해 주세요.'));
   }
   if (await source.resolve(target) !== null || await target.resolve(source.vault ?? source) !== null) {
-    throw new Error('원본 폴더와 겹치지 않는 별도 폴더를 선택해 주세요.');
+    throw new Error(t('원본 폴더와 겹치지 않는 별도 폴더를 선택해 주세요.'));
   }
   // A copy verifies the saved records even if the pet is due to evolve while documents are written.
   const state = validateBackup(payload.state, { local: true });
@@ -83,14 +84,14 @@ export async function copySnapshot(source, target, encrypted, payload, checkSess
   const existing = await readVaultFile(target, true, true);
   checkSession();
   if (existing) {
-    if (existing.copyFingerprint !== fingerprint) throw new Error('다른 기록이 있는 폴더입니다. 새 빈 폴더를 선택해 주세요.');
+    if (existing.copyFingerprint !== fingerprint) throw new Error(t('다른 기록이 있는 폴더입니다. 새 빈 폴더를 선택해 주세요.'));
     if (existing.mode === 'plain') {
       await verify(target, existing, state);
       return;
     }
-    if (existing.format !== COPY_FORMAT) throw new Error('빈 폴더를 선택해 주세요.');
+    if (existing.format !== COPY_FORMAT) throw new Error(t('빈 폴더를 선택해 주세요.'));
   } else {
-    if (!(await target.keys().next()).done) throw new Error('복사할 빈 폴더를 선택해 주세요.');
+    if (!(await target.keys().next()).done) throw new Error(t('복사할 빈 폴더를 선택해 주세요.'));
     await writeVaultFile(target, { format: COPY_FORMAT, copyFingerprint: fingerprint }, true);
   }
   for (const memo of state.memos) {
@@ -108,7 +109,7 @@ export async function copySnapshot(source, target, encrypted, payload, checkSess
   await verify(target, structuredClone(record), state);
   const checkpoint = await readVaultFile(target, false, true);
   if (checkpoint.format !== COPY_FORMAT || checkpoint.copyFingerprint !== fingerprint) {
-    throw new Error('복사 중 대상 저장 파일이 바뀌었습니다. 다른 빈 폴더를 선택해 주세요.');
+    throw new Error(t('복사 중 대상 저장 파일이 바뀌었습니다. 다른 빈 폴더를 선택해 주세요.'));
   }
   checkSession();
   await writeVaultFile(target, record);

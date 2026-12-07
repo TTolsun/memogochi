@@ -1,10 +1,11 @@
+import { t } from '../language.js';
 import { element } from './dom.js';
 
 export function findOriginalReply(draft, { memoId, replyId, original }) {
   const memo = draft.memos.find(item => item.id === memoId);
   const reply = memo?.replies.find(item => item.id === replyId);
-  if (!reply) throw new Error('이미 삭제된 답장입니다.');
-  if (reply.text !== original) throw new Error('다른 탭에서 답장이 바뀌었습니다. 취소한 뒤 최신 내용을 확인해 주세요.');
+  if (!reply) throw new Error(t('이미 삭제된 답장입니다.'));
+  if (reply.text !== original) throw new Error(t('다른 탭에서 답장이 바뀌었습니다. 취소한 뒤 최신 내용을 확인해 주세요.'));
   return { memo, reply };
 }
 
@@ -28,14 +29,14 @@ export function bindReplyDialog(change) {
   function open(action, memoId, reply) {
     const editing = action === 'edit';
     target = { action, memoId, replyId: reply.id, original: reply.text, editorSession: Symbol() };
-    element('reply-dialog-title').textContent = editing ? '답장 수정' : '답장을 삭제할까요?';
+    element('reply-dialog-title').textContent = editing ? t('답장 수정') : t('답장을 삭제할까요?');
     element('reply-edit-field').hidden = !editing;
     element('reply-delete-preview').hidden = editing;
     input.disabled = !editing;
     input.value = editing ? reply.text : '';
     element('reply-delete-text').textContent = editing ? '' : reply.text;
-    element('reply-delete-message').textContent = '삭제한 답장은 되돌릴 수 없습니다.';
-    confirm.textContent = editing ? '수정 저장' : '삭제';
+    element('reply-delete-message').textContent = t('삭제한 답장은 되돌릴 수 없습니다.');
+    confirm.textContent = editing ? t('수정 저장') : t('삭제');
     confirm.classList.toggle('danger', !editing);
     status.textContent = '';
     dialog.showModal();
@@ -77,7 +78,7 @@ export function bindReplyDialog(change) {
     const editing = pending.action === 'edit';
     const text = input.value.trim();
     if (editing && !text) {
-      status.textContent = '답장 내용을 적어 주세요.';
+      status.textContent = t('답장 내용을 적어 주세요.');
       input.focus();
       return;
     }
@@ -97,10 +98,10 @@ export function bindReplyDialog(change) {
       });
       if (target === pending) {
         closeAndFocus();
-        element('detail-status').textContent = editing ? '답장을 수정했어요.' : '답장을 삭제했어요.';
+        element('detail-status').textContent = editing ? t('답장을 수정했어요.') : t('답장을 삭제했어요.');
       }
     } catch (error) {
-      if (target === pending) status.textContent = error.message || '저장하지 못했습니다. 다시 시도해 주세요.';
+      if (target === pending) status.textContent = error.message || t('저장하지 못했습니다. 다시 시도해 주세요.');
     } finally {
       confirm.disabled = false;
       cancel.disabled = false;

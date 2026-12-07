@@ -1,3 +1,4 @@
+import { t } from '../language.js';
 let frame;
 let ready;
 let serial = 0;
@@ -25,7 +26,7 @@ window.addEventListener('message', event => {
 
 function parseError(message) {
   const line = /Parse error on line (\d+)/.exec(message)?.[1];
-  const error = new Error(line ? `Mermaid ${line}번째 줄을 해석하지 못했습니다.` : 'Mermaid 코드를 해석하지 못했습니다.');
+  const error = new Error(line ? t`Mermaid ${line}번째 줄을 해석하지 못했습니다.` : t('Mermaid 코드를 해석하지 못했습니다.'));
   error.details = message;
   return error;
 }
@@ -39,7 +40,7 @@ export function renderMermaid(source) {
       requests.delete(id);
       if (typeof svg === 'string') resolve(svg);
       else if (typeof error === 'string' && error) reject(parseError(error));
-      else reject(new Error('Mermaid 다이어그램을 렌더링하지 못했습니다.'));
+      else reject(new Error(t('Mermaid 다이어그램을 렌더링하지 못했습니다.')));
     });
     rendererFrame().then(iframe => {
       if (frame === iframe && requests.has(id)) iframe.contentWindow.postMessage({ id, source }, '*');

@@ -1,3 +1,4 @@
+import { t } from '../language.js';
 import { element } from './dom.js';
 import { markdown } from './markdown.js';
 import { detectFormat, memoFormat } from '../documents.js';
@@ -69,7 +70,7 @@ export function bindDocumentPreview({ folder, hasDocument, openDocument,
   function showSource(source) {
     raw.hidden = !source;
     preview.hidden = source;
-    toggle.textContent = source ? '렌더링 보기' : '원문 보기';
+    toggle.textContent = source ? t('렌더링 보기') : t('원문 보기');
     toggle.setAttribute('aria-pressed', String(source));
   }
 
@@ -85,7 +86,7 @@ export function bindDocumentPreview({ folder, hasDocument, openDocument,
     const status = document.createElement('p');
     status.className = 'diagram-status';
     status.setAttribute('role', 'status');
-    status.textContent = names[format] + ' 다이어그램을 렌더링하는 중입니다.';
+    status.textContent = names[format] + t(' 다이어그램을 렌더링하는 중입니다.');
     figure.append(status);
     parent.append(figure);
 
@@ -98,7 +99,7 @@ export function bindDocumentPreview({ folder, hasDocument, openDocument,
     }
 
     if (source.length > 30000) {
-      failed('미리보기는 다이어그램당 30,000자까지 표시합니다.');
+      failed(t('미리보기는 다이어그램당 30,000자까지 표시합니다.'));
       return;
     }
     const render = format === 'mermaid' ? renderMermaid : renderPlantuml;
@@ -108,18 +109,18 @@ export function bindDocumentPreview({ folder, hasDocument, openDocument,
       if (view !== active) return;
       const img = document.createElement('img');
       img.className = 'diagram-image';
-      img.alt = names[format] + ' 다이어그램';
+      img.alt = names[format] + t(' 다이어그램');
       const url = urlFor(diagramImage(svg));
       img.addEventListener('error', () => {
         img.remove();
         URL.revokeObjectURL(url);
         urls.delete(url);
-        failed('다이어그램 이미지를 표시하지 못했습니다.');
+        failed(t('다이어그램 이미지를 표시하지 못했습니다.'));
       }, { once: true });
       img.addEventListener('load', () => { status.hidden = true; }, { once: true });
       img.src = url;
       figure.append(img);
-    }).catch(error => failed(error?.message || names[format] + ' 다이어그램을 렌더링하지 못했습니다.', error?.details));
+    }).catch(error => failed(error?.message || names[format] + t(' 다이어그램을 렌더링하지 못했습니다.'), error?.details));
   }
 
   function appendImage(parent, token, view) {
@@ -215,7 +216,7 @@ export function bindDocumentPreview({ folder, hasDocument, openDocument,
         if (view !== active) return;
         const error = document.createElement('p');
         error.className = 'diagram-status';
-        error.textContent = 'Markdown 원문을 렌더링하지 못했습니다.';
+        error.textContent = t('Markdown 원문을 렌더링하지 못했습니다.');
         preview.replaceChildren(error, codeBlock(memo.text));
       }
     } else {

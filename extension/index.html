@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ko">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -296,6 +296,12 @@
 
   <main class="lock-screen panel" id="lock-screen" hidden>
     <img src="icon-32.png" width="36" height="36" alt="">
+    <label class="language-choice">언어
+      <select id="unlock-language" data-language>
+        <option value="en" lang="en">English</option>
+        <option value="ko" lang="ko">한국어</option>
+      </select>
+    </label>
     <h1>메모고치 열기</h1>
     <p>이 저장소를 열려면 비밀번호를 입력하세요.</p>
     <form id="unlock-form" autocomplete="off">
@@ -311,6 +317,12 @@
 
   <main id="storage-start" class="lock-screen panel" hidden aria-labelledby="start-title">
     <img src="icon-32.png" width="36" height="36" alt="">
+    <label class="language-choice">언어
+      <select id="start-language" data-language>
+        <option value="en" lang="en">English</option>
+        <option value="ko" lang="ko">한국어</option>
+      </select>
+    </label>
     <h1 id="start-title">메모를 어디에 보관할까요?</h1>
     <p>폴더를 고르면 그 폴더에 메모와 펫 기록을 저장하고, 폴더 안의 문서를 메모로 엽니다. 폴더 없이 쓰려면 저장 파일을 만들고, 메모로 쓸 파일만 골라 연결하세요.</p>
     <button id="reopen-last-folder" type="button" hidden>저장 폴더 다시 연결</button>
@@ -401,6 +413,12 @@
       <h2 id="settings-title">설정</h2>
       <button type="button" class="close" id="settings-close" aria-label="설정 닫기" autofocus>×</button>
     </div>
+    <label class="language-choice settings-section">언어
+      <select id="settings-language" data-language>
+        <option value="en" lang="en">English</option>
+        <option value="ko" lang="ko">한국어</option>
+      </select>
+    </label>
     <section id="storage-tools" class="settings-section" aria-labelledby="storage-title">
       <h3 id="storage-title">저장 폴더와 암호화</h3>
       <section>

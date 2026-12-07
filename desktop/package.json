@@ -1,7 +1,7 @@
 {
   "name": "memogochi-desktop",
   "productName": "Memogochi",
-  "version": "1.13.1",
+  "version": "1.14.0",
   "description": "메모고치 Windows/Linux 데스크톱 앱",
   "private": true,
   "main": "main.cjs",
