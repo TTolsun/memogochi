@@ -1,8 +1,22 @@
 # 메모고치
 
+메모고치는 메모를 쓰고 답장을 남기며 곁의 펫을 돌보는 오프라인 앱입니다. Windows·Linux 앱과 Chrome 확장 프로그램에서 같은 저장 폴더를 열 수 있습니다.
+
+## 설치 및 다운로드
+
+| 환경 | 설치 방법 |
+| --- | --- |
+| Chrome | [Chrome 웹스토어에서 설치](https://chromewebstore.google.com/detail/kbhcemlnhapaeoomlnmkoigcknnkipjk) |
+| Windows x64 | [설치 파일 (.exe)](https://github.com/TTolsun/memogochi/releases/download/v1.14.0/memogochi-1.14.0-setup-x64.exe) · [휴대용 ZIP](https://github.com/TTolsun/memogochi/releases/download/v1.14.0/memogochi-1.14.0-win-x64.zip) |
+| Linux x86_64 | [Debian·Ubuntu 패키지 (.deb)](https://github.com/TTolsun/memogochi/releases/download/v1.14.0/memogochi-1.14.0-amd64.deb) · [AppImage](https://github.com/TTolsun/memogochi/releases/download/v1.14.0/memogochi-1.14.0-x86_64.AppImage) |
+
+위 데스크톱 파일은 1.14.0 버전입니다. 이후 버전의 다운로드와 변경 사항은 [GitHub 최신 릴리스](https://github.com/TTolsun/memogochi/releases/latest)에서 확인하세요.
+
+## 시작하기
+
 처음에는 영어로 열립니다. 첫 화면의 **Language** 또는 **Settings → Language**에서 **한국어**를 선택하면 다음에 열 때도 한국어로 표시됩니다.
 
-메모고치는 메모를 쓰고 답장을 남기며 곁의 펫을 돌보는 오프라인 앱입니다. Windows·Linux 데스크톱 앱과 Chrome 확장 프로그램으로 실행할 수 있고, 두 방식은 같은 저장 폴더를 읽습니다. 처음에는 **메모 저장 폴더 선택**을 눌러 기록을 보관할 폴더를 지정합니다. 작은 정원 기기를 클릭하거나 Enter를 누르면 들어 올려 조작할 수 있습니다. **A**로 메뉴를 고르고 **B**로 실행하며 **C**로 내려놓습니다.
+**메모 저장 폴더 선택**을 눌러 기록을 보관할 폴더를 지정하세요. 작은 정원 기기를 클릭하거나 Enter를 누르면 들어 올려 조작할 수 있습니다. **A**로 메뉴를 고르고 **B**로 실행하며 **C**로 내려놓습니다.
 
 알을 데려오면 2분 뒤 불 강아지, 물 고양이, 풀 햄스터 중 하나가 같은 확률로 태어납니다. 부화하고 24시간 뒤 첫 진화를 하고, 그로부터 48시간 뒤 마지막 모습으로 자랍니다. 마지막 모습으로 하루를 보내면 정원에 무덤만 남습니다. 무덤에서 **새 알**을 선택하면 다음 알을 데려옵니다. 앱을 닫은 동안에도 시간은 흐르고, 각 성장기에서 즐긴 공놀이·탐색·쓰다듬기가 다음 모습을 결정합니다. **성장 도감**에는 공통 알과 세 계열의 39가지 모습이 있으며, 만난 계열과 모습을 확인할 수 있습니다.
 
@@ -42,9 +56,11 @@ npm run dist:linux   # Linux에서 실행: AppImage와 deb 생성
 
 ## 확장 프로그램 설치와 업데이트
 
-처음 설치할 때는 `chrome://extensions`에서 개발자 모드를 켜고 **압축해제된 확장 프로그램 로드**에서 이 저장소의 `extension` 폴더를 선택하세요.
+[Chrome 웹스토어에서 메모고치를 설치](https://chromewebstore.google.com/detail/kbhcemlnhapaeoomlnmkoigcknnkipjk)하면 Chrome이 자동으로 업데이트합니다.
 
-업데이트하려면 기존 메모고치 탭을 모두 닫고 `chrome://extensions`에서 사용 중인 확장 카드를 새로고침하세요. 메모고치를 다시 열면 마지막에 사용한 저장 폴더에 자동으로 연결합니다. 폴더를 선택하라는 안내가 표시되면 기존 저장 폴더를 여세요. 예전 버전에서 Chrome 프로필에만 기록을 저장했다면 메모고치 저장 파일이 없는 폴더를 선택해 이전하세요.
+소스 코드로 직접 설치하려면 `chrome://extensions`에서 개발자 모드를 켜고 **압축해제된 확장 프로그램 로드**에서 이 저장소의 `extension` 폴더를 선택하세요.
+
+소스 코드를 업데이트한 뒤에는 기존 메모고치 탭을 모두 닫고 `chrome://extensions`에서 사용 중인 확장 카드를 새로고침하세요. 메모고치를 다시 열면 마지막에 사용한 저장 폴더에 자동으로 연결합니다. 폴더를 선택하라는 안내가 표시되면 기존 저장 폴더를 여세요. 예전 버전에서 Chrome 프로필에만 기록을 저장했다면 메모고치 저장 파일이 없는 폴더를 선택해 이전하세요.
 
 기존 암호화 저장소를 일반 폴더로 옮기는 방법과 암호화 백업·복원 절차는 [확장 사용 안내](extension/README.md)에 있습니다.
 
