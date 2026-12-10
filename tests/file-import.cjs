@@ -51,7 +51,7 @@ async function checkEncodingsAndImport(session) {
   const ansi = '윈도우 메모장에서 쓴 첫 줄\r\n둘째 줄\r\n';
   const ansiBytes = cp949Fixture(ansi);
   try {
-    await page.locator('#choose-first-folder').waitFor();
+    await page.locator('#memo-input').waitFor();
     assert.equal(isUtf8(ansiBytes), false);
     await disk(page, 'write', 'ANSI 메모.txt', ansiBytes);
     await disk(page, 'write', '깨진 인코딩.txt', [0x80, 0x80, 0x41]);

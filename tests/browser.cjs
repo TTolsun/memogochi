@@ -21,6 +21,15 @@ async function selectFolder(page, name = 'test-vault', button = '#choose-first-f
   await page.evaluate(name => {
     window.showDirectoryPicker = async () => (await navigator.storage.getDirectory()).getDirectoryHandle(name, {create:true});
   }, name);
+  if (button === '#choose-first-folder' && await page.locator('.workspace').isVisible()) {
+    await page.locator('#open-settings').click();
+    await page.locator('#choose-folder').click();
+    await page.waitForFunction(() => document.querySelector('#folder-switch-dialog').open || !document.querySelector('#settings-dialog').open);
+    if (await page.locator('#folder-switch-fresh').isVisible()) await page.locator('#folder-switch-fresh').click();
+    await page.locator('#settings-dialog').waitFor({state:'hidden'});
+    await page.waitForFunction(async name => (await import('./vault.js')).folderConnection()?.directory.name === name, name);
+    return;
+  }
   await page.locator(button).click();
   await page.locator('.workspace:visible, #lock-screen:visible').waitFor();
 }
@@ -56,7 +65,8 @@ async function launch(profile, extensionPath = extension, language = 'ko') {
       await page.goto(home + (date ? '?date=' + date : '') + (view === 'journal' ? '#journal' : ''));
       if (folder) {
         await page.locator('#storage-start:visible, .workspace:visible, #lock-screen:visible').waitFor();
-        if (await page.locator('#choose-first-folder').isVisible()) await selectFolder(page, folder);
+        const profile = await page.evaluate(async () => (await import('./vault.js')).folderConnection()?.profile);
+        if (profile || await page.locator('#choose-first-folder').isVisible()) await selectFolder(page, folder);
         const selected = await page.evaluate(async () => (await import('./vault.js')).folderConnection().directory.name);
         assert.equal(selected, folder);
       }

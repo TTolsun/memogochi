@@ -6,7 +6,7 @@ import { decodeText, documentFormat, encodingLabels, MAX_DOCUMENT_BYTES } from '
 
 const PAGE_SIZE = 100;
 
-export function bindFolderFiles({ canOpenMemo, openMemo }) {
+export function bindFolderFiles({ canOpenMemo, openMemo, resolveLink, openLinkedMemo }) {
   const panel = element('folder-files');
   const list = element('file-list');
   const preview = element('file-dialog');
@@ -18,6 +18,11 @@ export function bindFolderFiles({ canOpenMemo, openMemo }) {
     raw: element('file-content'), preview: element('file-preview'), toggle: element('toggle-file-source'),
     folder: () => connection?.directory,
     hasDocument: canOpenMemo,
+    resolveMemo: resolveLink,
+    openMemo(id) {
+      preview.close();
+      openLinkedMemo(id, document.activeElement);
+    },
     openDocument(path) {
       preview.close();
       openMemo(path, document.activeElement);
@@ -137,7 +142,10 @@ export function bindFolderFiles({ canOpenMemo, openMemo }) {
     list.children[firstNewIndex]?.firstElementChild.focus();
   });
   search.addEventListener('input', () => { limit = PAGE_SIZE; render(); });
-  const location = next => next.directory.fileSet ? next.directory.name + t(' (저장 파일, 연결한 파일만 사용)') : next.directory.name + ' / ' + VAULT_FILE;
+  function location(next) {
+    if (next.profile) return t('이 기기의 Chrome 프로필');
+    return next.directory.fileSet ? next.directory.name + t(' (저장 파일, 연결한 파일만 사용)') : next.directory.name + ' / ' + VAULT_FILE;
+  }
   return { reset, update(next) {
     element('storage-location').textContent = next ? location(next) : t('저장 폴더를 선택해 주세요.');
     if (connection?.id === next?.id) {

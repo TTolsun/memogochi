@@ -2,14 +2,13 @@ import { t, onLanguage, bindLanguage } from './language.js';
 // Installs the desktop app's native pickers before any module asks for a folder.
 import './native-fs.js';
 import { localDate, validDate, emptyState, selectDaily, REPLY_LIMIT } from './store.js';
-import { LockedError, readPayload, vaultStatus, dropVaultKey, lockVault, unlockVault, draftCodec } from './vault.js';
+import { LockedError, ProfileMovedError, readPayload, vaultStatus, dropVaultKey, lockVault, unlockVault, draftCodec } from './vault.js';
 import { createTime, element, formatDate, longDate, memoExcerpt } from './ui/dom.js';
-import { focusArchiveReturn, newestMemos, renderArchive, resetArchive } from './ui/archive.js';
+import { focusArchiveReturn, newestMemos, renderArchive, resetArchive, setArchiveOpen } from './ui/archive.js';
 import { bindBackupDialogs } from './ui/backup-dialogs.js';
 import { bindReplyDialog, findOriginalReply } from './ui/reply-dialog.js';
-import { DocumentConflictError, DocumentWriteError, folderConnection, copyVaultToFolder, importIntoFolder, inspectFolder, useFolder, reconnectFolder, relinkDocument } from './vault.js';
-import { readLastFolder } from './last-folder.js';
-import { FolderAccessError } from './folder.js';
+import { DocumentConflictError, DocumentWriteError, folderConnection, copyVaultToFolder, importIntoFolder, inspectFolder, useFolder, reconnectFolder, relinkDocument, restoreStorage, moveProfileToFolder } from './vault.js';
+import { FolderAccessError, readVaultFile } from './folder.js';
 import { FileSet } from './file-set.js';
 import { checkMemoSize, detectFormat, documentChanged, unreadableDocuments, unreadableReasons } from './documents.js';
 import { bindFolderFiles } from './ui/folder-files.js';
@@ -22,9 +21,12 @@ import { watchMemoReading } from './ui/memo-reading.js';
 import { openDraftStorage } from './draft-storage.js';
 import { draftWriter } from './ui/draft-writer.js';
 import { bindDetailSearch } from './ui/detail-search.js';
+import { bindLinkSuggestions, indexMemoLinks } from './ui/memo-links.js';
 
 bindLanguage(() => {
   if (!workspaceReady) return;
+  linkCache.clear();
+  linkIndex = undefined;
   for (const id of ['home-status', 'detail-status', 'copy-status', 'pet-status', 'document-refresh-status']) {
     setStatus(id, '');
   }
@@ -52,6 +54,7 @@ const editDrafts = new Map();
 const savedFolderReplies = new Map();
 const pendingTextSaves = new Set();
 let savedFolderMemo;
+let captureReturn;
 let folderDraftSaveNotice;
 let pendingRefresh = Promise.resolve();
 let pendingArchiveChoice;
@@ -65,6 +68,14 @@ let lastEditor;
 const selections = new Map();
 const creationIds = new Map();
 const workspace = document.querySelector('.workspace');
+let linkIndex;
+const linkCache = new Map();
+function memoLinks() {
+  return linkIndex ??= indexMemoLinks(state.memos, linkCache);
+}
+const clearLinkSuggestions = ['memo', 'edit'].map(kind => bindLinkSuggestions(
+  element(kind + '-input'), element(kind + '-link-options'), () => workspaceReady ? memoLinks() : undefined
+));
 const header = document.querySelector('.site-header');
 const replyDialog = bindReplyDialog(change);
 const editorReturn = bindEditorReturn(id => {
@@ -88,14 +99,19 @@ function openDocumentAt(path, source) {
 
 const folderFiles = bindFolderFiles({
   canOpenMemo: path => mode === 'plain' && Boolean(documentAt(path)),
-  openMemo: openDocumentAt
+  openMemo: openDocumentAt,
+  resolveLink: target => memoLinks().resolve(target),
+  openLinkedMemo: (id, source) => openArchiveDetail(id, undefined, source)
 });
 const previewSources = {
   folder: () => mode === 'plain' ? folderConnection()?.directory : undefined,
   hasDocument: path => Boolean(documentAt(path)),
   openDocument: openDocumentAt
 };
-const documentPreview = bindDocumentPreview(previewSources);
+const documentPreview = bindDocumentPreview({
+  ...previewSources, resolveMemo: target => memoLinks().resolve(target),
+  openMemo: (id, source) => openArchiveDetail(id, undefined, source)
+});
 const replyPreviews = bindReplyPreviews(previewSources);
 const detailSearch = bindDetailSearch({
   currentMemo,
@@ -166,6 +182,15 @@ function clearSensitive(showLock) {
   savedFolderReplies.clear();
   pendingTextSaves.clear();
   savedFolderMemo = folderDraftSaveNotice = undefined;
+  captureReturn = undefined;
+  linkIndex = undefined;
+  linkCache.clear();
+  for (const clear of clearLinkSuggestions) clear();
+  element('backlink-list').replaceChildren();
+  element('backlinks').hidden = true;
+  element('capture-return').hidden = true;
+  element('capture-drop').hidden = true;
+  element('capture-drop').classList.remove('drag-over');
   resetEdit();
   resetArchive();
   element('folder-start-status').textContent = '';
@@ -201,7 +226,11 @@ function clearSensitive(showLock) {
 }
 
 function renderStorageLabels() {
-  const linking = Boolean(folderConnection()?.directory.fileSet);
+  const active = folderConnection();
+  const linking = Boolean(active?.directory.fileSet);
+  element('move-profile').hidden = !active?.profile;
+  element('profile-backup-hint').hidden = !active?.profile;
+  element('open-profile').hidden = !active?.profileDirectory || active.profile;
   element('import-files').textContent = linking ? t('파일 연결') : t('파일 불러오기');
   element('file-import-hint').textContent = linking
     ? t('.txt, .md 파일을 고르거나 이 화면에 끌어다 놓으면 그 파일을 그대로 메모로 엽니다. 수정하면 원래 파일에 저장합니다.')
@@ -209,6 +238,7 @@ function renderStorageLabels() {
   renderDocumentProblems();
   setStatus('vault-state', mode === 'encrypted'
     ? t('메모고치 저장 파일에 메모를 암호화해 저장합니다. ') + (linking ? t('연결한 .md와 .txt 파일은 계속 열 수 있습니다.') : t('폴더에 남은 .md와 .txt 파일은 계속 열 수 있습니다.'))
+    : active?.profile ? t('메모와 답장, 펫 기록은 이 기기의 Chrome 프로필에 저장됩니다.')
     : linking ? t('새 메모와 답장, 펫 기록은 메모고치 저장 파일에 남습니다. 연결한 파일을 고치면 그 파일에 저장합니다.')
       : t('새 메모는 저장 폴더에 파일로 저장됩니다. 답장과 펫 기록은 메모고치 저장 파일에 남습니다.'));
 }
@@ -221,7 +251,7 @@ async function renderPayload(result, date, storageMode = mode) {
   if (resumed) {
     const expected = viewGeneration;
     try {
-      const storage = await openDraftStorage(folderConnection().directory, storageMode, draftCodec(storageMode));
+      const storage = await openDraftStorage(folderConnection().draftDirectory, storageMode, draftCodec(storageMode));
       if (expected !== viewGeneration || workspaceReady) { storage.release(); return; }
       snapshot = storage.snapshot;
       writer = draftWriter(storage, draftSnapshot, reportDraftStatus);
@@ -233,6 +263,7 @@ async function renderPayload(result, date, storageMode = mode) {
   renderedRevision = result.revision;
   mode = storageMode;
   state = result.payload.state;
+  linkIndex = undefined;
   workspaceReady = true;
   workspace.hidden = false;
   header.hidden = false;
@@ -247,6 +278,7 @@ async function renderPayload(result, date, storageMode = mode) {
   element('lock-vault').hidden = mode !== 'encrypted';
   element('refresh-documents').hidden = mode !== 'plain';
   element('file-import').hidden = mode !== 'plain';
+  element('capture-drop').hidden = mode !== 'plain';
   renderStorageLabels();
   render(date);
   if (resumed && ['#journal', '#pet'].includes(location.hash)) {
@@ -431,7 +463,7 @@ function bindTextForm(formId, inputId, buttonId, statusId, onSubmit, readText = 
 }
 
 function textSaveError(error) {
-  if (error instanceof FolderAccessError || error instanceof DocumentWriteError || error instanceof DocumentConflictError
+  if (error instanceof ProfileMovedError || error instanceof FolderAccessError || error instanceof DocumentWriteError || error instanceof DocumentConflictError
     || error.message === t('목록에서 이 메모를 찾을 수 없습니다.')) return error.message;
   if (error.name === 'NotAllowedError') return t('저장 폴더에 쓰려면 접근을 다시 허용해 주세요.');
   if (error.name === 'QuotaExceededError') return t('저장 공간이 부족합니다. 공간을 확보한 뒤 다시 시도해 주세요.');
@@ -714,6 +746,19 @@ function renderDetail() {
   renderEditConflict(memo);
   element('detail-original').textContent = memo.text;
   documentPreview.update(memo);
+  const backlinks = memoLinks().incoming.get(memo.id) ?? [];
+  element('backlinks').hidden = !backlinks.length;
+  element('backlink-list').replaceChildren(...backlinks.map(entry => {
+    const item = document.createElement('li');
+    const link = document.createElement('button');
+    link.type = 'button';
+    link.className = 'document-action';
+    link.textContent = entry.title;
+    link.title = entry.detail;
+    link.addEventListener('click', () => openArchiveDetail(entry.id, undefined, link));
+    item.append(link);
+    return item;
+  }));
   const replies = [...memo.replies].sort((a, b) => a.createdOn.localeCompare(b.createdOn) || a.createdAt - b.createdAt);
   const container = element('detail-replies');
   const focused = container.contains(document.activeElement) ? document.activeElement : undefined;
@@ -838,7 +883,9 @@ async function importFiles(read) {
       await change(() => false);
       announce('changed');
     }
-    if (expected === viewGeneration) setStatus('home-status', importSummary(imported, skipped));
+    if (expected === viewGeneration) {
+      showCaptured(importSummary(imported, skipped), imported.map(entry => documentAt(entry.path)).filter(Boolean));
+    }
   } catch (error) {
     if (expected !== viewGeneration) return;
     setStatus('home-status', error.message || t('파일을 불러오지 못했습니다.'));
@@ -878,7 +925,7 @@ element('import-files').addEventListener('click', () => importFiles(async () => 
 // Chrome opens a dropped file in place of the page, which would discard unsaved drafts,
 // so every file drop is intercepted even when the workspace cannot import it.
 const draggingFiles = event => event.dataTransfer?.types.includes('Files');
-const canDropFiles = () => workspaceReady && mode === 'plain' && !importing && !document.querySelector('dialog[open]');
+const canDropFiles = () => workspaceReady && !lockPending && mode === 'plain' && !importing && !document.querySelector('dialog[open]');
 document.addEventListener('dragover', event => {
   if (!draggingFiles(event)) return;
   event.preventDefault();
@@ -892,17 +939,80 @@ document.addEventListener('drop', event => {
   if (!draggingFiles(event)) return;
   event.preventDefault();
   workspace.classList.remove('file-dropping');
+  if (!canDropFiles()) return;
   const files = Array.from(event.dataTransfer.files);
   // Handles must be requested during the drop event; the transfer is emptied afterwards.
   const linking = folderConnection()?.directory.fileSet;
   const handles = linking ? Array.from(event.dataTransfer.items, item => item.getAsFileSystemHandle?.() ?? null) : [];
-  if (!canDropFiles()) return;
   importFiles(async () => {
     if (!linking) return files;
     const resolved = (await Promise.all(handles)).filter(handle => handle?.kind === 'file');
     await requestWrite(resolved);
     return resolved;
   });
+});
+
+function showCaptured(message, memos) {
+  setStatus('home-status', message);
+  for (const memo of memos) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'document-action';
+    button.dataset.capturedMemo = memo.id;
+    button.textContent = t('방금 등록한 메모 열기') + (memos.length > 1 ? ' · ' + memo.documentPath : '');
+    button.addEventListener('click', () => {
+      if (!state.memos.some(item => item.id === memo.id)) return;
+      let input = element('memo-input');
+      if (detailExpanded && lastEditor === 'edit-' + detailId && editBase) input = element('edit-input');
+      if (detailExpanded && lastEditor === 'reply-' + detailId) input = element('reply-input');
+      captureReturn = {
+        target: memo.id, previous: detailExpanded ? detailId : undefined, input,
+        range: [input.selectionStart, input.selectionEnd, input.selectionDirection]
+      };
+      openArchiveDetail(memo.id, undefined, button);
+    });
+    element('home-status').append(button);
+  }
+}
+
+function returnFromCapture() {
+  const saved = captureReturn;
+  captureReturn = undefined;
+  if (saved.previous && state.memos.some(memo => memo.id === saved.previous)) openDetail(saved.previous);
+  else closeDetail(false);
+  const input = saved.input.closest('[hidden]') ? element('memo-input') : saved.input;
+  input.focus();
+  if (input === saved.input) input.setSelectionRange(...saved.range);
+}
+element('capture-return').addEventListener('click', returnFromCapture);
+
+const captureDrop = element('capture-drop');
+captureDrop.addEventListener('dragover', event => {
+  if (draggingFiles(event) || !event.dataTransfer.types.includes('text/plain') || !canDropFiles()) return;
+  event.preventDefault();
+  event.dataTransfer.dropEffect = 'copy';
+  captureDrop.classList.add('drag-over');
+});
+captureDrop.addEventListener('dragleave', () => captureDrop.classList.remove('drag-over'));
+captureDrop.addEventListener('drop', async event => {
+  captureDrop.classList.remove('drag-over');
+  if (draggingFiles(event) || !event.dataTransfer.types.includes('text/plain')) return;
+  event.preventDefault();
+  const text = event.dataTransfer.getData('text/plain');
+  if (!text.trim() || !canDropFiles()) return;
+  setStatus('home-status', '');
+  const expected = viewGeneration;
+  importing = true;
+  try {
+    let saved;
+    await change((draft, date) => { saved = addMemo(draft, text, date); });
+    const memo = state.memos.find(item => item.id === saved.id);
+    if (expected === viewGeneration && memo) showCaptured(t('선택한 문장을 메모로 저장했어요.'), [memo]);
+  } catch (error) {
+    if (expected === viewGeneration) setStatus('home-status', textSaveError(error));
+  } finally {
+    importing = false;
+  }
 });
 
 function rememberDetailDrafts() {
@@ -1190,11 +1300,13 @@ function openDetail(id, replyId, source) {
   pendingArchiveChoice = undefined;
   const memo = state.memos.find(record => record.id === id);
   if (!memo) return;
+  if (captureReturn?.target !== id) captureReturn = undefined;
+  if (source) setArchiveOpen(true);
   detailSearch.reset();
   stopWatchingMemo?.();
   if (detailId !== id) {
     rememberDetailDrafts();
-    setStatus('home-status', '');
+    if (!element('home-status').querySelector('[data-captured-memo]')) setStatus('home-status', '');
     replyDialog.reset();
     element('reply-input').value = replyDrafts.get(id) ?? '';
     selectDraft(element('reply-input'), 'reply-' + id);
@@ -1261,6 +1373,7 @@ function openArchiveDetail(id, replyId, source) {
 function renderSelection() {
   const hasMemo = detailExpanded && Boolean(currentMemo()) && !selectionFilteredOut();
   element('detail-dialog').hidden = !hasMemo;
+  element('capture-return').hidden = !hasMemo || captureReturn?.target !== detailId;
   if (hasMemo) {
     renderDetail();
     detailSearch.paint();
@@ -1274,6 +1387,8 @@ function renderSelection() {
 }
 
 function closeDetail(restoreFocus = true, { keepReplyEditor = false } = {}) {
+  if (restoreFocus && captureReturn && captureReturn.target === detailId) return returnFromCapture();
+  captureReturn = undefined;
   rememberDetailDrafts();
   pendingArchiveChoice = undefined;
   if (!keepReplyEditor) replyDialog.reset();
@@ -1471,11 +1586,10 @@ function showLastFolderError(error) {
 
 async function restoreLastFolder() {
   try {
-    lastDirectory = await readLastFolder();
-    if (lastDirectory) await reopenLastFolder();
+    await restoreStorage(directory => { lastDirectory = directory; });
   } catch (error) {
     if (lastDirectory) showLastFolderError(error);
-    else element('folder-start-status').textContent = t('마지막 폴더를 확인할 수 없습니다. 저장 폴더를 선택해 주세요.');
+    else element('folder-start-status').textContent = t('마지막 폴더를 확인할 수 없습니다. 저장 폴더를 선택해 주세요.') + ' ' + error.message;
   }
 }
 
@@ -1496,7 +1610,8 @@ function chooseFolderStart(directory, legacyAvailable) {
   const encrypted = mode === 'encrypted';
   const copyAvailable = !encrypted || workspaceReady;
   element('folder-switch-description').textContent = '「' + directory.name + t('」에 메모고치 저장 파일이 없습니다.');
-  const source = '「' + folderConnection().directory.name + '」';
+  const active = folderConnection();
+  const source = '「' + (active.profile ? t('이 기기의 Chrome 프로필') : active.directory.name) + '」';
   const destination = encrypted ? t('일반 폴더') : t('대상 저장 파일');
   const copyScope = copyAvailable ? t('기록 복사는 ') + source + t('의 메모 본문, 답장, 펫 기록과 최근 가져오기를 되돌리는 정보를 ')
     + destination + t('에 평문으로 저장합니다.')
@@ -1628,7 +1743,12 @@ let copyView;
 function showCopyTarget(target, expected) {
   copyTarget = target;
   copyView = expected;
-  setStatus('vault-copy-description', '「' + folderConnection().directory.name + t('」의 메모, 답장, 펫 기록과 최근 가져오기를 되돌리는 정보를 「')
+  const profile = folderConnection().profile;
+  setStatus('vault-copy-title', profile ? t('공유 폴더로 옮기기') : t('일반 폴더로 복사'));
+  element('encrypted-copy-notice').hidden = profile;
+  setStatus('vault-copy-description', profile
+    ? t`메모와 답장, 펫 기록을 「${target.name}」에 평문으로 저장합니다. 확인이 끝나면 이 폴더가 기본 저장 위치가 됩니다.`
+    : '「' + folderConnection().directory.name + t('」의 메모, 답장, 펫 기록과 최근 가져오기를 되돌리는 정보를 「')
     + target.name + t('」에 평문으로 복사합니다. 연결된 문서는 두 폴더에서 같은 상대 경로로 찾을 수 있습니다.'));
   setStatus('vault-copy-status', '');
   copyDialog.showModal();
@@ -1645,7 +1765,13 @@ async function chooseCopyTarget(event) {
   else element('settings-close').disabled = true;
   try {
     const target = await window.showDirectoryPicker({ mode: 'readwrite', id: 'jjokmun-copy' });
-    if (expected !== viewGeneration || mode !== 'encrypted') return;
+    if (folderConnection()?.profile) {
+      const entry = await target.keys().next();
+      if (!entry.done && !(await readVaultFile(target, true, true))?.copyFingerprint) {
+        throw new Error(t`「${target.name}」에 기존 파일이 있습니다(${entry.value}). 빈 폴더를 선택해 주세요.`);
+      }
+    }
+    if (expected !== viewGeneration || (mode !== 'encrypted' && !folderConnection()?.profile)) return;
     showCopyTarget(target, expected);
   } catch (error) {
     if (expected !== viewGeneration) return;
@@ -1659,7 +1785,7 @@ async function chooseCopyTarget(event) {
     if (settings) element('settings-close').disabled = false;
   }
 }
-for (const button of document.querySelectorAll('#copy-vault, .legacy-writing button')) button.addEventListener('click', chooseCopyTarget);
+for (const button of document.querySelectorAll('#move-profile, #copy-vault, .legacy-writing button')) button.addEventListener('click', chooseCopyTarget);
 element('vault-copy-cancel').addEventListener('click', () => copyDialog.close());
 copyDialog.addEventListener('close', () => {
   const restore = copyView === viewGeneration;
@@ -1685,23 +1811,31 @@ element('vault-copy-confirm').addEventListener('click', async event => {
     }
     if (expected !== viewGeneration) return;
     setStatus('vault-copy-status', t('문서를 복사하고 메모, 답장, 펫 기록을 다시 읽어 확인하고 있습니다.'));
-    await copyVaultToFolder(target);
-    if (expected !== viewGeneration) return;
     const date = today();
-    const selection = await useFolder(target, { reopen: true, date });
+    const profile = folderConnection().profile;
+    let selection;
+    if (profile) selection = await moveProfileToFolder(target, date);
+    else {
+      await copyVaultToFolder(target);
+      if (expected !== viewGeneration) return;
+      selection = await useFolder(target, { reopen: true, date });
+    }
     await displaySelectedFolder(selection, date);
-    setStatus('home-status', '「' + target.name + t('」에 복사한 메모, 답장, 펫 기록을 확인했습니다.')
+    setStatus('home-status', profile ? t`이제 「${target.name}」에 저장합니다. 데스크톱 앱에서도 이 폴더를 열어 주세요.`
+      : '「' + target.name + t('」에 복사한 메모, 답장, 펫 기록을 확인했습니다.')
       + (selection.remembered ? '' : t(' 다음 실행 때 이 폴더를 다시 선택해 주세요.')));
     element('journal').scrollIntoView();
     element('memo-input').focus({ preventScroll: true });
   } catch (error) {
-    if (expected === viewGeneration) setStatus('vault-copy-status', t('복사를 마치지 못했습니다. ') + error.message);
+    const message = error.name === 'QuotaExceededError' ? textSaveError(error) : error.message;
+    if (expected === viewGeneration) setStatus('vault-copy-status', t('복사를 마치지 못했습니다. ') + message);
   } finally {
     button.disabled = element('vault-copy-cancel').disabled = false;
   }
 });
 
 element('choose-folder').addEventListener('click', event => chooseFolder(event.currentTarget, false));
+element('open-profile').addEventListener('click', event => chooseFolder(event.currentTarget, true, () => folderConnection().profileDirectory));
 element('storage-relocate').addEventListener('click', event => chooseFolder(event.currentTarget, true));
 element('settings-dialog').addEventListener('cancel', event => {
   if (choosingFolder || copyTarget) event.preventDefault();

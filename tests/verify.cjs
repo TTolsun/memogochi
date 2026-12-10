@@ -468,11 +468,14 @@ async function run() {
   const manifest=JSON.parse(await fs.readFile(path.join(extension,'manifest.json'),'utf8'));
   assert.equal(manifest.chrome_url_overrides,undefined);
   assert.equal(manifest.host_permissions,undefined);
-  assert.equal(manifest.permissions,undefined);
+  assert.deepEqual(manifest.permissions, ['unlimitedStorage']);
   const tmpRoot=await fs.realpath(os.tmpdir());
   const directory=await fs.mkdtemp(path.join(tmpRoot,'jjokmun-verify-'));
   let session;
   try {
+    const { checkProfileStorage, checkLargeProfile } = require('./profile-storage.cjs');
+    await checkProfileStorage(directory);
+    await checkLargeProfile();
     const sourceProfile=path.join(directory,'source-profile');
     session=await launch(sourceProfile);
     const {a,bytes,state}=await createSource(session);
@@ -545,6 +548,13 @@ async function run() {
     session = await launch(path.join(directory, 'file-import-profile'));
     await require('./file-import.cjs').checkEncodingsAndImport(session);
     assert.deepEqual(session.external, []);
+    await session.context.close();
+    const captureProfile = path.join(directory, 'capture-links-profile');
+    session = await launch(captureProfile);
+    await require('./capture-links.cjs').checkCapture(session);
+    await session.context.close();
+    session = await launch(captureProfile);
+    await require('./capture-links.cjs').checkReopenedLinks(session);
     await session.context.close();
     session = await launch(path.join(directory, 'file-mode-profile'));
     await require('./file-mode.cjs').checkFileMode(session);

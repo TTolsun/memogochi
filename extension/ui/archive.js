@@ -62,7 +62,7 @@ function searchControl() {
 
 const archiveToggle = element('archive-toggle');
 
-function setArchiveOpen(open) {
+export function setArchiveOpen(open) {
   archiveToggle.setAttribute('aria-expanded', String(open));
 }
 

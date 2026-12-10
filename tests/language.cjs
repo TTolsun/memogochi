@@ -5,10 +5,11 @@ async function checkLanguage() {
   const session = await launch('', undefined, null);
   try {
     const page = await session.tab(undefined, null);
-    await page.locator('#storage-start').waitFor();
+    await page.locator('#open-settings').click();
     assert.equal(await page.title(), 'Memogochi');
-    assert.equal(await page.locator('#start-language').inputValue(), 'en');
-    await page.selectOption('#start-language', 'ko');
+    assert.equal(await page.locator('#settings-language').inputValue(), 'en');
+    await page.selectOption('#settings-language', 'ko');
+    await page.click('#settings-close');
     assert.equal(await page.title(), '메모고치');
     await selectFolder(page, '설정');
     await page.fill('#memo-input', '설정');

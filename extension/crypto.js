@@ -60,7 +60,9 @@ export async function seal(value, key, salt, purpose) {
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const bytes = encoder.encode(JSON.stringify(value));
   try {
-    if (bytes.byteLength + 16 > MAX_VAULT_BYTES) throw new Error(t('암호화할 기록이 저장 가능한 크기를 넘었습니다.'));
+    if (bytes.byteLength + 16 > MAX_VAULT_BYTES) {
+      throw new Error(purpose === 'backup' ? t('암호화 백업 한도인 32 MiB를 넘었습니다.') : t('암호화할 기록이 저장 가능한 크기를 넘었습니다.'));
+    }
     const ciphertext = await crypto.subtle.encrypt(cipherOptions(purpose, salt, iv), key, bytes);
     return { salt, iv: encode(iv), ciphertext: encode(new Uint8Array(ciphertext)) };
   } finally {

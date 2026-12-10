@@ -345,7 +345,16 @@ h1 { font-weight: 700; }
 .document-problems .problem-path { overflow-wrap: anywhere; font-weight: 600; }
 .document-problems .problem-reason { color: var(--muted); }
 .file-import { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; margin: 10px 0 0; color: var(--muted); font-size: .76rem; }
-.workspace.file-dropping #journal .writing { outline: 2px dashed var(--line); outline-offset: 6px; border-radius: 8px; }
+#capture-drop { margin-top: 8px; padding: 9px 12px; border: 1px dashed var(--muted); border-radius: 6px; color: var(--muted); font-size: .8rem; }
+.workspace.file-dropping #capture-drop, #capture-drop.drag-over { border-color: var(--action); color: var(--action); background: var(--surface); }
+#home-status button { margin-inline-start: .5em; }
+.link-options { width: min(100%, 660px); max-height: 12rem; overflow: auto; border: 1px solid var(--line); background: var(--surface); }
+.link-options [role="option"] { padding: 6px 10px; cursor: pointer; overflow-wrap: anywhere; }
+.link-options [aria-selected="true"] { background: var(--raised); box-shadow: inset 3px 0 var(--action); }
+.link-options small { display: block; color: var(--muted); }
+#backlinks { margin-block: 14px; }
+#backlink-list { margin: 4px 0; padding-inline-start: 1.25rem; overflow-wrap: anywhere; }
+.text-links { white-space: pre-wrap; overflow-wrap: anywhere; }
 #relink-document { margin-top: 12px; }
 #relink-document select { flex: 1; }
 .edit-conflict { background: var(--canvas); border: 1px solid var(--line); border-radius: 8px; margin-top: 12px; padding: 12px; }
