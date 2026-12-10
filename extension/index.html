@@ -26,8 +26,9 @@
           <h1 id="journal-title">메모장</h1>
           <label class="visually-hidden" for="memo-input">새 메모</label>
           <form id="memo-form" autocomplete="off">
-            <textarea id="memo-input" rows="1" data-enter-submits placeholder="새 메모를 적어 보세요 (Shift+Enter로 줄바꿈)" required></textarea>
-            <button id="memo-save" type="submit">저장 <span aria-hidden="true">↵</span></button>
+            <textarea id="memo-input" rows="1" placeholder="새 메모를 적어 보세요" required></textarea>
+            <button id="memo-save" type="submit">저장 <span data-save-shortcut></span></button>
+            <button id="memo-return" class="document-action" type="submit" hidden>저장하고 돌아가기</button>
           </form>
           <div id="memo-link-options" class="link-options" role="listbox" aria-label="연결할 메모" hidden></div>
           <p id="file-import" class="file-import" hidden><button type="button" id="import-files" class="document-action">파일 불러오기</button>
@@ -56,14 +57,15 @@
         <div class="archive-toolbar">
           <div class="section-heading">
             <h2 id="archive-title">최근 메모</h2>
-            <span id="memo-count" class="count" aria-label="메모 수">0</span>
+            <span id="memo-count" class="count" role="status" aria-label="메모 수">0</span>
           </div>
           <button id="refresh-documents" class="document-action" type="button" hidden>폴더 문서 새로고침</button>
           <details id="memo-search" class="journal-disclosure">
             <summary><span class="search-icon" aria-hidden="true"></span>메모 검색</summary>
             <label class="search-field">
-              <input id="archive-search" type="search" aria-label="원문, 답장, 파일 경로 검색" placeholder="원문, 답장, 파일 경로 검색">
+              <input id="archive-search" type="search" aria-label="메모 검색" placeholder="원문과 답장 검색">
             </label>
+            <label class="search-scope"><input id="archive-include-paths" type="checkbox"> 파일 경로 포함</label>
           </details>
         </div>
         <p id="document-refresh-status" class="status" role="status"></p>
@@ -81,6 +83,7 @@
             <button type="button" id="detail-close" class="close" aria-label="메모 선택 해제">×</button>
           </div>
           <div class="note-byline"><time id="detail-date"></time></div>
+          <p id="detail-outside-results" class="status" hidden>이 메모는 현재 검색 결과에 표시되지 않습니다.</p>
           <p id="detail-path" class="detail-path" hidden></p>
           <button id="capture-return" class="document-action" type="button" hidden>작성하던 곳으로 돌아가기</button>
           <div id="match-tools" class="match-tools" role="group" aria-label="메모 안의 검색 결과" hidden>
@@ -105,7 +108,7 @@
               <button type="button" id="delete-memo">메모 삭제</button>
             </div>
             <form id="edit-form" hidden>
-              <label class="field-label" for="edit-input">원문 수정</label>
+              <label class="field-label" for="edit-input"><span>원문 수정</span> · <span>계속 쓰며 저장</span> <span data-save-shortcut></span></label>
               <textarea id="edit-input" rows="7"></textarea>
               <div id="edit-link-options" class="link-options" role="listbox" aria-label="연결할 메모" hidden></div>
               <div id="draft-find" class="match-tools" hidden>
@@ -136,6 +139,7 @@
               </section>
             </form>
           </div>
+          <p class="saved-body-label field-label">저장된 본문</p>
           <p class="original" id="detail-original"></p>
           <div id="detail-preview" class="document-preview" hidden></div>
           <section id="backlinks" hidden>

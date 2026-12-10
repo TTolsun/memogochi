@@ -69,7 +69,7 @@ async function clearStatus(page, id) {
 async function writeMemo(page, text) {
   await clearStatus(page, 'home-status');
   await page.locator('#memo-input').fill(text);
-  await page.locator('#memo-input').press('Enter');
+  await page.locator('#memo-input').press('Control+Enter');
   await page.locator('#home-status').getByText(/메모를 남겼어요/).waitFor();
   return page.locator('#home-status').textContent();
 }

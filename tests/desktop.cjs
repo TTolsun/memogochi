@@ -38,7 +38,7 @@ async function launch(profile) {
 
 async function write(page, text) {
   await page.locator('#memo-input').fill(text);
-  await page.locator('#memo-input').press('Enter');
+  await page.locator('#memo-input').press('Control+Enter');
   await page.waitForFunction(t => document.querySelector('#detail-original').textContent === t, text);
 }
 

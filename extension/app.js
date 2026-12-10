@@ -23,6 +23,19 @@ import { draftWriter } from './ui/draft-writer.js';
 import { bindDetailSearch } from './ui/detail-search.js';
 import { bindLinkSuggestions, indexMemoLinks } from './ui/memo-links.js';
 
+const params = new URLSearchParams(location.search);
+const launchEntry = location.protocol === 'chrome-extension:' && params.get('entry');
+const sourceTab = Number(params.get('sourceTab'));
+const quickMemo = launchEntry === 'quick';
+const fromWorkTab = quickMemo || launchEntry === 'toolbar';
+if (quickMemo) {
+  document.body.classList.add('quick-memo');
+  for (const id of ['pet', 'archive-toggle', 'memo-archive']) element(id).hidden = true;
+  document.title = element('journal-title').textContent = '빠른 메모';
+  element('memo-save').firstChild.textContent = '저장하고 돌아가기 ';
+}
+element('memo-return').hidden = launchEntry !== 'toolbar';
+
 bindLanguage(() => {
   if (!workspaceReady) return;
   linkCache.clear();
@@ -37,7 +50,7 @@ bindLanguage(() => {
 });
 
 const channel = new BroadcastChannel('memo-alley');
-const requestedDate = new URLSearchParams(location.search).get('date');
+const requestedDate = params.get('date');
 const today = () => validDate(requestedDate) ? requestedDate : localDate();
 let state = emptyState();
 let displayedDate;
@@ -251,7 +264,7 @@ async function renderPayload(result, date, storageMode = mode) {
   if (resumed) {
     const expected = viewGeneration;
     try {
-      const storage = await openDraftStorage(folderConnection().draftDirectory, storageMode, draftCodec(storageMode));
+      const storage = await openDraftStorage(folderConnection().draftDirectory, storageMode, draftCodec(storageMode), quickMemo ? 'quick' : '');
       if (expected !== viewGeneration || workspaceReady) { storage.release(); return; }
       snapshot = storage.snapshot;
       writer = draftWriter(storage, draftSnapshot, reportDraftStatus);
@@ -285,6 +298,7 @@ async function renderPayload(result, date, storageMode = mode) {
     element(location.hash.slice(1)).scrollIntoView();
   }
   if (snapshot) restoreDraftSnapshot(snapshot);
+  if (resumed && fromWorkTab && !element('memo-form').hidden && document.activeElement === document.body) element('memo-input').focus();
 }
 
 // A folder file that cannot be read never becomes a memo, so list it with the reason
@@ -382,9 +396,10 @@ async function change(mutator) {
 
 function render(date) {
   displayedDate = date;
+  element('today-date').textContent = formatDate(date, longDate);
+  if (quickMemo) return;
   pet.render(state.pet);
   renderFoundNote(date);
-  element('today-date').textContent = formatDate(date, longDate);
   const sorted = newestMemos(state.memos);
   if (editDrafts.size || replyDrafts.size || savedFolderReplies.size) {
     const ids = new Set(sorted.map(memo => memo.id));
@@ -401,6 +416,23 @@ function render(date) {
   renderSelection();
 }
 
+for (const hint of document.querySelectorAll('[data-save-shortcut]')) {
+  hint.textContent = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘+Enter' : 'Ctrl+Enter';
+}
+
+async function returnToSourceTab() {
+  try {
+    const tab = await chrome.tabs.getCurrent();
+    if (tab?.openerTabId !== sourceTab) return;
+    const source = await chrome.tabs.get(sourceTab);
+    if (source.windowId !== tab.windowId) return;
+    if (tab.active) await chrome.tabs.update(sourceTab, {active: true});
+    window.close();
+  } catch {
+    // The source tab may have closed while the memo was being written.
+  }
+}
+
 function bindTextForm(formId, inputId, buttonId, statusId, onSubmit, readText = input => input.value.trim()) {
   const form = element(formId);
   const input = element(inputId);
@@ -410,14 +442,11 @@ function bindTextForm(formId, inputId, buttonId, statusId, onSubmit, readText = 
   input.addEventListener('compositionstart', () => { composing = true; });
   input.addEventListener('compositionend', () => { composing = false; });
   input.addEventListener('keydown', (event) => {
-    if (event.key !== 'Enter') return;
+    if (event.key !== 'Enter' || event.defaultPrevented || event.shiftKey || event.altKey) return;
+    const saveOnEnter = 'enterSubmits' in input.dataset;
     if (composing || event.isComposing || event.keyCode === 229) {
-      // An Enter that ends an IME syllable (Korean, on Windows Chrome) arrives only as this
-      // composing keydown, so a textarea line break must not be cancelled here.
-      if (input.localName === 'textarea' && (event.shiftKey || !('enterSubmits' in input.dataset))) return;
-      event.preventDefault();
-    } else if ('enterSubmits' in input.dataset && !event.shiftKey) {
-      // Memo fields are textareas that still save on Enter; Shift+Enter adds a line.
+      if (saveOnEnter) event.preventDefault();
+    } else if (saveOnEnter || event.ctrlKey || event.metaKey) {
       event.preventDefault();
       form.requestSubmit();
     }
@@ -438,12 +467,18 @@ function bindTextForm(formId, inputId, buttonId, statusId, onSubmit, readText = 
     pending = true;
     button.disabled = true;
 
-    const job = onSubmit(text);
+    const returnAfterSave = inputId === 'memo-input' && (quickMemo || event.submitter === element('memo-return'));
+    if (returnAfterSave) {
+      input.readOnly = true;
+      element('memo-return').disabled = true;
+      setStatus(statusId, t('저장 중…'));
+    }
+    const job = onSubmit(text, { keepWriting: event.submitter === null, returnAfterSave });
     pendingTextSaves.add(job);
     try {
       const message = await job;
       if (message && expected === viewGeneration && (!inDetail || detailId === revision)) {
-        if (input.value === original) input.value = '';
+        if (inputId !== 'edit-input' && input.value === original) input.value = '';
         setStatus(statusId, message);
       } else if (message && expected === viewGeneration && inputId === 'reply-input' && replyDrafts.get(revision) === original) {
         replyDrafts.delete(revision);
@@ -451,6 +486,10 @@ function bindTextForm(formId, inputId, buttonId, statusId, onSubmit, readText = 
       if (message && expected === viewGeneration) {
         writer?.schedule();
         await writer?.flush().catch(() => {});
+        if (returnAfterSave && expected === viewGeneration && pendingTextSaves.size === 1
+          && (writer ? writer.durable : !unsavedDrafts().length)) {
+          await returnToSourceTab();
+        }
       }
     } catch (error) {
       if (expected === viewGeneration) setStatus(statusId, textSaveError(error));
@@ -458,6 +497,10 @@ function bindTextForm(formId, inputId, buttonId, statusId, onSubmit, readText = 
       pendingTextSaves.delete(job);
       pending = false;
       button.disabled = false;
+      if (returnAfterSave) {
+        input.readOnly = false;
+        element('memo-return').disabled = false;
+      }
     }
   });
 }
@@ -489,7 +532,7 @@ function addMemo(draft, text, date, id) {
   return { id: memo.id, care: applyMemoCare(draft, 'write', date) };
 }
 
-bindTextForm('memo-form', 'memo-input', 'memo-save', 'home-status', async (text) => {
+bindTextForm('memo-form', 'memo-input', 'memo-save', 'home-status', async (text, { returnAfterSave }) => {
   let saved;
   const previousId = detailId;
   await change((draft, date) => {
@@ -501,10 +544,25 @@ bindTextForm('memo-form', 'memo-input', 'memo-save', 'home-status', async (text)
   });
   savedFolderMemo = undefined;
   creationIds.delete('memo');
-  if (detailId === previousId) openDetail(saved.id);
-  if (document.activeElement === document.body) element('memo-input').focus();
+  if (!returnAfterSave && detailId === previousId) {
+    const input = element('memo-input');
+    const focus = document.activeElement;
+    const keepWriting = [input, element('memo-save'), document.body].includes(focus)
+      && !document.querySelector('dialog[open]');
+    openDetail(saved.id);
+    if (keepWriting && currentMemo()?.id === saved.id) {
+      setArchiveOpen(true);
+      // Typing can continue while the first file write is in flight.
+      startEdit(currentMemo(), input.value);
+      const editor = element('edit-input');
+      editor.setSelectionRange(input.selectionStart, input.selectionEnd, input.selectionDirection);
+      input.value = '';
+      editor.focus();
+      recordSelection({ target: editor, type: 'selectionchange' });
+    }
+  }
   const { care } = saved;
-  if (care) pet.readMemo(care);
+  if (care && !quickMemo) pet.readMemo(care);
   return care ? t('메모를 남겼어요. ') + care : t('메모를 남겼어요.');
 }, input => input.value);
 
@@ -622,7 +680,7 @@ bindTextForm('reply-form', 'reply-input', 'reply-save', 'detail-status', async (
   return care ? t('답장을 저장했어요. ') + care : t('답장을 저장했어요.');
 });
 
-bindTextForm('edit-form', 'edit-input', 'edit-save', 'detail-status', async (text) => {
+bindTextForm('edit-form', 'edit-input', 'edit-save', 'detail-status', async (text, { keepWriting }) => {
   const id = detailId;
   const expected = viewGeneration;
   const base = editBase;
@@ -660,8 +718,8 @@ bindTextForm('edit-form', 'edit-input', 'edit-save', 'detail-status', async (tex
     setStatus('detail-status', t('원본과 작성본을 비교한 뒤 계속해 주세요.'));
     return;
   }
-  if (element('edit-input').value === text) hideEdit();
-  else editBase = currentMemo();
+  if (keepWriting || element('edit-input').value !== text) editBase = currentMemo();
+  else hideEdit();
   return t('원문을 저장했어요.');
 }, input => editBase?.documentPath || input.value.trim() ? input.value : '');
 
@@ -830,6 +888,12 @@ element('archive-search').addEventListener('input', () => {
   refreshArchive();
   renderSelection();
 });
+element('archive-include-paths').addEventListener('change', () => {
+  const wasListed = !selectionFilteredOut();
+  refreshArchive();
+  if (wasListed && selectionFilteredOut()) detailSearch.reset();
+  renderSelection();
+});
 element('refresh-documents').addEventListener('click', async (event) => {
   const button = event.currentTarget;
   const expected = viewGeneration;
@@ -925,7 +989,7 @@ element('import-files').addEventListener('click', () => importFiles(async () => 
 // Chrome opens a dropped file in place of the page, which would discard unsaved drafts,
 // so every file drop is intercepted even when the workspace cannot import it.
 const draggingFiles = event => event.dataTransfer?.types.includes('Files');
-const canDropFiles = () => workspaceReady && !lockPending && mode === 'plain' && !importing && !document.querySelector('dialog[open]');
+const canDropFiles = () => !quickMemo && workspaceReady && !lockPending && mode === 'plain' && !importing && !document.querySelector('dialog[open]');
 document.addEventListener('dragover', event => {
   if (!draggingFiles(event)) return;
   event.preventDefault();
@@ -1019,7 +1083,7 @@ function rememberDetailDrafts() {
   if (!currentMemo()) return;
   const reply = element('reply-input').value;
   if (reply) replyDrafts.set(detailId, reply);
-  if (editBase) {
+  if (editBase && (element('edit-input').value !== editorText(editBase.text) || !element('edit-conflict').hidden)) {
     editDrafts.set(detailId, { base: editBase, text: element('edit-input').value, conflict: !element('edit-conflict').hidden });
   }
 }
@@ -1368,8 +1432,10 @@ function openArchiveDetail(id, replyId, source) {
 }
 
 function renderSelection() {
-  const hasMemo = detailExpanded && Boolean(currentMemo()) && !selectionFilteredOut();
+  const filteredOut = selectionFilteredOut();
+  const hasMemo = detailExpanded && Boolean(currentMemo()) && (!filteredOut || detailSearch.active);
   element('detail-dialog').hidden = !hasMemo;
+  element('detail-outside-results').hidden = !hasMemo || !filteredOut;
   element('capture-return').hidden = !hasMemo || captureReturn?.target !== detailId;
   if (hasMemo) {
     renderDetail();
@@ -1424,8 +1490,8 @@ function startEdit(memo, text = memo.text) {
   const input = element('edit-input');
   input.value = text;
   input.required = !memo.documentPath;
-  if (memo.documentPath || memo.text.length > 2000) input.removeAttribute('maxlength');
-  else input.maxLength = 2000;
+  if (mode === 'encrypted' && !memo.documentPath && memo.text.length <= 2000) input.maxLength = 2000;
+  else input.removeAttribute('maxlength');
   element('edit-form').hidden = false;
   setStatus('detail-status', '');
 }

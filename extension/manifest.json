@@ -17,6 +17,12 @@
   "background": {
     "service_worker": "background.js"
   },
+  "commands": {
+    "quick-memo": {
+      "suggested_key": { "default": "Ctrl+Shift+Y" },
+      "description": "__MSG_quickMemo__"
+    }
+  },
   "sandbox": {
     "pages": ["mermaid-sandbox.html", "plantuml-sandbox.html"]
   },

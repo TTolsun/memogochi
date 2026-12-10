@@ -83,6 +83,8 @@ async function checkDocuments(session) {
     assert.equal(await page.locator('#detail-original').textContent(), markdown);
     assert.equal(await page.locator('#archive-list button').count(), 3);
     await page.locator('#archive-search').fill('서가/안내.txt');
+    assert.equal(await page.locator('#archive-list button').count(), 0);
+    await page.getByRole('checkbox', {name: '파일 경로 포함'}).check();
     assert.equal(await page.locator('#archive-list button').count(), 1);
     await page.locator('#archive-search').fill('');
     await expectBytes(page, '안내.txt', plain);
