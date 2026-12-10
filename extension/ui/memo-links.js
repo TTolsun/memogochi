@@ -100,8 +100,9 @@ export function bindLinkSuggestions(input, list, getIndex) {
   }
   function choose(i) {
     const end = input.selectionStart;
-    const closing = input.value.startsWith(']]', end) ? 2 : 0;
-    input.setRangeText(choices[i].markup, start, end + closing, 'end');
+    // When editing an existing link, replace the remaining target and its optional alias too.
+    const suffix = /^[^\[\]|\r\n]*(?:\|[^\[\]|\r\n]*)?\]\]/.exec(input.value.slice(end));
+    input.setRangeText(choices[i].markup, start, end + (suffix?.[0].length ?? 0), 'end');
     close();
     input.dispatchEvent(new Event('input', { bubbles: true }));
   }

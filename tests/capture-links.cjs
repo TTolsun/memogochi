@@ -31,6 +31,8 @@ async function checkCapture(session) {
     const open = page.locator('#home-status button');
     await open.click();
     assert.equal(await page.locator('#detail-original').textContent(), quote);
+    const quotePath = await page.locator('#detail-path').textContent();
+    assert.ok(quotePath.endsWith('.md'));
     await page.locator('#capture-return').click();
     assert.deepEqual(await input.evaluate(node => [document.activeElement === node, node.value,
       node.selectionStart, node.selectionEnd, node.selectionDirection]), [true, draft, 2, 5, 'backward']);
@@ -59,7 +61,7 @@ async function checkCapture(session) {
     await input.press('ArrowRight');
     await choices.first().waitFor();
     await choices.filter({ hasNotText: '예전 결정.md' }).click();
-    assert.match(await input.inputValue(), /\[\[출시 결정-[\da-f]+\.md\|출시 결정\]\]/);
+    assert.ok((await input.inputValue()).endsWith('[[' + quotePath + '|출시 결정]]'));
     await page.locator('#memo-save').click();
     const link = page.locator('#detail-preview button.markdown-link');
     await link.waitFor();
@@ -98,10 +100,16 @@ async function checkReopenedLinks(session) {
     await page.locator('#backlink-list button').click();
     await page.locator('#edit-memo').click();
     const edit = page.locator('#edit-input');
-    await edit.fill(source + '\n[[');
-    await page.keyboard.insertText('예전 결정');
+    await edit.fill(source + '\n[[예전 결정.md|이전 표시 이름]] 뒤의 문장');
+    await edit.press('Control+End');
+    await edit.evaluate(node => {
+      const caret = node.value.indexOf(' 결정.md');
+      node.setSelectionRange(caret, caret);
+    });
+    await edit.press('ArrowRight');
+    await page.locator('#edit-link-options [role="option"]').first().waitFor();
     await edit.press('Enter');
-    assert.match(await edit.inputValue(), /\[\[예전 결정.md\|출시 결정\]\]/);
+    assert.equal(await edit.inputValue(), source + '\n[[예전 결정.md|출시 결정]] 뒤의 문장');
     await page.locator('#edit-save').click();
     await page.locator('#edit-form').waitFor({ state: 'hidden' });
     await page.locator('#detail-preview button.markdown-link').click();
