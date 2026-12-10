@@ -252,19 +252,19 @@ async function checkRendering(session) {
     await assertDiagrams(page, [['자료 접수', '검토 끝']]);
     console.log('PASS  standalone diagrams, exact text source, and rendered edits');
 
-    // The memo field stays one row, keeps typed and filled line breaks, and saves on Enter.
+    // Enter adds a line and Ctrl+Enter saves the exact text.
     const memoInput = page.locator('#memo-input');
     await memoInput.fill('   \n');
-    await memoInput.press('Enter');
+    await memoInput.press('Control+Enter');
     await page.locator('#home-status').getByText('내용을 적어 주세요.').waitFor();
     await memoInput.fill('');
     await page.keyboard.type('    첫 줄');
-    await page.keyboard.press('Shift+Enter');
+    await page.keyboard.press('Enter');
     await page.keyboard.type('둘째 줄');
     await page.keyboard.press('Shift+Enter');
     const exactSource = '    첫 줄\n둘째 줄\n';
     assert.equal(await memoInput.inputValue(), exactSource);
-    await page.keyboard.press('Enter');
+    await page.keyboard.press('Control+Enter');
     await page.waitForFunction(() => document.querySelector('#detail-path').textContent.startsWith('첫 줄-'));
     assert.equal(await memoInput.inputValue(), '');
     assert.equal(await raw.textContent(), exactSource);
@@ -279,7 +279,7 @@ async function checkRendering(session) {
       [mermaidSequence, 'mmd', diagramLabels[1]]
     ]) {
       await memoInput.fill(source);
-      await memoInput.press('Enter');
+      await memoInput.press('Control+Enter');
       await page.waitForFunction(extension => /^다이어그램-[0-9a-f]{8}\.(\w+)$/.exec(
         document.querySelector('#detail-path').textContent)?.[1] === extension, extension);
       await assertDiagrams(page, [labels]);
@@ -287,7 +287,7 @@ async function checkRendering(session) {
     }
     // Declarations glued onto one line fail with the line, its text and PlantUML's verdict.
     await memoInput.fill('@startuml\nparticipant 기록자 as Foo actor 동료 as Foo1 Foo -> Foo1 : 보냄\n@enduml');
-    await memoInput.press('Enter');
+    await memoInput.press('Control+Enter');
     await preview.locator('.diagram-status:visible').getByText(
       'PlantUML 2번째 줄을 해석하지 못했습니다. 선언과 메시지를 한 줄에 하나씩 적었는지 확인해 주세요.', {exact: true}).waitFor();
     assert.equal(await preview.locator('.diagram-error:visible').textContent(),

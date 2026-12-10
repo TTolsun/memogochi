@@ -22,7 +22,7 @@ async function checkLanguage() {
     assert.equal(await page.locator('#storage-location').textContent(), '설정 / jjokmun-vault.json');
     assert.equal(await page.locator('#detail-original').textContent(), '설정');
     assert.equal(await page.locator('#reply-input').inputValue(), '저장');
-    assert.equal(await page.locator('#memo-input').getAttribute('placeholder'), 'Write a memo (Shift+Enter for a new line)');
+    assert.equal(await page.locator('#memo-input').getAttribute('placeholder'), 'Write a memo');
     await page.click('#export-backup');
     assert.equal(await page.locator('#password-title').textContent(), 'Export encrypted backup');
     await page.click('#backup-password-cancel');

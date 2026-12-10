@@ -8,6 +8,9 @@
   "description": {
     "message": "Write memos, reply to past entries and care for a tiny pet. Read Markdown and diagrams offline in your own folder."
   },
+  "quickMemo": {
+    "message": "Write a quick memo"
+  },
   "open": {
     "message": "Open Memogochi"
   }

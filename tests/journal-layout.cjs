@@ -108,6 +108,7 @@ async function checkJournalLayout(session) {
     }), [true, false, false, false, true, true]);
     const signRow = archive.locator('.archive-entry').filter({hasText: '입간판에 걸어 둘 메모'});
     assert.equal(await signRow.locator('.archive-path').count(), 0);
+    assert.match(await signRow.getAttribute('title'), /^입간판에 걸어 둘 메모-[0-9a-f]{8}\.md$/, 'the hidden name stays in the tooltip');
     await signRow.click();
     assert.match(await page.locator('#detail-path').innerText(), /^입간판에 걸어 둘 메모-[0-9a-f]{8}\.md$/);
     const generatedHash = (await page.locator('#detail-path').innerText()).slice(-11, -3);
@@ -118,8 +119,11 @@ async function checkJournalLayout(session) {
     await click('#memo-search > summary');
     await page.locator('#archive-search:focus').waitFor();
     assert.equal(await toggleRight(), closedRight, 'the search toggle stays where it was clicked');
+    await page.locator('#archive-include-paths').check();
     await page.locator('#archive-search').fill(generatedHash);
     await signRow.locator('.archive-path mark').getByText(generatedHash).waitFor();
+    await page.locator('#archive-include-paths').uncheck();
+    assert.equal(await signRow.count(), 0, 'without the path option the hidden name is not searched');
     await page.locator('#archive-search').fill('');
     await click('#memo-search > summary');
     for (const width of [1920, 1600, 1440, 1280, 861, 860, 320]) {

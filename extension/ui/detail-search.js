@@ -96,7 +96,11 @@ export function bindDetailSearch({ currentMemo, originalFor, openEditor }) {
     const hit = currentHit();
     panel.hidden = !hit;
     CSS.highlights.delete('memo-match');
-    if (!hit) return;
+    if (!hit) {
+      element('match-count').textContent = '';
+      finder.hidden = true;
+      return;
+    }
     element('match-count').textContent = (hit.replyId ? t('답장 ') : t('원문 ')) + (index + 1) + '/' + total;
     element('match-next').disabled = element('match-prev').disabled = total < 2;
     const raw = originalFor(hit.replyId);

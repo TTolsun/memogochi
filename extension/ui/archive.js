@@ -12,7 +12,7 @@ export function newestMemos(memos) {
   return [...memos].reverse().sort((a, b) => b.createdOn.localeCompare(a.createdOn));
 }
 
-function showMatchingText(container, value, query) {
+function showMatchingText(container, value, query, snippet = false) {
   const normalized = value.normalize('NFC');
   const folded = query && searchText(normalized);
   const hit = query ? folded.indexOf(query) : -1;
@@ -39,13 +39,21 @@ function showMatchingText(container, value, query) {
   matchStart = segments.containing(matchStart).index;
   const last = segments.containing(matchEnd - 1);
   matchEnd = last.index + last.segment.length;
-  const short = normalized.length <= 64;
-  const start = short ? 0 : segments.containing(Math.max(0, matchStart - 5)).index;
-  const end = short ? normalized.length : segments.containing(matchEnd + 32)?.index ?? normalized.length;
+  let start = 0;
+  let end = normalized.length;
+  if (snippet) {
+    const left = segments.containing(Math.max(0, matchStart - 32)).index;
+    const right = segments.containing(matchEnd + 48)?.index ?? end;
+    const before = normalized.slice(left, matchStart);
+    const after = normalized.slice(matchEnd, right);
+    start = left + Math.max(before.lastIndexOf('\n'), before.lastIndexOf('\r')) + 1;
+    const newline = after.search(/[\r\n]/);
+    end = newline < 0 ? right : matchEnd + newline;
+  }
   const match = document.createElement('mark');
   match.textContent = normalized.slice(matchStart, matchEnd);
-  container.append((start ? '…' : '') + normalized.slice(start, matchStart), match,
-    normalized.slice(matchEnd, end) + (end < normalized.length ? '…' : ''));
+  container.append((start && !/[\r\n]/.test(normalized[start - 1]) ? '…' : '') + normalized.slice(start, matchStart), match,
+    normalized.slice(matchEnd, end) + (end < normalized.length && !/[\r\n]/.test(normalized[end]) ? '…' : ''));
 }
 
 const PAGE_SIZE = 100;
@@ -57,6 +65,7 @@ function searchControl() {
 }
 
 const archiveToggle = element('archive-toggle');
+const includePaths = element('archive-include-paths');
 
 export function setArchiveOpen(open) {
   archiveToggle.setAttribute('aria-expanded', String(open));
@@ -73,6 +82,7 @@ export function focusArchiveReturn(id) {
 
 export function resetArchive() {
   visibleLimit = PAGE_SIZE;
+  includePaths.checked = false;
   setArchiveOpen(true);
   const more = element('archive-more');
   more.onclick = null;
@@ -84,27 +94,25 @@ export function renderArchive(memos, selectedId, openDetail) {
   const focusedId = list.contains(document.activeElement) ? document.activeElement.dataset.memoId : undefined;
   const scrollTop = list.scrollTop;
   const query = searchText(element('archive-search').value.trim());
-  element('memo-count').textContent = memos.length;
-  element('memo-count').hidden = Boolean(query);
+  const searchPaths = includePaths.checked;
+  element('archive-title').textContent = query ? t('검색 결과') : t('최근 메모');
+  list.classList.toggle('search-results', Boolean(query));
   list.replaceChildren();
   const more = element('archive-more');
   more.hidden = true;
   more.onclick = null;
   let focusTarget;
+  let resultCount = 0;
   for (const memo of memos) {
-    const matchedReply = query ? memo.replies.findLast((reply) => searchText(reply.text).includes(query)) : undefined;
     const path = memo.documentPath;
-    const matchedText = query && searchText(memo.text).includes(query);
-    if (query && !matchedReply && !matchedText && !searchText(path ?? '').includes(query)) continue;
-    if (list.childElementCount >= visibleLimit) {
-      more.hidden = false;
-      more.onclick = () => {
-        const previous = visibleLimit;
-        visibleLimit += PAGE_SIZE;
-        renderArchive(memos, selectedId, openDetail);
-        list.children[previous]?.focus();
-      };
-      break;
+    const matchedText = query && !memo.documentMissing && searchText(memo.text).includes(query);
+    const matchedReply = query && !matchedText ? memo.replies.findLast(reply => searchText(reply.text).includes(query)) : undefined;
+    const matchedPath = searchPaths && query && path && searchText(path).includes(query);
+    if (query && !matchedReply && !matchedText && !matchedPath) continue;
+    resultCount++;
+    if (resultCount > visibleLimit) {
+      if (!query) break;
+      continue;
     }
     const row = document.createElement('button');
     row.type = 'button';
@@ -113,38 +121,62 @@ export function renderArchive(memos, selectedId, openDetail) {
     if (path) row.dataset.path = path;
     row.setAttribute('aria-controls', 'detail-dialog');
     row.setAttribute('aria-expanded', String(memo.id === selectedId));
+    // While searching, a path shows only when the path search matched it. Otherwise a file name the
+    // app made from the memo's first line only repeats the title, so it is left out. A hidden path
+    // stays available as the row's tooltip, and the detail view always names the file.
+    const showPath = path && (query ? matchedPath : !namedAfterText(memo));
+    if (path && !showPath) row.title = path;
     if (memo.id === selectedId) row.setAttribute('aria-current', 'true');
     const text = document.createElement('span');
     text.className = 'archive-text';
-    let excerpt = memoExcerpt(memo, 180);
-    if (matchedText && !searchText(excerpt).includes(query)) excerpt = memo.text;
-    showMatchingText(text, memo.documentMissing ? t('파일 연결 끊김') : excerpt || t('빈 문서'), query);
+    const excerpt = memoExcerpt(memo, 180);
+    const title = query ? excerpt.trim().split(/[\r\n]/, 1)[0] : excerpt;
+    showMatchingText(text, memo.documentMissing ? t('파일 연결 끊김') : title || t('빈 문서'), query);
     const meta = document.createElement('span');
     meta.className = 'archive-meta';
     meta.append(createTime(memo.createdOn));
     if (memo.replies.length) meta.append(t` · 답장 ${memo.replies.length}개`);
     row.append(text);
-    // A file name the app made from the memo's first line only repeats the title, so the list
-    // shows it only when it is what the search matched; the detail view still shows it.
-    if (path && (!namedAfterText(memo) || (query && !matchedText && !matchedReply))) {
+    if (showPath) {
       const location = document.createElement('span');
       location.className = 'archive-path';
       showMatchingText(location, path, query);
+      if (matchedPath && !matchedText && !matchedReply) {
+        const label = document.createElement('span');
+        label.className = 'snippet-source';
+        label.textContent = t('파일 경로만 일치');
+        location.prepend(label, ' ');
+      }
       row.append(location);
     }
     row.append(meta);
-    if (matchedReply) {
+    const showBody = matchedText && (!searchText(title).includes(query) || title.length > 48);
+    if (showBody || matchedReply) {
       const snippet = document.createElement('span');
       snippet.className = 'archive-snippet';
-      snippet.append(t('↳ 답장 '));
+      const source = document.createElement('span');
+      source.className = 'snippet-source';
+      source.textContent = matchedText ? t('원문 ') : t('답장 ');
       const matchText = document.createElement('span');
-      showMatchingText(matchText, matchedReply.text, query);
-      snippet.append(matchText);
+      showMatchingText(matchText, matchedText ? memo.text : matchedReply.text, query, true);
+      snippet.append(source, matchText);
       row.append(snippet);
     }
     row.addEventListener('click', () => openDetail(memo.id, matchedReply?.id, row));
     list.append(row);
     if (memo.id === focusedId) focusTarget = row;
+  }
+  const count = query ? resultCount : memos.length;
+  const badge = element('memo-count');
+  if (badge.textContent !== String(count)) badge.textContent = count;
+  if (count > visibleLimit) {
+    more.hidden = false;
+    more.onclick = () => {
+      const previous = visibleLimit;
+      visibleLimit += PAGE_SIZE;
+      renderArchive(memos, selectedId, openDetail);
+      list.children[previous]?.focus();
+    };
   }
   list.scrollTop = scrollTop;
   if (focusedId) (focusTarget || searchControl()).focus({ preventScroll: true });
@@ -175,15 +207,24 @@ window.addEventListener('keydown', (event) => {
     element('archive-search').select();
   }
 });
-element('archive-search').addEventListener('input', () => {
+function resetSearchPage() {
   visibleLimit = PAGE_SIZE;
   element('archive-list').scrollTop = 0;
+}
+element('archive-search').addEventListener('input', resetSearchPage);
+includePaths.addEventListener('change', resetSearchPage);
+const searchSection = element('memo-search');
+searchSection.querySelector('summary').addEventListener('click', event => {
+  if (searchSection.open) return;
+  event.preventDefault();
+  searchSection.open = true;
+  element('archive-search').focus();
 });
-element('memo-search').addEventListener('toggle', () => {
+searchSection.addEventListener('toggle', () => {
   const search = element('archive-search');
-  // Opening the search is a request to type, so the field takes focus right away.
-  if (element('memo-search').open) search.focus({ preventScroll: true });
-  else if (search.value) {
+  if (searchSection.open) return;
+  includePaths.checked = false;
+  if (search.value) {
     search.value = '';
     search.dispatchEvent(new Event('input'));
   }

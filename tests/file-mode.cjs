@@ -50,6 +50,11 @@ async function checkFileMode(session) {
     await page.waitForFunction(async () => (await (await import('./vault.js')).transact()).memos.length === 1);
     assert.deepEqual(await disk(page, 'list', '저장'), ['메모고치.json']);
     assert.match(await disk(page, 'read', '저장', '메모고치.json'), /저장 파일 안의 메모/);
+    await page.locator('#edit-input:focus').waitFor();
+    const extra = '가'.repeat(2001);
+    await page.keyboard.insertText(extra);
+    assert.equal(await page.locator('#edit-input').inputValue(), '저장 파일 안의 메모' + extra);
+    await page.locator('#edit-cancel').click();
     console.log('PASS  file mode creates a vault file and keeps new memos inside it');
 
     await stubPickers(page, {save: ['저장', '메모고치.json'], open: [['문서', '계획.md'], ['다른 곳', '계획.md']]});

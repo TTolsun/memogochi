@@ -153,8 +153,10 @@ export function bindDocumentPreview({ folder, hasDocument, openDocument, resolve
       const node = stack.at(-1);
       if (token.type === 'inline') {
         appendTokens(node, token.children, view);
-      } else if (token.type === 'text' || token.type === 'softbreak') {
-        node.append(token.type === 'text' ? token.content : '\n');
+      } else if (token.type === 'text') {
+        node.append(token.content);
+      } else if (token.type === 'softbreak') {
+        node.append(preview.id === 'detail-preview' ? document.createElement('br') : '\n');
       } else if (token.type === 'memo_link') {
         const { target, label } = token.meta;
         const entry = resolveMemo(target);
