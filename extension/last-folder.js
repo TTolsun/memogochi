@@ -9,13 +9,29 @@ export async function readLastFolder() {
   if ((await indexedDB.databases()).some(db => db.name === DATABASE)) return accessLastFolder();
 }
 
-export function rememberFolder(directory) {
-  return accessLastFolder(directory.fileSet ? { fileSet: directory.id, vault: directory.vault } : directory);
+export function readProfileFolder() {
+  return access(STORE, false, store => store.get('profile'));
 }
 
-async function accessLastFolder(directory) {
-  const record = await access(STORE, Boolean(directory), store => directory ? store.put(directory, 'last') : store.get('last'));
-  if (directory || !record?.fileSet) return record;
+export function readProfileMove() {
+  return access(STORE, false, store => store.get('profile-move'));
+}
+
+export function rememberFolder(directory, { profile, move } = {}) {
+  const last = directory.fileSet ? { fileSet: directory.id, vault: directory.vault } : directory;
+  return access(STORE, true, store => {
+    store.put(last, 'last');
+    if (profile) store.put(directory, 'profile');
+    if (move) {
+      store.put(move, 'profile-move');
+      store.delete('profile');
+    }
+  });
+}
+
+async function accessLastFolder() {
+  const record = await access(STORE, false, store => store.get('last'));
+  if (!record?.fileSet) return record;
   const { FileSet } = await import('./file-set.js');
   return new FileSet(record.fileSet, record.vault);
 }
@@ -58,12 +74,14 @@ function access(name, write, operation) {
     open.onerror = () => reject(open.error);
     open.onsuccess = () => {
       const db = open.result;
+      let tx;
       try {
-        const tx = db.transaction(name, write ? 'readwrite' : 'readonly');
+        tx = db.transaction(name, write ? 'readwrite' : 'readonly');
         const request = operation(tx.objectStore(name));
         tx.oncomplete = () => { db.close(); resolve(reviveHandles(request?.result)); };
         tx.onabort = () => { db.close(); reject(tx.error); };
       } catch (error) {
+        tx?.abort();
         db.close();
         reject(error);
       }

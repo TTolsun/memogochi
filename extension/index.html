@@ -398,7 +398,7 @@
   <dialog id="vault-copy-dialog" aria-labelledby="vault-copy-title">
     <h2 id="vault-copy-title">일반 폴더로 복사</h2>
     <p id="vault-copy-description"></p>
-    <p>대상 폴더에 접근할 수 있는 사람은 메모와 답장을 비밀번호 없이 읽을 수 있습니다. 원래 폴더의 문서와 암호화 저장 파일은 그대로 보관합니다.</p>
+    <p id="encrypted-copy-notice">대상 폴더에 접근할 수 있는 사람은 메모와 답장을 비밀번호 없이 읽을 수 있습니다. 원래 폴더의 문서와 암호화 저장 파일은 그대로 보관합니다.</p>
     <p id="vault-copy-status" class="status" role="status"></p>
     <div class="confirm-actions">
       <button id="vault-copy-cancel" type="button" autofocus>취소</button>
@@ -432,6 +432,8 @@
       <section>
         <h4>메모 저장 폴더</h4>
         <p id="storage-location"></p>
+        <button id="move-profile" type="button" hidden>공유 폴더로 옮기기</button>
+        <button id="open-profile" type="button" hidden>프로필 저장소 열기</button>
         <button id="choose-folder" type="button">저장 폴더 선택</button>
         <button id="settings-create-vault-file" type="button">저장 파일 만들기</button>
         <button id="settings-open-vault-file" type="button">저장 파일 열기</button>
@@ -449,6 +451,7 @@
     <section id="backup-tools" class="settings-section" aria-labelledby="backup-title">
       <h3 id="backup-title">백업과 복원</h3>
       <p>새 백업에는 비밀번호가 필요합니다. 이전에 내보낸 평문 JSON도 가져올 수 있습니다.</p>
+      <p id="profile-backup-hint" hidden>암호화 백업은 32 MiB까지 지원합니다. 백업 한도를 넘으면 공유 폴더로 옮기기를 사용해 전체 기록을 보관하세요.</p>
       <div class="backup-actions">
         <button type="button" id="export-backup">암호화 백업 내보내기</button>
         <button type="button" id="choose-backup">JSON 가져오기</button>

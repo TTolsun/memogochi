@@ -373,4 +373,17 @@ async function run() {
 }
 
 if (require.main === module) run().catch(error => { console.error(error); process.exitCode = 1; });
-module.exports = { run };
+async function editSharedMemo(profile, folder, original, updated) {
+  const { app, page } = await launch(profile);
+  try {
+    await stubDialog(app, folder);
+    await page.click('#choose-first-folder');
+    await page.locator('#archive-list button').filter({hasText: original}).click();
+    await page.click('#edit-memo');
+    await page.fill('#edit-input', updated);
+    await page.click('#edit-save');
+    await page.locator(':is(#detail-original, #detail-preview):visible').getByText(updated).waitFor();
+  } finally { await app.close(); }
+}
+
+module.exports = { run, editSharedMemo };
