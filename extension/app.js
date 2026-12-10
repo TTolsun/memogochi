@@ -1400,7 +1400,10 @@ function openDetail(id, replyId, source) {
   if (source) {
     const title = element('detail-title');
     title.focus({ preventScroll: true });
-    title.scrollIntoView({ block: 'start', inline: 'nearest' });
+    // Beside the list (wide screens) the memo is already in view next to the clicked row,
+    // so only scroll when its heading is off screen; below the list, bring it to the top.
+    const beside = element('detail-dialog').offsetLeft > element('archive-list').offsetLeft;
+    title.scrollIntoView({ block: beside ? 'nearest' : 'start', inline: 'nearest' });
     if (memo.createdOn < today() && !memo.documentMissing && !editBase) {
       stopWatchingMemo = watchMemoReading(pet.reactToReading);
     }
@@ -1477,7 +1480,12 @@ function closeDetail(restoreFocus = true, { keepReplyEditor = false } = {}) {
 element('edit-memo').addEventListener('click', () => {
   const memo = currentMemo();
   if (!memo || memo.documentMissing) return;
-  if (element('edit-form').hidden) startEdit(memo);
+  if (element('edit-form').hidden) {
+    startEdit(memo);
+    // Editing on request puts the textarea in place of the rendered original (styles.css);
+    // the edit that continues a just-saved memo keeps the original in view.
+    element('edit-form').dataset.replacesOriginal = '';
+  }
   element('edit-input').focus();
   detailSearch.selectHit(element('edit-input'));
 });
@@ -1499,6 +1507,7 @@ function startEdit(memo, text = memo.text) {
 function resetEdit() {
   editBase = editSession = undefined;
   element('edit-form').hidden = true;
+  delete element('edit-form').dataset.replacesOriginal;
   element('edit-save').hidden = false;
   element('edit-input').value = '';
   element('edit-conflict').hidden = true;

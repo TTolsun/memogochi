@@ -92,6 +92,40 @@ async function checkJournalLayout(session) {
   try {
     const archive = page.locator('.archive');
     const toggle = page.locator('#archive-toggle');
+    // The file name the app generated from the memo repeats its title, so the list leaves it out
+    // unless a search matched it; the open memo still names the file.
+    // Only a name made from the memo's current first line counts as repeating its title.
+    assert.deepEqual(await page.evaluate(async () => {
+      const {namedAfterText} = await import('./documents.js');
+      return [
+        {text: '우유 사기', documentPath: '우유 사기-a410f1a6.md'},
+        {text: '우유 사기 (금요일)', documentPath: '우유 사기-a410f1a6.md'},
+        {text: '월간 보고', documentPath: 'report-deadbeef.md'},
+        {text: 'report', documentPath: 'notes/report-deadbeef.md'},
+        {text: '@startuml\nA->B\n@enduml', documentFormat: 'plantuml', documentPath: '다이어그램-0a1b2c3d.puml'},
+        {text: '', documentPath: '메모-0a1b2c3d.md'}
+      ].map(namedAfterText);
+    }), [true, false, false, false, true, true]);
+    const signRow = archive.locator('.archive-entry').filter({hasText: '입간판에 걸어 둘 메모'});
+    assert.equal(await signRow.locator('.archive-path').count(), 0);
+    assert.match(await signRow.getAttribute('title'), /^입간판에 걸어 둘 메모-[0-9a-f]{8}\.md$/, 'the hidden name stays in the tooltip');
+    await signRow.click();
+    assert.match(await page.locator('#detail-path').innerText(), /^입간판에 걸어 둘 메모-[0-9a-f]{8}\.md$/);
+    const generatedHash = (await page.locator('#detail-path').innerText()).slice(-11, -3);
+    await signRow.click();
+    await page.locator('#detail-dialog').waitFor({state: 'hidden'});
+    const toggleRight = () => page.locator('#memo-search > summary').evaluate(node => Math.round(node.getBoundingClientRect().right));
+    const closedRight = await toggleRight();
+    await click('#memo-search > summary');
+    await page.locator('#archive-search:focus').waitFor();
+    assert.equal(await toggleRight(), closedRight, 'the search toggle stays where it was clicked');
+    await page.locator('#archive-include-paths').check();
+    await page.locator('#archive-search').fill(generatedHash);
+    await signRow.locator('.archive-path mark').getByText(generatedHash).waitFor();
+    await page.locator('#archive-include-paths').uncheck();
+    assert.equal(await signRow.count(), 0, 'without the path option the hidden name is not searched');
+    await page.locator('#archive-search').fill('');
+    await click('#memo-search > summary');
     for (const width of [1920, 1600, 1440, 1280, 861, 860, 320]) {
       await page.setViewportSize({width, height: 640});
       const pet = await page.locator('#pet').boundingBox();
@@ -125,17 +159,36 @@ async function checkJournalLayout(session) {
     await page.locator('#detail-dialog').waitFor({state:'hidden'});
     await archive.locator('[data-memo-id="layout-24"]').click();
     assert.equal(await archive.locator('#detail-dialog:visible').count(), 1);
-    assert.ok(await page.locator('#detail-dialog').evaluate(node => {
+    const besideList = () => page.locator('#detail-dialog').evaluate(node => {
       const detail = node.getBoundingClientRect();
       const list = document.querySelector('#archive-list').getBoundingClientRect();
-      return detail.top >= list.bottom;
-    }), 'the memo and replies open below the recent list');
+      return detail.left >= list.right && detail.top < list.bottom && list.top < innerHeight;
+    });
+    assert.ok(await besideList(), 'on wide screens the memo opens beside the recent list');
     const reply = page.locator('[data-reply-id="reply-16"] p');
     await reply.evaluate(node => node.scrollIntoView({block: 'center'}));
     assert.ok(await reply.evaluate(node => {
       const rect = node.getBoundingClientRect();
       return node.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
     }), 'the last reply stays uncovered');
+    assert.ok(await page.locator('#archive-list').evaluate(node => {
+      const rect = node.getBoundingClientRect();
+      return rect.top >= 0 && rect.top < innerHeight / 2;
+    }), 'the recent list stays in view while reading a long memo');
+    const belowList = () => page.locator('#detail-dialog').evaluate(node => {
+      const detail = node.getBoundingClientRect();
+      const list = document.querySelector('#archive-list').getBoundingClientRect();
+      return detail.top >= list.bottom;
+    });
+    await page.setViewportSize({width: 1000, height: 640});
+    assert.ok(await belowList(), 'on narrower screens the memo opens below the recent list');
+    // The journal's width decides, so a collection guide that narrows it moves the memo below.
+    await page.setViewportSize({width: 1100, height: 640});
+    assert.ok(await besideList(), 'a 1100px window still fits the memo beside the list');
+    await page.locator('#pet-collection-guide').evaluate(node => { node.open = true; });
+    assert.ok(await belowList(), 'an open collection guide moves the memo below the list');
+    await page.locator('#pet-collection-guide').evaluate(node => { node.open = false; });
+    await page.setViewportSize({width: 1280, height: 640});
     const latestRow = archive.locator('[data-memo-id="layout-24"]');
     await page.locator('#reply-input').fill('아직 보내지 않은 답장');
     await latestRow.click();
@@ -143,6 +196,8 @@ async function checkJournalLayout(session) {
     await latestRow.click();
     assert.equal(await page.locator('#reply-input').inputValue(), '아직 보내지 않은 답장');
     await page.locator('#edit-memo').click();
+    assert.equal(await page.locator(':is(#detail-original, #detail-preview):visible').count(), 0,
+      'the rendered original is hidden while the textarea holds it');
     await page.locator('#edit-input').fill('아직 저장하지 않은 원문');
     await latestRow.click();
     await page.locator('#detail-dialog').waitFor({state:'hidden'});
