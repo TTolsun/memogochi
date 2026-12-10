@@ -48,9 +48,9 @@ function claim(id) {
   });
 }
 
-export async function openDraftStorage(directory, mode, codec) {
+export async function openDraftStorage(directory, mode, codec, scope = '') {
   const handle = await directory.getFileHandle(VAULT_FILE);
-  const location = await locationId(handle) + (codec.salt ? '-' + codec.salt : '');
+  const location = await locationId(handle) + (codec.salt ? '-' + codec.salt : '') + (scope ? ':' + scope : '');
   const hint = 'draft-session-' + location + '-' + mode;
   const preferred = sessionStorage.getItem(hint);
   const records = await access('sessions', 'readonly', store => store.index('location').getAll(location));

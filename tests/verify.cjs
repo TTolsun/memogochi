@@ -26,7 +26,7 @@ async function doneSettings(p) {
 }
 async function write(p, text) {
   await p.locator('#memo-input').fill(text);
-  await p.locator('#memo-input').press('Enter');
+  await p.locator('#memo-input').press('Control+Enter');
   await p.waitForFunction(t => document.querySelector('#detail-original').textContent === t, text);
 }
 async function readState(p) {
@@ -493,6 +493,14 @@ async function run() {
     console.log('PASS  no external HTTP(S) requests in normal application workflows');
     await checkPolicy(session);
     await session.context.close();
+    session = await launch(path.join(directory, 'quick-memo-profile'));
+    await require('./quick-memo.cjs').checkQuickMemo(session);
+    await require('./quick-memo.cjs').checkCaptureSearchEdit(session, {fileMode: false});
+    await session.context.close();
+    session = await launch(path.join(directory, 'archive-search-profile'));
+    await require('./archive-search.cjs').checkArchiveSearch(session);
+    assert.deepEqual(session.external, []);
+    await session.context.close();
     session = await launch(path.join(directory, 'journal-layout-profile'));
     await require('./journal-layout.cjs').checkJournalLayout(session);
     assert.deepEqual(session.external, []);
@@ -558,6 +566,7 @@ async function run() {
     await session.context.close();
     session = await launch(path.join(directory, 'file-mode-profile'));
     await require('./file-mode.cjs').checkFileMode(session);
+    await require('./quick-memo.cjs').checkCaptureSearchEdit(session, {fileMode: true});
     assert.deepEqual(session.external, []);
     await session.context.close();
     session = await launch(path.join(directory, 'rendering-profile'));

@@ -1,7 +1,49 @@
 const assert = require('node:assert/strict');
 const {seedEncryptedVault} = require('./legacy-vault.cjs');
 
+async function checkContinuousEdit(session) {
+  const page = await session.tab('2031-05-12');
+  try {
+    await page.setViewportSize({width: 390, height: 720});
+    await page.locator('#archive-toggle').click();
+    const input = page.locator('#memo-input');
+    const editor = page.locator('#edit-input');
+    await input.fill('금요일 회의 준비');
+    await input.press('Enter');
+    await page.keyboard.insertText('장소는 3층');
+
+    // Hold the first write so typing another character crosses the composer/editor handoff.
+    await page.evaluate(() => {
+      const proto = FileSystemFileHandle.prototype;
+      const original = proto.createWritable;
+      proto.createWritable = async function(...args) {
+        proto.createWritable = original;
+        await new Promise(resolve => { window.finishMemoWrite = resolve; });
+        return original.apply(this, args);
+      };
+    });
+    await input.press('Control+Enter');
+    await page.waitForFunction(() => Boolean(window.finishMemoWrite));
+    await input.press('ArrowLeft');
+    await input.press('Shift+ArrowLeft');
+    await page.keyboard.insertText('4');
+    const caret = await input.evaluate(node => node.selectionStart);
+    await page.evaluate(() => window.finishMemoWrite());
+    await page.locator('#edit-input:focus').waitFor();
+    assert.equal(await input.inputValue(), '');
+    assert.equal(await editor.inputValue(), '금요일 회의 준비\n장소는 4층');
+    assert.equal(await editor.evaluate(node => node.selectionStart), caret);
+    assert.equal(await page.locator('#detail-preview').innerText(), '금요일 회의 준비\n장소는 3층');
+    await editor.press('Control+Enter');
+    await page.waitForFunction(() => document.querySelector('#detail-preview').innerText.endsWith('4층'));
+    assert.equal(await editor.evaluate(node => document.activeElement === node && node.selectionStart), caret);
+    assert.equal(await page.locator('#memo-count').textContent(), '1');
+    console.log('PASS  Enter inserts a line, a slow first save preserves ongoing edits, and Ctrl+Enter keeps the same memo and caret');
+  } finally { await page.close(); }
+}
+
 async function checkEditorRecovery(session) {
+  await checkContinuousEdit(session);
   const date = '2031-05-12';
   let page = await session.tab(date);
   const first = '책방 입구\n책방 창가\n책방 뒤뜰';
@@ -21,6 +63,7 @@ async function checkEditorRecovery(session) {
     const pathOnly = await page.locator('#detail-path').innerText();
     await page.keyboard.press('Control+k');
     await page.locator('#archive-search').fill(pathOnly);
+    await page.getByRole('checkbox', {name: '파일 경로 포함'}).check();
     await page.locator('#archive-search').press('Enter');
     await page.locator('#detail-dialog:visible').waitFor();
     assert.equal(await page.locator('#match-tools').isVisible(), false);
