@@ -546,6 +546,13 @@ async function run() {
     await require('./file-import.cjs').checkEncodingsAndImport(session);
     assert.deepEqual(session.external, []);
     await session.context.close();
+    const captureProfile = path.join(directory, 'capture-links-profile');
+    session = await launch(captureProfile);
+    await require('./capture-links.cjs').checkCapture(session);
+    await session.context.close();
+    session = await launch(captureProfile);
+    await require('./capture-links.cjs').checkReopenedLinks(session);
+    await session.context.close();
     session = await launch(path.join(directory, 'file-mode-profile'));
     await require('./file-mode.cjs').checkFileMode(session);
     assert.deepEqual(session.external, []);

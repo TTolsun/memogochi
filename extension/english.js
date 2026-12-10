@@ -1,5 +1,11 @@
 // Only application strings are translated. Placeholders are filled after lookup.
 export const english = {
+  '파일이나 선택한 문장을 여기에 놓아 새 메모로 저장': 'Drop files or selected text here to save as a new memo',
+  '방금 등록한 메모 열기': 'Open the new memo',
+  '작성하던 곳으로 돌아가기': 'Return to writing',
+  '선택한 문장을 메모로 저장했어요.': 'Saved the selected text as a memo.',
+  '연결할 메모': 'Memos to link',
+  '이 메모를 참조한 글': 'Memos linking here',
   '메모고치': 'Memogochi',
   '메모고치 설정': 'Memogochi settings',
   '설정': 'Settings',

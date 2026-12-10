@@ -4,7 +4,7 @@ import './native-fs.js';
 import { localDate, validDate, emptyState, selectDaily, REPLY_LIMIT } from './store.js';
 import { LockedError, readPayload, vaultStatus, dropVaultKey, lockVault, unlockVault, draftCodec } from './vault.js';
 import { createTime, element, formatDate, longDate, memoExcerpt } from './ui/dom.js';
-import { focusArchiveReturn, newestMemos, renderArchive, resetArchive } from './ui/archive.js';
+import { focusArchiveReturn, newestMemos, renderArchive, resetArchive, setArchiveOpen } from './ui/archive.js';
 import { bindBackupDialogs } from './ui/backup-dialogs.js';
 import { bindReplyDialog, findOriginalReply } from './ui/reply-dialog.js';
 import { DocumentConflictError, DocumentWriteError, folderConnection, copyVaultToFolder, importIntoFolder, inspectFolder, useFolder, reconnectFolder, relinkDocument } from './vault.js';
@@ -22,9 +22,12 @@ import { watchMemoReading } from './ui/memo-reading.js';
 import { openDraftStorage } from './draft-storage.js';
 import { draftWriter } from './ui/draft-writer.js';
 import { bindDetailSearch } from './ui/detail-search.js';
+import { bindLinkSuggestions, indexMemoLinks } from './ui/memo-links.js';
 
 bindLanguage(() => {
   if (!workspaceReady) return;
+  linkCache.clear();
+  linkIndex = undefined;
   for (const id of ['home-status', 'detail-status', 'copy-status', 'pet-status', 'document-refresh-status']) {
     setStatus(id, '');
   }
@@ -52,6 +55,7 @@ const editDrafts = new Map();
 const savedFolderReplies = new Map();
 const pendingTextSaves = new Set();
 let savedFolderMemo;
+let captureReturn;
 let folderDraftSaveNotice;
 let pendingRefresh = Promise.resolve();
 let pendingArchiveChoice;
@@ -65,6 +69,14 @@ let lastEditor;
 const selections = new Map();
 const creationIds = new Map();
 const workspace = document.querySelector('.workspace');
+let linkIndex;
+const linkCache = new Map();
+function memoLinks() {
+  return linkIndex ??= indexMemoLinks(state.memos, linkCache);
+}
+const clearLinkSuggestions = ['memo', 'edit'].map(kind => bindLinkSuggestions(
+  element(kind + '-input'), element(kind + '-link-options'), () => workspaceReady ? memoLinks() : undefined
+));
 const header = document.querySelector('.site-header');
 const replyDialog = bindReplyDialog(change);
 const editorReturn = bindEditorReturn(id => {
@@ -88,14 +100,19 @@ function openDocumentAt(path, source) {
 
 const folderFiles = bindFolderFiles({
   canOpenMemo: path => mode === 'plain' && Boolean(documentAt(path)),
-  openMemo: openDocumentAt
+  openMemo: openDocumentAt,
+  resolveLink: target => memoLinks().resolve(target),
+  openLinkedMemo: (id, source) => openArchiveDetail(id, undefined, source)
 });
 const previewSources = {
   folder: () => mode === 'plain' ? folderConnection()?.directory : undefined,
   hasDocument: path => Boolean(documentAt(path)),
   openDocument: openDocumentAt
 };
-const documentPreview = bindDocumentPreview(previewSources);
+const documentPreview = bindDocumentPreview({
+  ...previewSources, resolveMemo: target => memoLinks().resolve(target),
+  openMemo: (id, source) => openArchiveDetail(id, undefined, source)
+});
 const replyPreviews = bindReplyPreviews(previewSources);
 const detailSearch = bindDetailSearch({
   currentMemo,
@@ -166,6 +183,15 @@ function clearSensitive(showLock) {
   savedFolderReplies.clear();
   pendingTextSaves.clear();
   savedFolderMemo = folderDraftSaveNotice = undefined;
+  captureReturn = undefined;
+  linkIndex = undefined;
+  linkCache.clear();
+  for (const clear of clearLinkSuggestions) clear();
+  element('backlink-list').replaceChildren();
+  element('backlinks').hidden = true;
+  element('capture-return').hidden = true;
+  element('capture-drop').hidden = true;
+  element('capture-drop').classList.remove('drag-over');
   resetEdit();
   resetArchive();
   element('folder-start-status').textContent = '';
@@ -233,6 +259,7 @@ async function renderPayload(result, date, storageMode = mode) {
   renderedRevision = result.revision;
   mode = storageMode;
   state = result.payload.state;
+  linkIndex = undefined;
   workspaceReady = true;
   workspace.hidden = false;
   header.hidden = false;
@@ -247,6 +274,7 @@ async function renderPayload(result, date, storageMode = mode) {
   element('lock-vault').hidden = mode !== 'encrypted';
   element('refresh-documents').hidden = mode !== 'plain';
   element('file-import').hidden = mode !== 'plain';
+  element('capture-drop').hidden = mode !== 'plain';
   renderStorageLabels();
   render(date);
   if (resumed && ['#journal', '#pet'].includes(location.hash)) {
@@ -714,6 +742,19 @@ function renderDetail() {
   renderEditConflict(memo);
   element('detail-original').textContent = memo.text;
   documentPreview.update(memo);
+  const backlinks = memoLinks().incoming.get(memo.id) ?? [];
+  element('backlinks').hidden = !backlinks.length;
+  element('backlink-list').replaceChildren(...backlinks.map(entry => {
+    const item = document.createElement('li');
+    const link = document.createElement('button');
+    link.type = 'button';
+    link.className = 'document-action';
+    link.textContent = entry.title;
+    link.title = entry.detail;
+    link.addEventListener('click', () => openArchiveDetail(entry.id, undefined, link));
+    item.append(link);
+    return item;
+  }));
   const replies = [...memo.replies].sort((a, b) => a.createdOn.localeCompare(b.createdOn) || a.createdAt - b.createdAt);
   const container = element('detail-replies');
   const focused = container.contains(document.activeElement) ? document.activeElement : undefined;
@@ -838,7 +879,9 @@ async function importFiles(read) {
       await change(() => false);
       announce('changed');
     }
-    if (expected === viewGeneration) setStatus('home-status', importSummary(imported, skipped));
+    if (expected === viewGeneration) {
+      showCaptured(importSummary(imported, skipped), imported.map(entry => documentAt(entry.path)).filter(Boolean));
+    }
   } catch (error) {
     if (expected !== viewGeneration) return;
     setStatus('home-status', error.message || t('파일을 불러오지 못했습니다.'));
@@ -878,7 +921,7 @@ element('import-files').addEventListener('click', () => importFiles(async () => 
 // Chrome opens a dropped file in place of the page, which would discard unsaved drafts,
 // so every file drop is intercepted even when the workspace cannot import it.
 const draggingFiles = event => event.dataTransfer?.types.includes('Files');
-const canDropFiles = () => workspaceReady && mode === 'plain' && !importing && !document.querySelector('dialog[open]');
+const canDropFiles = () => workspaceReady && !lockPending && mode === 'plain' && !importing && !document.querySelector('dialog[open]');
 document.addEventListener('dragover', event => {
   if (!draggingFiles(event)) return;
   event.preventDefault();
@@ -892,17 +935,80 @@ document.addEventListener('drop', event => {
   if (!draggingFiles(event)) return;
   event.preventDefault();
   workspace.classList.remove('file-dropping');
+  if (!canDropFiles()) return;
   const files = Array.from(event.dataTransfer.files);
   // Handles must be requested during the drop event; the transfer is emptied afterwards.
   const linking = folderConnection()?.directory.fileSet;
   const handles = linking ? Array.from(event.dataTransfer.items, item => item.getAsFileSystemHandle?.() ?? null) : [];
-  if (!canDropFiles()) return;
   importFiles(async () => {
     if (!linking) return files;
     const resolved = (await Promise.all(handles)).filter(handle => handle?.kind === 'file');
     await requestWrite(resolved);
     return resolved;
   });
+});
+
+function showCaptured(message, memos) {
+  setStatus('home-status', message);
+  for (const memo of memos) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'document-action';
+    button.dataset.capturedMemo = memo.id;
+    button.textContent = t('방금 등록한 메모 열기') + (memos.length > 1 ? ' · ' + memo.documentPath : '');
+    button.addEventListener('click', () => {
+      if (!state.memos.some(item => item.id === memo.id)) return;
+      let input = element('memo-input');
+      if (detailExpanded && lastEditor === 'edit-' + detailId && editBase) input = element('edit-input');
+      if (detailExpanded && lastEditor === 'reply-' + detailId) input = element('reply-input');
+      captureReturn = {
+        target: memo.id, previous: detailExpanded ? detailId : undefined, input,
+        range: [input.selectionStart, input.selectionEnd, input.selectionDirection]
+      };
+      openArchiveDetail(memo.id, undefined, button);
+    });
+    element('home-status').append(button);
+  }
+}
+
+function returnFromCapture() {
+  const saved = captureReturn;
+  captureReturn = undefined;
+  if (saved.previous && state.memos.some(memo => memo.id === saved.previous)) openDetail(saved.previous);
+  else closeDetail(false);
+  const input = saved.input.closest('[hidden]') ? element('memo-input') : saved.input;
+  input.focus();
+  if (input === saved.input) input.setSelectionRange(...saved.range);
+}
+element('capture-return').addEventListener('click', returnFromCapture);
+
+const captureDrop = element('capture-drop');
+captureDrop.addEventListener('dragover', event => {
+  if (draggingFiles(event) || !event.dataTransfer.types.includes('text/plain') || !canDropFiles()) return;
+  event.preventDefault();
+  event.dataTransfer.dropEffect = 'copy';
+  captureDrop.classList.add('drag-over');
+});
+captureDrop.addEventListener('dragleave', () => captureDrop.classList.remove('drag-over'));
+captureDrop.addEventListener('drop', async event => {
+  captureDrop.classList.remove('drag-over');
+  if (draggingFiles(event) || !event.dataTransfer.types.includes('text/plain')) return;
+  event.preventDefault();
+  const text = event.dataTransfer.getData('text/plain');
+  if (!text.trim() || !canDropFiles()) return;
+  setStatus('home-status', '');
+  const expected = viewGeneration;
+  importing = true;
+  try {
+    let saved;
+    await change((draft, date) => { saved = addMemo(draft, text, date); });
+    const memo = state.memos.find(item => item.id === saved.id);
+    if (expected === viewGeneration && memo) showCaptured(t('선택한 문장을 메모로 저장했어요.'), [memo]);
+  } catch (error) {
+    if (expected === viewGeneration) setStatus('home-status', textSaveError(error));
+  } finally {
+    importing = false;
+  }
 });
 
 function rememberDetailDrafts() {
@@ -1190,11 +1296,13 @@ function openDetail(id, replyId, source) {
   pendingArchiveChoice = undefined;
   const memo = state.memos.find(record => record.id === id);
   if (!memo) return;
+  if (captureReturn?.target !== id) captureReturn = undefined;
+  if (source) setArchiveOpen(true);
   detailSearch.reset();
   stopWatchingMemo?.();
   if (detailId !== id) {
     rememberDetailDrafts();
-    setStatus('home-status', '');
+    if (!element('home-status').querySelector('[data-captured-memo]')) setStatus('home-status', '');
     replyDialog.reset();
     element('reply-input').value = replyDrafts.get(id) ?? '';
     selectDraft(element('reply-input'), 'reply-' + id);
@@ -1258,6 +1366,7 @@ function openArchiveDetail(id, replyId, source) {
 function renderSelection() {
   const hasMemo = detailExpanded && Boolean(currentMemo()) && !selectionFilteredOut();
   element('detail-dialog').hidden = !hasMemo;
+  element('capture-return').hidden = !hasMemo || captureReturn?.target !== detailId;
   if (hasMemo) {
     renderDetail();
     detailSearch.paint();
@@ -1271,6 +1380,8 @@ function renderSelection() {
 }
 
 function closeDetail(restoreFocus = true, { keepReplyEditor = false } = {}) {
+  if (restoreFocus && captureReturn && captureReturn.target === detailId) return returnFromCapture();
+  captureReturn = undefined;
   rememberDetailDrafts();
   pendingArchiveChoice = undefined;
   if (!keepReplyEditor) replyDialog.reset();

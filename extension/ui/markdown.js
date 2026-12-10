@@ -3,6 +3,23 @@ import { memoFormat } from '../documents.js';
 
 export const markdown = MarkdownIt({ html: false });
 
+export const wikiPattern = /\[\[([^\[\]|\r\n]+)(?:\|([^\[\]|\r\n]+))?\]\]/g;
+const wikiAtCursor = new RegExp(wikiPattern.source, 'y');
+
+markdown.inline.ruler.before('link', 'memo_link', (state, silent) => {
+  if (!state.env.memoLinks || state.linkLevel || !state.src.startsWith('[[', state.pos)) return false;
+  wikiAtCursor.lastIndex = state.pos;
+  const match = wikiAtCursor.exec(state.src);
+  if (!match || wikiAtCursor.lastIndex > state.posMax || !match[1].trim()) return false;
+  if (!silent) {
+    const token = state.push('memo_link', '', 0);
+    token.content = match[0];
+    token.meta = { target: match[1].trim(), label: (match[2] ?? match[1]).trim() };
+  }
+  state.pos += match[0].length;
+  return true;
+});
+
 // Run after standard ATX headings and only at Markdown block boundaries.
 markdown.block.ruler.after('heading', 'compact_heading', (state, line, endLine, silent) => {
   if (state.sCount[line] - state.blkIndent >= 4) return false;
