@@ -103,9 +103,10 @@ async function checkJournalLayout(session) {
         {text: '월간 보고', documentPath: 'report-deadbeef.md'},
         {text: 'report', documentPath: 'notes/report-deadbeef.md'},
         {text: '@startuml\nA->B\n@enduml', documentFormat: 'plantuml', documentPath: '다이어그램-0a1b2c3d.puml'},
-        {text: '', documentPath: '메모-0a1b2c3d.md'}
+        {text: '', documentPath: '메모-0a1b2c3d.md'},
+        {text: '우유 사기 (금요일)', documentPath: '우유 사기-a410f1a6.md', documentTitled: true}
       ].map(namedAfterText);
-    }), [true, false, false, false, true, true]);
+    }), [true, false, false, false, true, true, true]);
     const signRow = archive.locator('.archive-entry').filter({hasText: '입간판에 걸어 둘 메모'});
     assert.equal(await signRow.locator('.archive-path').count(), 0);
     assert.match(await signRow.getAttribute('title'), /^입간판에 걸어 둘 메모-[0-9a-f]{8}\.md$/, 'the hidden name stays in the tooltip');
@@ -126,6 +127,23 @@ async function checkJournalLayout(session) {
     assert.equal(await signRow.count(), 0, 'without the path option the hidden name is not searched');
     await page.locator('#archive-search').fill('');
     await click('#memo-search > summary');
+    // Editing the first line does not turn the name the app gave the file into a user-chosen one.
+    await signRow.click();
+    await click('#edit-memo');
+    await page.locator('#edit-input').press('Control+Home');
+    await page.locator('#edit-input').pressSequentially('오늘 ');
+    await click('#edit-save');
+    const editedRow = archive.locator('.archive-entry').filter({hasText: '오늘 입간판에 걸어 둘 메모'});
+    await editedRow.waitFor();
+    assert.equal(await editedRow.locator('.archive-path').count(), 0, 'an edited first line keeps the generated name hidden');
+    await editedRow.click();
+    await page.locator('#detail-dialog').waitFor({state: 'hidden'});
+    // On a 1366×768 window the list fits below the composer without scrolling the page.
+    await page.setViewportSize({width: 1366, height: 768});
+    await page.evaluate(() => scrollTo(0, 0));
+    assert.ok(await page.locator('#archive-list').evaluate(node =>
+      node.getBoundingClientRect().top + parseFloat(getComputedStyle(node).maxHeight) <= innerHeight),
+    'the longest list still ends on the first screen');
     for (const width of [1920, 1600, 1440, 1280, 861, 860, 320]) {
       await page.setViewportSize({width, height: 640});
       const pet = await page.locator('#pet').boundingBox();

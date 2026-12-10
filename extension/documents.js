@@ -210,6 +210,7 @@ function annotate(memo, binding, file, payload) {
   memo.documentRelinkable = Boolean(file && binding.provisional && !memo.replies.length && !referenced(payload, memo.id));
   memo.documentFormat = documentFormat(binding.path);
   memo.documentHash = file?.hash;
+  memo.documentTitled = Boolean(binding.titled);
   memo.text = file?.text ?? '';
 }
 
@@ -218,6 +219,7 @@ export function clearDocumentFields(memo) {
   delete memo.documentMissing;
   delete memo.documentRelinkable;
   delete memo.documentHash;
+  delete memo.documentTitled;
 }
 
 async function inventoryFor(directory, force, revision, bindings) {
@@ -333,7 +335,9 @@ export async function openDocuments(directory, payload, force = true, revision) 
     const memo = memos.get(id);
     const binding = bindings[id];
     if (memo && binding.hash !== file.hash) memo.updatedAt = Math.max(file.time, memo.updatedAt + 1);
-    bindings[id] = { ...descriptor(file, binding.provisional), ...(binding.removed && { removed: true }) };
+    bindings[id] = { ...descriptor(file, binding.provisional), ...(binding.removed && { removed: true }),
+      // A file renamed elsewhere no longer carries the name the app gave it.
+      ...(binding.titled && file.path === binding.path && { titled: true }) };
   }
   for (const file of eligible) {
     const available = free.get(file.path);
@@ -438,11 +442,13 @@ function newDocumentPath(text, format = 'markdown') {
   return `${documentStem(text, format)}-${crypto.randomUUID().slice(0, 8)}.${extensions[format] ?? 'md'}`;
 }
 
-// True when the memo's file name is the one newDocumentPath would give its current text,
-// so the name only repeats the memo's title. A file the user named keeps its own name.
+// True when the app named the memo's file after its first line (recorded as `titled`), or, for
+// files saved before that was recorded, when the name is the one newDocumentPath would give the
+// current text. Either way the name only repeats the title. A file the user named keeps its name.
 export function namedAfterText(memo) {
   const path = memo.documentPath;
   if (!path) return false;
+  if (memo.documentTitled) return true;
   const format = memoFormat(memo);
   const stem = documentStem(memo.text, format);
   return path.startsWith(stem)
@@ -590,7 +596,10 @@ export async function prepareDocuments(directory, payload, documents, before, cr
     const path = file?.path ?? newDocumentPath(memo.text, memo.documentFormat);
     if (!file) await assertPathAvailable(directory, path);
     const updated = { ...file, ...body, path };
-    documents.bindings[memo.id] = descriptor(updated, false);
+    // `titled` marks a name the app took from the memo's first line, so later edits to that line
+    // do not make the list show the name as if the user had chosen it.
+    const titled = file ? documents.bindings[memo.id]?.titled : true;
+    documents.bindings[memo.id] = { ...descriptor(updated, false), ...(titled && { titled: true }) };
     annotate(memo, documents.bindings[memo.id], updated, payload);
     write = async () => {
       invalidateDocumentInventory(directory, path);

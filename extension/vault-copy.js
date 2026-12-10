@@ -103,7 +103,8 @@ export async function copySnapshot(source, target, sourceRecord, payload, checkS
     const bytes = encoder.encode(memo.text.startsWith('\uFEFF') ? '\uFEFF' + memo.text : memo.text);
     const hash = await digest(bytes);
     await copyDocument(target, path, bytes, hash);
-    documents[memo.id] = { path, hash, size: bytes.length };
+    const titled = payload.documents?.[memo.id]?.titled && payload.documents[memo.id].path === path;
+    documents[memo.id] = { path, hash, size: bytes.length, ...(titled && { titled: true }) };
   }
   const record = { format: 2, mode: 'plain', revision: 0, epoch: 0, copyFingerprint: fingerprint,
     payload: persistentDocuments({ state, documents, undo: payload.undo ?? null }) };
