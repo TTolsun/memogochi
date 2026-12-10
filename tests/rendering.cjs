@@ -115,7 +115,7 @@ async function checkRendering(session) {
     });
     await session.context.setOffline(true);
     await page.goto(session.home + '?date=2031-05-12#journal');
-    await page.locator('#choose-first-folder').waitFor();
+    await page.locator('#memo-input').waitFor();
     await page.evaluate(async ({folder, files, png}) => {
       const root = await navigator.storage.getDirectory();
       const directory = await root.getDirectoryHandle(folder, {create: true});

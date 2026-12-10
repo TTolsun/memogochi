@@ -69,7 +69,7 @@ async function checkDocuments(session) {
   const moved = '새 서가/안내.txt';
   const appended = '옮긴 뒤 외부에서 추가한 셋째 줄\r\n';
   try {
-    await page.locator('#choose-first-folder').waitFor();
+    await page.locator('#memo-input').waitFor();
     await disk(page, 'write', '안내.txt', plain);
     await disk(page, 'write', '서가/안내.txt', '서가에 있는 다른 설명');
     await disk(page, 'write', '서가/책.md', markdown);

@@ -468,11 +468,14 @@ async function run() {
   const manifest=JSON.parse(await fs.readFile(path.join(extension,'manifest.json'),'utf8'));
   assert.equal(manifest.chrome_url_overrides,undefined);
   assert.equal(manifest.host_permissions,undefined);
-  assert.equal(manifest.permissions,undefined);
+  assert.deepEqual(manifest.permissions, ['unlimitedStorage']);
   const tmpRoot=await fs.realpath(os.tmpdir());
   const directory=await fs.mkdtemp(path.join(tmpRoot,'jjokmun-verify-'));
   let session;
   try {
+    const { checkProfileStorage, checkLargeProfile } = require('./profile-storage.cjs');
+    await checkProfileStorage(directory);
+    await checkLargeProfile();
     const sourceProfile=path.join(directory,'source-profile');
     session=await launch(sourceProfile);
     const {a,bytes,state}=await createSource(session);

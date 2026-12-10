@@ -57,15 +57,16 @@ async function copyDocument(directory, path, bytes, hash) {
   }
 }
 
-async function verify(directory, record, expected) {
+async function verify(directory, record, expected, undo) {
   await openDocuments(directory, record.payload, true);
   if (record.payload.state.memos.some(memo => memo.documentMissing)
+    || JSON.stringify(record.payload.undo ?? null) !== JSON.stringify(undo ?? null)
     || JSON.stringify(validateBackup(record.payload.state, { local: true })) !== JSON.stringify(expected)) {
-    throw new Error(t('대상 폴더에서 다시 읽은 메모, 답장 또는 펫 기록이 원본과 다릅니다. 기존 암호화 저장소에서 다시 시도해 주세요.'));
+    throw new Error(t('대상 폴더의 기록이 원본과 다릅니다. 기존 저장소에서 다시 시도해 주세요.'));
   }
 }
 
-export async function copySnapshot(source, target, encrypted, payload, checkSession) {
+export async function copySnapshot(source, target, sourceRecord, payload, checkSession) {
   if (await target.queryPermission({ mode: 'readwrite' }) !== 'granted') {
     throw new Error(t('대상 폴더의 읽기와 쓰기를 허용하고 다시 시도해 주세요.'));
   }
@@ -80,13 +81,13 @@ export async function copySnapshot(source, target, encrypted, payload, checkSess
     const path = paths.get(memo.id);
     if (path) memo.documentFormat = documentFormat(path);
   }
-  const fingerprint = await digest(encoder.encode(JSON.stringify([encrypted.salt, state.memos, [...paths]])));
+  const fingerprint = await digest(encoder.encode(JSON.stringify([sourceRecord.salt ?? 'profile', state.memos, [...paths]])));
   const existing = await readVaultFile(target, true, true);
   checkSession();
   if (existing) {
     if (existing.copyFingerprint !== fingerprint) throw new Error(t('다른 기록이 있는 폴더입니다. 새 빈 폴더를 선택해 주세요.'));
     if (existing.mode === 'plain') {
-      await verify(target, existing, state);
+      await verify(target, existing, state, payload.undo);
       return;
     }
     if (existing.format !== COPY_FORMAT) throw new Error(t('빈 폴더를 선택해 주세요.'));
@@ -106,12 +107,12 @@ export async function copySnapshot(source, target, encrypted, payload, checkSess
   }
   const record = { format: 2, mode: 'plain', revision: 0, epoch: 0, copyFingerprint: fingerprint,
     payload: persistentDocuments({ state, documents, undo: payload.undo ?? null }) };
-  await verify(target, structuredClone(record), state);
+  await verify(target, structuredClone(record), state, payload.undo);
   const checkpoint = await readVaultFile(target, false, true);
   if (checkpoint.format !== COPY_FORMAT || checkpoint.copyFingerprint !== fingerprint) {
     throw new Error(t('복사 중 대상 저장 파일이 바뀌었습니다. 다른 빈 폴더를 선택해 주세요.'));
   }
   checkSession();
   await writeVaultFile(target, record);
-  await verify(target, await readVaultFile(target), state);
+  await verify(target, await readVaultFile(target), state, payload.undo);
 }

@@ -32,12 +32,14 @@ async function memos(page) {
 async function checkFileMode(session) {
   const page = await session.tab('2031-06-01', null);
   try {
-    await page.locator('#create-vault-file').waitFor();
+    await page.locator('#open-settings').click();
     await disk(page, 'write', '문서', '계획.md', '# 계획\n\n첫 계획\n');
     await disk(page, 'write', '문서', '연결 안 함.md', '이 파일은 고르지 않았습니다\n');
     await disk(page, 'write', '다른 곳', '계획.md', '# 다른 계획\n');
     await stubPickers(page, {save: ['저장', '메모고치.json'], open: []});
-    await page.locator('#create-vault-file').click();
+    await page.locator('#settings-create-vault-file').click();
+    await page.locator('#folder-switch-fresh').click();
+    await page.locator('#settings-dialog').waitFor({state:'hidden'});
     await page.locator('.workspace:visible').waitFor();
     assert.equal(await page.evaluate(async () => (await import('./vault.js')).folderConnection().directory.fileSet), true);
     assert.equal(JSON.parse(await disk(page, 'read', '저장', '메모고치.json')).format, 2);

@@ -5,11 +5,11 @@ const assert = require('node:assert/strict');
 
 async function checkFolder(session) {
   const page = await session.tab('2031-05-12', null);
-  await page.locator('#choose-first-folder').waitFor();
+  await page.locator('#open-settings').click();
   await page.evaluate(() => { window.showDirectoryPicker = () => Promise.reject(new DOMException('취소', 'AbortError')); });
-  await page.locator('#choose-first-folder').click();
-  assert.equal(await page.locator('.workspace').isVisible(), false);
-  assert.equal(await page.evaluate(async () => (await indexedDB.databases()).length), 0);
+  await page.locator('#choose-folder').click();
+  await page.locator('#settings-dialog').waitFor({state:'hidden'});
+  assert.equal(await page.evaluate(async () => (await import('./vault.js')).folderConnection().profile), true);
   await selectFolder(page);
   try {
     await page.locator('#memo-input').fill('옮길 메모');

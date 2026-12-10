@@ -2,7 +2,7 @@ import { t } from '../language.js';
 import { BACKUP_FORMAT, MAX_BACKUP_BYTES, requireNewPassword, encryptBackup, decryptBackup } from '../crypto.js';
 import { mergeImport, undoImport } from '../imports.js';
 import { backupSnapshot, validateBackup } from '../store.js';
-import { LockedError, readPayload } from '../vault.js';
+import { LockedError, folderConnection, readPayload } from '../vault.js';
 import { element } from './dom.js';
 
 export function bindBackupDialogs({ activeView, today, setStatus, announce, renderResult }) {
@@ -140,7 +140,14 @@ export function bindBackupDialogs({ activeView, today, setStatus, announce, rend
       if (action === 'export') {
         const result = await readPayload();
         rejectStaleView(expected);
-        const backup = await encryptBackup(validateBackup(backupSnapshot(result.payload.state)), password);
+        const snapshot = backupSnapshot(result.payload.state);
+        let backup;
+        try {
+          backup = await encryptBackup(validateBackup(snapshot), password);
+        } catch (error) {
+          if (!folderConnection()?.profile) throw error;
+          throw new Error(error.message + ' ' + t('설정에서 공유 폴더로 옮기기를 선택하면 전체 기록을 보관할 수 있습니다.'));
+        }
         // Recheck access after encryption in case another tab locked the vault.
         await readPayload();
         rejectStaleView(expected);

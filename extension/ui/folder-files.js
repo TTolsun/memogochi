@@ -142,7 +142,10 @@ export function bindFolderFiles({ canOpenMemo, openMemo, resolveLink, openLinked
     list.children[firstNewIndex]?.firstElementChild.focus();
   });
   search.addEventListener('input', () => { limit = PAGE_SIZE; render(); });
-  const location = next => next.directory.fileSet ? next.directory.name + t(' (저장 파일, 연결한 파일만 사용)') : next.directory.name + ' / ' + VAULT_FILE;
+  function location(next) {
+    if (next.profile) return t('이 기기의 Chrome 프로필');
+    return next.directory.fileSet ? next.directory.name + t(' (저장 파일, 연결한 파일만 사용)') : next.directory.name + ' / ' + VAULT_FILE;
+  }
   return { reset, update(next) {
     element('storage-location').textContent = next ? location(next) : t('저장 폴더를 선택해 주세요.');
     if (connection?.id === next?.id) {
