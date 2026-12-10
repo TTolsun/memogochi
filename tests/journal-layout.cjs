@@ -92,6 +92,24 @@ async function checkJournalLayout(session) {
   try {
     const archive = page.locator('.archive');
     const toggle = page.locator('#archive-toggle');
+    // The file name the app generated from the memo repeats its title, so the list leaves it out
+    // unless a search matched it; the open memo still names the file.
+    const signRow = archive.locator('.archive-entry').filter({hasText: '입간판에 걸어 둘 메모'});
+    assert.equal(await signRow.locator('.archive-path').count(), 0);
+    await signRow.click();
+    assert.match(await page.locator('#detail-path').innerText(), /^입간판에 걸어 둘 메모-[0-9a-f]{8}\.md$/);
+    const generatedHash = (await page.locator('#detail-path').innerText()).slice(-11, -3);
+    await signRow.click();
+    await page.locator('#detail-dialog').waitFor({state: 'hidden'});
+    const toggleRight = () => page.locator('#memo-search > summary').evaluate(node => Math.round(node.getBoundingClientRect().right));
+    const closedRight = await toggleRight();
+    await click('#memo-search > summary');
+    await page.locator('#archive-search:focus').waitFor();
+    assert.equal(await toggleRight(), closedRight, 'the search toggle stays where it was clicked');
+    await page.locator('#archive-search').fill(generatedHash);
+    await signRow.locator('.archive-path mark').getByText(generatedHash).waitFor();
+    await page.locator('#archive-search').fill('');
+    await click('#memo-search > summary');
     for (const width of [1920, 1600, 1440, 1280, 861, 860, 320]) {
       await page.setViewportSize({width, height: 640});
       const pet = await page.locator('#pet').boundingBox();
@@ -125,17 +143,29 @@ async function checkJournalLayout(session) {
     await page.locator('#detail-dialog').waitFor({state:'hidden'});
     await archive.locator('[data-memo-id="layout-24"]').click();
     assert.equal(await archive.locator('#detail-dialog:visible').count(), 1);
-    assert.ok(await page.locator('#detail-dialog').evaluate(node => {
+    const besideList = () => page.locator('#detail-dialog').evaluate(node => {
       const detail = node.getBoundingClientRect();
       const list = document.querySelector('#archive-list').getBoundingClientRect();
-      return detail.top >= list.bottom;
-    }), 'the memo and replies open below the recent list');
+      return detail.left >= list.right && detail.top < list.bottom && list.top < innerHeight;
+    });
+    assert.ok(await besideList(), 'on wide screens the memo opens beside the recent list');
     const reply = page.locator('[data-reply-id="reply-16"] p');
     await reply.evaluate(node => node.scrollIntoView({block: 'center'}));
     assert.ok(await reply.evaluate(node => {
       const rect = node.getBoundingClientRect();
       return node.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
     }), 'the last reply stays uncovered');
+    assert.ok(await page.locator('#archive-list').evaluate(node => {
+      const rect = node.getBoundingClientRect();
+      return rect.top >= 0 && rect.top < innerHeight / 2;
+    }), 'the recent list stays in view while reading a long memo');
+    await page.setViewportSize({width: 1099, height: 640});
+    assert.ok(await page.locator('#detail-dialog').evaluate(node => {
+      const detail = node.getBoundingClientRect();
+      const list = document.querySelector('#archive-list').getBoundingClientRect();
+      return detail.top >= list.bottom;
+    }), 'on narrower screens the memo opens below the recent list');
+    await page.setViewportSize({width: 1280, height: 640});
     const latestRow = archive.locator('[data-memo-id="layout-24"]');
     await page.locator('#reply-input').fill('아직 보내지 않은 답장');
     await latestRow.click();
@@ -143,6 +173,8 @@ async function checkJournalLayout(session) {
     await latestRow.click();
     assert.equal(await page.locator('#reply-input').inputValue(), '아직 보내지 않은 답장');
     await page.locator('#edit-memo').click();
+    assert.equal(await page.locator(':is(#detail-original, #detail-preview):visible').count(), 0,
+      'the rendered original is hidden while the textarea holds it');
     await page.locator('#edit-input').fill('아직 저장하지 않은 원문');
     await latestRow.click();
     await page.locator('#detail-dialog').waitFor({state:'hidden'});

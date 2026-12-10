@@ -1224,7 +1224,10 @@ function openDetail(id, replyId, source) {
   if (source) {
     const title = element('detail-title');
     title.focus({ preventScroll: true });
-    title.scrollIntoView({ block: 'start', inline: 'nearest' });
+    // Beside the list (wide screens) the memo is already in view next to the clicked row,
+    // so only scroll when its heading is off screen; below the list, bring it to the top.
+    const beside = element('detail-dialog').offsetLeft > element('archive-list').offsetLeft;
+    title.scrollIntoView({ block: beside ? 'nearest' : 'start', inline: 'nearest' });
     if (memo.createdOn < today() && !memo.documentMissing && !editBase) {
       stopWatchingMemo = watchMemoReading(pet.reactToReading);
     }

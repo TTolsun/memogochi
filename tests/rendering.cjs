@@ -35,7 +35,8 @@ function fence(language, source) {
 }
 
 async function openSource(page, path) {
-  const row = page.locator('#archive-list button').filter({has: page.getByText(path, {exact: true})});
+  // Generated file names are not shown in the list, so find the row by its document path.
+  const row = page.locator(`#archive-list button[data-path=${JSON.stringify(path)}]`);
   await row.click();
   await page.waitForFunction(path => document.querySelector('#detail-path').textContent === path, path);
 }

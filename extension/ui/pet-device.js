@@ -527,7 +527,16 @@ export function bindPetDevice(act, editorReturn, startGame) {
   for (const key of ['a', 'b', 'c']) {
     element('pet-' + key).addEventListener('click', () => press(key));
   }
-  for (const icon of icons) icon.addEventListener('click', () => openMenu(icon.dataset.petMenu));
+  // Bringing an egg, cleaning and healing are the only thing their menus offer, so a tap on the icon
+  // does it instead of asking again; when it cannot run, the menu opens so its message says why.
+  // The lamp keeps its menu so a stray tap does not put the pet to sleep. The A/B buttons keep every menu.
+  const ONE_TAP = new Set(['adopt', 'clean', 'heal']);
+  for (const icon of icons) icon.addEventListener('click', () => {
+    openMenu(icon.dataset.petMenu);
+    if (mode !== 'menu') return;
+    const [only, ...rest] = choices().filter(action => action !== 'back');
+    if (!rest.length && ONE_TAP.has(only) && available(only)) choose(only);
+  });
   for (const button of actions) button.addEventListener('click', () => choose(button.dataset.petAction));
   confirmButtons.forEach((button, index) => button.addEventListener('click', () => {
     confirm = index;

@@ -26,12 +26,14 @@ async function petAction(page, action, place = 'grass') {
   const ready = page.locator('#pet-device[aria-busy="false"]');
   const option = page.locator('#pet-menu [data-pet-action="' + action + '"]');
   await ready.waitFor();
-  if (!await option.isVisible()) {
+  if (await option.isVisible()) await option.click();
+  else {
     const category = action === 'pet' && await page.locator('#pet-habitat[data-form="egg"]').count()
       ? 'egg' : menus[action];
     await page.locator('#pet-icon-strip [data-pet-menu="' + category + '"]').click();
+    // Bringing an egg runs on the icon tap itself; petting an egg still goes through its menu.
+    if (action !== 'adopt') await option.click();
   }
-  await option.click();
   if (action === 'explore') await page.locator('[data-pet-action="' + place + '"]').click();
   await ready.waitFor();
 }

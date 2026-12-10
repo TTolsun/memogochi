@@ -47,6 +47,11 @@ function showMatchingText(container, value, query) {
     normalized.slice(matchEnd, end) + (end < normalized.length ? '…' : ''));
 }
 
+// Matches the names newDocumentPath() in documents.js gives new memos: "<first line>-<8 hex>.<ext>" at the top level.
+function generatedName(path) {
+  return /^[^/]*-[0-9a-f]{8}\.(?:md|txt|puml|mmd)$/.test(path);
+}
+
 const PAGE_SIZE = 100;
 let visibleLimit = PAGE_SIZE;
 
@@ -109,6 +114,7 @@ export function renderArchive(memos, selectedId, openDetail) {
     row.type = 'button';
     row.className = 'archive-entry';
     row.dataset.memoId = memo.id;
+    if (path) row.dataset.path = path;
     row.setAttribute('aria-controls', 'detail-dialog');
     row.setAttribute('aria-expanded', String(memo.id === selectedId));
     if (memo.id === selectedId) row.setAttribute('aria-current', 'true');
@@ -122,7 +128,9 @@ export function renderArchive(memos, selectedId, openDetail) {
     meta.append(createTime(memo.createdOn));
     if (memo.replies.length) meta.append(t` · 답장 ${memo.replies.length}개`);
     row.append(text);
-    if (path) {
+    // A name the app made from the memo's first line only repeats the title, so the list
+    // shows it only when it is what the search matched; the detail view still shows it.
+    if (path && (!generatedName(path) || (query && !matchedText && !matchedReply))) {
       const location = document.createElement('span');
       location.className = 'archive-path';
       showMatchingText(location, path, query);
@@ -177,7 +185,9 @@ element('archive-search').addEventListener('input', () => {
 });
 element('memo-search').addEventListener('toggle', () => {
   const search = element('archive-search');
-  if (!element('memo-search').open && search.value) {
+  // Opening the search is a request to type, so the field takes focus right away.
+  if (element('memo-search').open) search.focus({ preventScroll: true });
+  else if (search.value) {
     search.value = '';
     search.dispatchEvent(new Event('input'));
   }
