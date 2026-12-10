@@ -6,7 +6,7 @@ import { decodeText, documentFormat, encodingLabels, MAX_DOCUMENT_BYTES } from '
 
 const PAGE_SIZE = 100;
 
-export function bindFolderFiles({ canOpenMemo, openMemo }) {
+export function bindFolderFiles({ canOpenMemo, openMemo, resolveLink, openLinkedMemo }) {
   const panel = element('folder-files');
   const list = element('file-list');
   const preview = element('file-dialog');
@@ -18,6 +18,11 @@ export function bindFolderFiles({ canOpenMemo, openMemo }) {
     raw: element('file-content'), preview: element('file-preview'), toggle: element('toggle-file-source'),
     folder: () => connection?.directory,
     hasDocument: canOpenMemo,
+    resolveMemo: resolveLink,
+    openMemo(id) {
+      preview.close();
+      openLinkedMemo(id, document.activeElement);
+    },
     openDocument(path) {
       preview.close();
       openMemo(path, document.activeElement);

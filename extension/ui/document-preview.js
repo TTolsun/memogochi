@@ -1,6 +1,7 @@
 import { t } from '../language.js';
 import { element } from './dom.js';
 import { markdown } from './markdown.js';
+import { plainLinkTokens } from './memo-links.js';
 import { detectFormat, memoFormat } from '../documents.js';
 import { readMarkdownImage, resolveMarkdownPath } from './markdown-assets.js';
 import { renderMermaid, resetMermaid } from './mermaid.js';
@@ -49,7 +50,7 @@ function diagramImage(svg) {
   return new Blob([clean], { type: 'image/svg+xml' });
 }
 
-export function bindDocumentPreview({ folder, hasDocument, openDocument,
+export function bindDocumentPreview({ folder, hasDocument, openDocument, resolveMemo, openMemo,
   raw = element('detail-original'), preview = element('detail-preview'), toggle = element('toggle-document-source') }) {
   const urls = new Set();
   let active;
@@ -154,6 +155,18 @@ export function bindDocumentPreview({ folder, hasDocument, openDocument,
         appendTokens(node, token.children, view);
       } else if (token.type === 'text' || token.type === 'softbreak') {
         node.append(token.type === 'text' ? token.content : '\n');
+      } else if (token.type === 'memo_link') {
+        const { target, label } = token.meta;
+        const entry = resolveMemo(target);
+        view.links.set(target, entry?.id);
+        if (entry) {
+          const link = document.createElement('button');
+          link.type = 'button';
+          link.className = 'markdown-link';
+          link.textContent = label;
+          link.addEventListener('click', () => openMemo(entry.id, link));
+          node.append(link);
+        } else node.append(token.content);
       } else if (token.type === 'hardbreak' || token.type === 'hr') {
         node.append(document.createElement(token.tag));
       } else if (token.type === 'code_inline') {
@@ -203,14 +216,16 @@ export function bindDocumentPreview({ folder, hasDocument, openDocument,
     if (format === 'markdown') format = detectFormat(memo.text);
     const directory = folder();
     if (active && active.id === memo.id && active.text === memo.text && active.format === format
-      && active.path === memo.documentPath && active.directory === directory) return;
+      && active.path === memo.documentPath && active.directory === directory
+      && [...active.links].every(([target, id]) => resolveMemo(target)?.id === id)) return;
     reset(false);
-    if (!names[format] && format !== 'markdown') return;
-    const view = { id: memo.id, text: memo.text, format, path: memo.documentPath, directory, diagramQueue: Promise.resolve() };
+    const linkedText = format === 'text' && resolveMemo && memo.text.includes('[[');
+    if (!names[format] && format !== 'markdown' && !linkedText) return;
+    const view = { id: memo.id, text: memo.text, format, path: memo.documentPath, directory, links: new Map(), diagramQueue: Promise.resolve() };
     active = view;
     if (format === 'markdown') {
       try {
-        const tokens = markdown.parse(memo.text, {});
+        const tokens = markdown.parse(memo.text, { memoLinks: Boolean(resolveMemo) });
         appendTokens(preview, tokens, view);
       } catch {
         if (view !== active) return;
@@ -219,6 +234,11 @@ export function bindDocumentPreview({ folder, hasDocument, openDocument,
         error.textContent = t('Markdown 원문을 렌더링하지 못했습니다.');
         preview.replaceChildren(error, codeBlock(memo.text));
       }
+    } else if (linkedText) {
+      const paragraph = document.createElement('p');
+      paragraph.className = 'text-links';
+      appendTokens(paragraph, plainLinkTokens(memo.text), view);
+      preview.append(paragraph);
     } else {
       appendDiagram(preview, format, memo.text, view);
     }
