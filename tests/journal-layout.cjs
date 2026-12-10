@@ -94,6 +94,18 @@ async function checkJournalLayout(session) {
     const toggle = page.locator('#archive-toggle');
     // The file name the app generated from the memo repeats its title, so the list leaves it out
     // unless a search matched it; the open memo still names the file.
+    // Only a name made from the memo's current first line counts as repeating its title.
+    assert.deepEqual(await page.evaluate(async () => {
+      const {namedAfterText} = await import('./documents.js');
+      return [
+        {text: '우유 사기', documentPath: '우유 사기-a410f1a6.md'},
+        {text: '우유 사기 (금요일)', documentPath: '우유 사기-a410f1a6.md'},
+        {text: '월간 보고', documentPath: 'report-deadbeef.md'},
+        {text: 'report', documentPath: 'notes/report-deadbeef.md'},
+        {text: '@startuml\nA->B\n@enduml', documentFormat: 'plantuml', documentPath: '다이어그램-0a1b2c3d.puml'},
+        {text: '', documentPath: '메모-0a1b2c3d.md'}
+      ].map(namedAfterText);
+    }), [true, false, false, false, true, true]);
     const signRow = archive.locator('.archive-entry').filter({hasText: '입간판에 걸어 둘 메모'});
     assert.equal(await signRow.locator('.archive-path').count(), 0);
     await signRow.click();
@@ -159,12 +171,19 @@ async function checkJournalLayout(session) {
       const rect = node.getBoundingClientRect();
       return rect.top >= 0 && rect.top < innerHeight / 2;
     }), 'the recent list stays in view while reading a long memo');
-    await page.setViewportSize({width: 1099, height: 640});
-    assert.ok(await page.locator('#detail-dialog').evaluate(node => {
+    const belowList = () => page.locator('#detail-dialog').evaluate(node => {
       const detail = node.getBoundingClientRect();
       const list = document.querySelector('#archive-list').getBoundingClientRect();
       return detail.top >= list.bottom;
-    }), 'on narrower screens the memo opens below the recent list');
+    });
+    await page.setViewportSize({width: 1000, height: 640});
+    assert.ok(await belowList(), 'on narrower screens the memo opens below the recent list');
+    // The journal's width decides, so a collection guide that narrows it moves the memo below.
+    await page.setViewportSize({width: 1100, height: 640});
+    assert.ok(await besideList(), 'a 1100px window still fits the memo beside the list');
+    await page.locator('#pet-collection-guide').evaluate(node => { node.open = true; });
+    assert.ok(await belowList(), 'an open collection guide moves the memo below the list');
+    await page.locator('#pet-collection-guide').evaluate(node => { node.open = false; });
     await page.setViewportSize({width: 1280, height: 640});
     const latestRow = archive.locator('[data-memo-id="layout-24"]');
     await page.locator('#reply-input').fill('아직 보내지 않은 답장');

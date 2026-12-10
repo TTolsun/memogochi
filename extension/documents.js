@@ -426,12 +426,27 @@ export function relinkInPayload(payload, documents, id, path) {
   annotate(missing, documents.bindings[id], file, payload);
 }
 
-function newDocumentPath(text, format = 'markdown') {
+// The part of a new memo's file name taken from its text.
+function documentStem(text, format) {
   // A diagram's first line is its @start or header keyword, which says nothing about the content.
   const title = format === 'plantuml' || format === 'mermaid' ? t('다이어그램') : text.trimStart().split(/\r?\n/, 1)[0]
     .replace(/[<>:"/\\|?*.\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim();
-  const extension = extensions[format] ?? 'md';
-  return `${Array.from(title).slice(0, 48).join('').trim() || t('메모')}-${crypto.randomUUID().slice(0, 8)}.${extension}`;
+  return Array.from(title).slice(0, 48).join('').trim() || t('메모');
+}
+
+function newDocumentPath(text, format = 'markdown') {
+  return `${documentStem(text, format)}-${crypto.randomUUID().slice(0, 8)}.${extensions[format] ?? 'md'}`;
+}
+
+// True when the memo's file name is the one newDocumentPath would give its current text,
+// so the name only repeats the memo's title. A file the user named keeps its own name.
+export function namedAfterText(memo) {
+  const path = memo.documentPath;
+  if (!path) return false;
+  const format = memoFormat(memo);
+  const stem = documentStem(memo.text, format);
+  return path.startsWith(stem)
+    && new RegExp(`^-[0-9a-f]{8}\\.${extensions[format] ?? 'md'}$`).test(path.slice(stem.length));
 }
 
 async function assertPathAvailable(directory, path) {
