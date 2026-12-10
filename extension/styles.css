@@ -129,7 +129,8 @@ body:has(.workspace:not([hidden])) { background: var(--surface); min-height: 100
 .search-field:focus-within { outline: 2px solid var(--action); outline-offset: 1px; }
 #archive-search { color: var(--ink); min-width: 0; width: 100%; border: 0; background: transparent; padding: 9px 4px; font-size: .82rem; outline: none; }
 input::placeholder { color: var(--muted); opacity: 1; }
-.archive-list { display: grid; gap: 4px; max-height: max(245px, calc(100dvh - 390px)); overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+/* The list starts about 420px down (header, composer, toolbar), so 440px leaves it whole on the first screen. */
+.archive-list { display: grid; gap: 4px; max-height: max(245px, calc(100dvh - 440px)); overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
 .archive-entry {
   min-width: 0;
   display: grid;
