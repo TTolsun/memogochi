@@ -60,6 +60,8 @@ npm run dist:linux   # Linux에서 실행: AppImage와 deb 생성
 
 코드 서명 인증서를 설정하는 방법은 [Windows 코드 서명](docs/code-signing.md)에 있습니다. 서명하지 않은 설치 파일은 Windows SmartScreen 경고가 표시될 수 있습니다. 앱 설정과 기억한 폴더 목록은 `%APPDATA%\memogochi`(Linux는 `~/.config/memogochi`)에 있습니다.
 
+Windows에서 `dist:win` 또는 `dist:win:release` 빌드가 끝나면 바탕 화면의 **메모고치 (portable)** 아이콘을 더블클릭하세요. 빌드할 때마다 배포용 ZIP을 `%USERPROFILE%\Memogochi` 아래의 새 폴더에 풀고 바로 가기를 갱신합니다. 이전 빌드가 열려 있다면 창을 모두 닫은 뒤 실행하세요. 배포 파일만 만들려면 빌드 명령 뒤에 `-- --no-local`을 붙이세요.
+
 ## 확장 프로그램 설치와 업데이트
 
 [Chrome 웹스토어에서 메모고치를 설치](https://chromewebstore.google.com/detail/kbhcemlnhapaeoomlnmkoigcknnkipjk)하면 Chrome이 자동으로 업데이트합니다.
