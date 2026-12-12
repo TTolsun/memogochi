@@ -92,6 +92,7 @@ async function checkJournalLayout(session) {
   try {
     const archive = page.locator('.archive');
     const toggle = page.locator('#archive-toggle');
+    await require('./memo-zoom.cjs').checkMemoZoom(page);
     // The file name the app generated from the memo repeats its title, so the list leaves it out
     // unless a search matched it; the open memo still names the file.
     // Only a name made from the memo's current first line counts as repeating its title.
