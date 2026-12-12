@@ -2,7 +2,7 @@
 
 // Exposes the native file bridge to the app page. Each call returns { value } or { error };
 // extension/native-fs.js turns errors back into DOMExceptions with the same names Chrome uses.
-const { contextBridge, ipcRenderer, webUtils } = require('electron');
+const { contextBridge, ipcRenderer, webFrame, webUtils } = require('electron');
 
 const call = name => (...args) => ipcRenderer.invoke('native-fs:' + name, ...args);
 const version = process.argv.find(arg => arg.startsWith('--memogochi-version='))?.split('=')[1];
@@ -10,6 +10,8 @@ const version = process.argv.find(arg => arg.startsWith('--memogochi-version='))
 contextBridge.exposeInMainWorld('memogochiNative', {
   version,
   platform: process.platform,
+  getZoom: () => webFrame.getZoomFactor(),
+  setZoom: factor => webFrame.setZoomFactor(factor),
   pickDirectory: call('pickDirectory'),
   pickFiles: call('pickFiles'),
   pickSave: call('pickSave'),

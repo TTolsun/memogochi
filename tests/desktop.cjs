@@ -132,6 +132,7 @@ async function checkVaultAndSync(app, page, folder) {
   await stubDialog(app, folder);
   await page.locator('#choose-first-folder').click();
   await page.locator('.workspace:visible').waitFor();
+  await require('./memo-zoom.cjs').checkMemoZoom(page);
   await write(page, '데스크톱에서 쓴 첫 메모');
   const record = readDisk(folder);
   assert.equal(record.format, 2);

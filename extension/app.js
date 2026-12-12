@@ -16,6 +16,7 @@ import { applyMemoCare, petHatched, petSubject, petView, PET_FORM_DETAILS } from
 import { bindPet } from './ui/pet.js';
 import { bindDocumentPreview } from './ui/document-preview.js';
 import { bindEditorReturn } from './ui/editor-return.js';
+import { bindMemoZoom } from './ui/memo-zoom.js';
 import { bindReplyPreviews } from './ui/reply-previews.js';
 import { watchMemoReading } from './ui/memo-reading.js';
 import { openDraftStorage } from './draft-storage.js';
@@ -81,6 +82,7 @@ let lastEditor;
 const selections = new Map();
 const creationIds = new Map();
 const workspace = document.querySelector('.workspace');
+bindMemoZoom(workspace);
 let linkIndex;
 const linkCache = new Map();
 function memoLinks() {
