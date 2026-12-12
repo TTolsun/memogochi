@@ -1500,7 +1500,10 @@ function openDetail(id, replyId, source) {
 }
 
 function openArchiveDetail(id, replyId, source) {
-  const query = source?.dataset.hit || '';
+  // In the journal a path-only search also opens the selected note on the
+  // first click. Only a second click should collapse it.
+  const journalQuery = !desk && source?.matches('.archive-entry') ? element('archive-search').value.trim() : '';
+  const query = source?.dataset.hit || journalQuery;
   if (!desk && source?.matches('.archive-entry') && detailExpanded && detailId === id && linkedReply === replyId
       && (!query || detailSearch.active)) {
     detailExpanded = false;
