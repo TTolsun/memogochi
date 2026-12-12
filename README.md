@@ -7,12 +7,14 @@
 | 환경 | 설치 방법 |
 | --- | --- |
 | Chrome | [Chrome 웹스토어에서 설치](https://chromewebstore.google.com/detail/kbhcemlnhapaeoomlnmkoigcknnkipjk) |
-| Windows x64 | [설치 파일 (.exe)](https://github.com/TTolsun/memogochi/releases/download/v1.15.0/memogochi-1.15.0-setup-x64.exe) · [휴대용 ZIP](https://github.com/TTolsun/memogochi/releases/download/v1.15.0/memogochi-1.15.0-win-x64.zip) |
-| Linux x86_64 | [Debian·Ubuntu 패키지 (.deb)](https://github.com/TTolsun/memogochi/releases/download/v1.15.0/memogochi-1.15.0-amd64.deb) · [AppImage](https://github.com/TTolsun/memogochi/releases/download/v1.15.0/memogochi-1.15.0-x86_64.AppImage) |
+| Windows x64 | [설치 파일 (.exe)](https://github.com/TTolsun/memogochi/releases/download/v1.16.0/memogochi-1.16.0-setup-x64.exe) · [휴대용 ZIP](https://github.com/TTolsun/memogochi/releases/download/v1.16.0/memogochi-1.16.0-win-x64.zip) |
+| Linux x86_64 | [Debian·Ubuntu 패키지 (.deb)](https://github.com/TTolsun/memogochi/releases/download/v1.16.0/memogochi-1.16.0-amd64.deb) · [AppImage](https://github.com/TTolsun/memogochi/releases/download/v1.16.0/memogochi-1.16.0-x86_64.AppImage) |
 
-위 데스크톱 파일은 1.15.0 버전입니다. 이후 버전의 다운로드와 변경 사항은 [GitHub 최신 릴리스](https://github.com/TTolsun/memogochi/releases/latest)에서 확인하세요.
+위 데스크톱 파일은 1.16.0 버전입니다. 이후 버전의 다운로드와 변경 사항은 [GitHub 최신 릴리스](https://github.com/TTolsun/memogochi/releases/latest)에서 확인하세요.
 
 ## 시작하기
+
+메모 화면에서 **Ctrl**을 누른 채 마우스 휠을 위로 돌리면 확대되고 아래로 돌리면 축소됩니다. **Ctrl+0**을 누르면 100%로 돌아갑니다.
 
 처음에는 영어로 열립니다. 첫 화면의 **Language** 또는 **Settings → Language**에서 **한국어**를 선택하면 다음에 열 때도 한국어로 표시됩니다.
 
