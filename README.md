@@ -7,10 +7,10 @@
 | 환경 | 설치 방법 |
 | --- | --- |
 | Chrome | [Chrome 웹스토어에서 설치](https://chromewebstore.google.com/detail/kbhcemlnhapaeoomlnmkoigcknnkipjk) |
-| Windows x64 | [설치 파일 (.exe)](https://github.com/TTolsun/memogochi/releases/download/v1.16.0/memogochi-1.16.0-setup-x64.exe) · [휴대용 ZIP](https://github.com/TTolsun/memogochi/releases/download/v1.16.0/memogochi-1.16.0-win-x64.zip) |
-| Linux x86_64 | [Debian·Ubuntu 패키지 (.deb)](https://github.com/TTolsun/memogochi/releases/download/v1.16.0/memogochi-1.16.0-amd64.deb) · [AppImage](https://github.com/TTolsun/memogochi/releases/download/v1.16.0/memogochi-1.16.0-x86_64.AppImage) |
+| Windows x64 | [설치 파일 (.exe)](https://github.com/TTolsun/memogochi/releases/download/v1.17.0/memogochi-1.17.0-setup-x64.exe) · [휴대용 ZIP](https://github.com/TTolsun/memogochi/releases/download/v1.17.0/memogochi-1.17.0-win-x64.zip) |
+| Linux x86_64 | [Debian·Ubuntu 패키지 (.deb)](https://github.com/TTolsun/memogochi/releases/download/v1.17.0/memogochi-1.17.0-amd64.deb) · [AppImage](https://github.com/TTolsun/memogochi/releases/download/v1.17.0/memogochi-1.17.0-x86_64.AppImage) |
 
-위 데스크톱 파일은 1.16.0 버전입니다. 이후 버전의 다운로드와 변경 사항은 [GitHub 최신 릴리스](https://github.com/TTolsun/memogochi/releases/latest)에서 확인하세요.
+위 데스크톱 파일은 1.17.0 버전입니다. 이후 버전의 다운로드와 변경 사항은 [GitHub 최신 릴리스](https://github.com/TTolsun/memogochi/releases/latest)에서 확인하세요.
 
 ## 시작하기
 
@@ -20,13 +20,13 @@
 
 Chrome 확장판은 처음 열면 바로 메모를 쓸 수 있습니다. 기록은 이 기기의 Chrome 프로필에 저장됩니다. 데스크톱 앱과 같은 메모를 편집하려면 확장판에서 **설정 → 공유 폴더로 옮기기**를 누른 뒤 데스크톱 앱에서 그 폴더를 여세요. 기존에 지정한 저장 폴더나 파일은 업데이트 후에도 다시 열립니다.
 
-작은 정원 기기를 클릭하거나 Enter를 누르면 들어 올려 조작할 수 있습니다. **A**로 메뉴를 고르고 **B**로 실행하며 **C**로 내려놓습니다.
+메모 목록 아래의 펫을 클릭하거나 펫에 초점을 두고 Enter를 누르면 정원 기기가 열립니다. **A**로 메뉴를 고르고 **B**로 실행하며 **C**로 내려놓습니다.
 
 다른 Chrome 탭에서 **Ctrl+Shift+Y**로 빠른 메모를 열고 생각을 적으세요. **Ctrl+Enter**를 누르면 메모가 저장되고 작업하던 탭으로 돌아갑니다. macOS에서는 두 단축키 모두 Ctrl 대신 ⌘를 사용합니다.
 
 알을 데려오면 2분 뒤 불 강아지, 물 고양이, 풀 햄스터 중 하나가 같은 확률로 태어납니다. 부화하고 24시간 뒤 첫 진화를 하고, 그로부터 48시간 뒤 마지막 모습으로 자랍니다. 마지막 모습으로 하루를 보내면 정원에 무덤만 남습니다. 무덤에서 **새 알**을 선택하면 다음 알을 데려옵니다. 앱을 닫은 동안에도 시간은 흐르고, 각 성장기에서 즐긴 공놀이·탐색·쓰다듬기가 다음 모습을 결정합니다. **성장 도감**에는 공통 알과 세 계열의 39가지 모습이 있으며, 만난 계열과 모습을 확인할 수 있습니다.
 
-![세 버튼 정원 기기 옆에서 메모를 쓰고 읽는 메모고치 화면](docs/preview.png)
+![메모 목록과 펫, 열린 탭 다섯 개, 겨울 독서 모임 메모가 보이는 편집기](docs/preview.png)
 
 계열별로 아기와 진화한 모습을 나란히 볼 수 있습니다. [불 강아지](docs/evolution/fire.png) · [물 고양이](docs/evolution/water.png) · [풀 햄스터](docs/evolution/grass.png)
 
@@ -34,7 +34,11 @@ Chrome 확장판은 처음 열면 바로 메모를 쓸 수 있습니다. 기록�
 
 이전 버전의 예전 정원 펫은 저장 파일이나 백업을 열면 같은 성장 단계와 취향의 풀 햄스터로 이어집니다.
 
-**메모장**에서 새 메모를 쓰고 이전 메모에 답장을 남길 수 있습니다. 최근 메모를 누르면 목록 아래에 본문과 답장이 펼쳐집니다. 넓은 화면에서는 메모장이 오른쪽에 크게 표시됩니다. 좁은 화면에서는 메모장이 먼저 표시되고, 아래에 정원이 이어집니다. **최근 메모**에서는 선택한 폴더와 하위 폴더의 문서를 열고 편집할 수 있습니다. Markdown 문서의 제목과 표를 표시하며 Mermaid와 PlantUML 다이어그램도 기기에서 그립니다. 일반 저장소에서 새로 쓰는 메모는 Markdown 파일로 저장됩니다.
+**편집기**에서 최근 메모를 누르면 바로 고칠 수 있습니다. **Ctrl+S** 또는 **Ctrl+Enter**로 저장하고, 여러 메모를 탭으로 오가세요. 자주 보는 메모는 핀을 눌러 목록 위에 고정합니다. 본문 아래에서 답장을 펼칠 수 있고 **집중 모드**를 켜면 왼쪽 목록과 펫이 숨겨집니다.
+
+**Ctrl+K**로 메모와 답장을 함께 검색합니다. 현재 메모에서 문구를 찾아 바꾸려면 본문 위의 돋보기를 누르세요. **미리보기**에서는 Markdown 문서의 제목과 표, Mermaid와 PlantUML 다이어그램을 확인할 수 있습니다. 일반 폴더에서는 새 메모가 Markdown 파일로 저장됩니다.
+
+기존 화면이 편하다면 **설정 → 다음 실행 시 화면 → 기존 메모장**을 선택하고 다시 여세요. [편집기 단축키와 초안 복원 방법](extension/README.md#메모장)도 확인할 수 있습니다.
 
 새 탭을 열거나 새로고침하면 마지막으로 연 폴더에 자동으로 연결합니다. Chrome이 권한을 요청하면 **다시 연결**을 눌러 허용하세요.
 
@@ -46,7 +50,7 @@ Chrome 확장판은 처음 열면 바로 메모를 쓸 수 있습니다. 기록�
 
 - 저장 파일은 임시 파일에 먼저 쓴 뒤 한 번에 교체하므로, 저장 중에 앱이 꺼져도 파일이 반쯤 쓰인 상태로 남지 않습니다.
 - 이 창이 파일을 읽은 뒤 다른 프로그램(편집기, 동기화 프로그램, Chrome 확장)이 같은 파일을 바꿨다면 덮어쓰지 않고 저장을 거절합니다. 화면을 새로 고친 뒤 다시 저장하세요.
-- **Ctrl+N**은 새 창, **Ctrl+W**는 창 닫기, **Ctrl+R**은 새로고침입니다. 창끼리는 확장 프로그램의 탭처럼 변경 내용을 바로 주고받습니다.
+- **Ctrl+N**은 편집기에서 새 메모, **Ctrl+Tab**은 다음 메모, **Ctrl+Shift+N**은 새 창, **Ctrl+W**는 창 닫기, **Ctrl+R**은 새로고침입니다. 창끼리는 확장 프로그램의 탭처럼 변경 내용을 바로 주고받습니다.
 
 개발 중에 실행하거나 설치 파일을 만들려면 PowerShell에서 다음을 실행하세요.
 

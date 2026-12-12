@@ -39,6 +39,7 @@ async function launch(profile) {
 }
 
 async function write(page, text) {
+  if (!await page.locator('#memo-input').isVisible()) await page.click('#new-memo');
   await page.locator('#memo-input').fill(text);
   await page.locator('#memo-input').press('Control+Enter');
   await page.waitForFunction(t => document.querySelector('#detail-original').textContent === t, text);
@@ -142,10 +143,27 @@ async function checkVaultAndSync(app, page, folder) {
   assert.deepEqual(fs.readdirSync(folder).filter(name => name.endsWith('.memogochi-tmp')), [], 'no temporary files may remain');
   console.log('PASS  native folder pick writes a format 2 vault with appVersion straight to disk');
 
+  const shortcut = keyCode => app.evaluate(({ BrowserWindow }, keyCode) => {
+    const contents = BrowserWindow.getAllWindows()[0].webContents;
+    for (const type of ['keyDown', 'keyUp']) contents.sendInputEvent({ type, keyCode, modifiers: ['control'] });
+  }, keyCode);
+  await shortcut('N');
+  await page.locator('#memo-input:focus').waitFor();
+  await page.fill('#memo-input', '편집기 단축키 메모');
+  await shortcut('S');
+  await page.locator('#edit-input:focus').waitFor();
+  await page.fill('#edit-input', '편집기 단축키 수정');
+  await shortcut('S');
+  await page.waitForFunction(() => document.querySelector('#detail-original').textContent === '편집기 단축키 수정');
+  assert.ok(memoOnDisk(folder, '편집기 단축키 수정'));
+  await shortcut('Tab');
+  await page.waitForFunction(() => document.querySelector('#edit-input').value === '데스크톱에서 쓴 첫 메모');
+  console.log('PASS  native Ctrl+N, Ctrl+S and Ctrl+Tab create, edit on disk and switch memos');
+
   const [second] = await Promise.all([
     app.waitForEvent('window'),
     // CDP key events skip before-input-event, so send the shortcut through Electron itself.
-    app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.sendInputEvent({ type: 'keyDown', keyCode: 'N', modifiers: ['control'] }))
+    app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.sendInputEvent({ type: 'keyDown', keyCode: 'N', modifiers: ['control', 'shift'] }))
   ]);
   second.setDefaultTimeout(15000);
   // The new window reopens the remembered folder from IndexedDB without another pick.
@@ -157,7 +175,7 @@ async function checkVaultAndSync(app, page, folder) {
     navigator.locks.request('jjokmun-storage', lock => !!lock))));
   assert.deepEqual(locked, [true, true]);
   await second.close();
-  console.log('PASS  Ctrl+N window reopens the folder and shares BroadcastChannel sync and Web Locks');
+  console.log('PASS  Ctrl+Shift+N window reopens the folder and shares BroadcastChannel sync and Web Locks');
 }
 
 async function checkNativeSafety(page, folder, outside) {
@@ -382,9 +400,10 @@ async function editSharedMemo(profile, folder, original, updated) {
     await stubDialog(app, folder);
     await page.click('#choose-first-folder');
     await page.locator('#archive-list button').filter({hasText: original}).click();
-    await page.click('#edit-memo');
     await page.fill('#edit-input', updated);
     await page.click('#edit-save');
+    await page.locator('#detail-original').getByText(updated).waitFor({state: 'attached'});
+    await page.click('#show-preview');
     await page.locator(':is(#detail-original, #detail-preview):visible').getByText(updated).waitFor();
   } finally { await app.close(); }
 }

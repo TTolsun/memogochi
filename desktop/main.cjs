@@ -121,7 +121,7 @@ function openWindow() {
   contents.on('before-input-event', (event, input) => {
     if (input.type !== 'keyDown' || !(input.control || input.meta)) return;
     const key = input.key.toLowerCase();
-    if (key === 'n' && !input.shift) { event.preventDefault(); openWindow(); }
+    if (key === 'n' && input.shift) { event.preventDefault(); openWindow(); }
     else if (key === 'w' && !input.shift) { event.preventDefault(); window.close(); }
     else if (key === 'r' && !input.shift) { event.preventDefault(); contents.reload(); }
     else if (key === 'i' && input.shift && !app.isPackaged) { event.preventDefault(); contents.toggleDevTools(); }

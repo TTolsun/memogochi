@@ -48,7 +48,7 @@ function selectInEditor(input, offsets) {
   input.focus();
 }
 
-export function bindDetailSearch({ currentMemo, originalFor, openEditor }) {
+export function bindDetailSearch({ currentMemo, originalFor, openEditor, showResults }) {
   const panel = element('match-tools');
   const finder = element('draft-find');
   let query = '';
@@ -111,7 +111,9 @@ export function bindDetailSearch({ currentMemo, originalFor, openEditor }) {
     CSS.highlights.set('memo-match', new Highlight(range));
     if (scroll) {
       const top = range.getBoundingClientRect().top;
-      window.scrollBy(0, top - window.innerHeight / 2);
+      const sheet = raw.closest('#desk-body');
+      if (sheet) sheet.scrollTop += top - sheet.getBoundingClientRect().top - sheet.clientHeight / 2;
+      else window.scrollBy(0, top - window.innerHeight / 2);
     }
   }
 
@@ -127,6 +129,7 @@ export function bindDetailSearch({ currentMemo, originalFor, openEditor }) {
         index += group.count;
       }
     }
+    showResults();
     paint(true);
   }
 
@@ -149,6 +152,7 @@ export function bindDetailSearch({ currentMemo, originalFor, openEditor }) {
     element(id).addEventListener('click', () => {
       if (!total) return;
       index = (index + step + total) % total;
+      showResults();
       paint(true);
     });
   }

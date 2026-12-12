@@ -39,7 +39,7 @@ export function watchMemoReading(react) {
     events.abort();
   }
 
-  for (const id of ['detail-original', 'detail-preview']) observer.observe(element(id));
+  for (const id of ['detail-original', 'detail-preview', 'edit-input']) observer.observe(element(id));
   document.addEventListener('visibilitychange', update, { signal });
   window.addEventListener('blur', update, { signal });
   window.addEventListener('focus', update, { signal });

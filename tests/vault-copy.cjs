@@ -41,6 +41,7 @@ async function checkVaultCopy() {
     let page = await session.tab(date, source);
     await page.locator('#memo-input').fill('편집할 원본');
     await page.locator('#memo-save').click();
+    await page.click('#toggle-replies');
     await page.locator('#reply-input').fill('첫 메모의 답장');
     await page.locator('#reply-save').click();
     await page.locator('#detail-replies').getByText('첫 메모의 답장').waitFor();

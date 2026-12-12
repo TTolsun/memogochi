@@ -22,6 +22,7 @@ import { watchMemoReading } from './ui/memo-reading.js';
 import { openDraftStorage } from './draft-storage.js';
 import { draftWriter } from './ui/draft-writer.js';
 import { bindDetailSearch } from './ui/detail-search.js';
+import { bindEditor, editorLayout } from './ui/editor.js';
 import { bindLinkSuggestions, indexMemoLinks } from './ui/memo-links.js';
 
 const params = new URLSearchParams(location.search);
@@ -62,6 +63,7 @@ let linkedReply;
 let returnFocus;
 let deletionTarget;
 let editBase;
+let savingBase;
 let editSession;
 const replyDrafts = new Map();
 const editDrafts = new Map();
@@ -128,8 +130,34 @@ const documentPreview = bindDocumentPreview({
   openMemo: (id, source) => openArchiveDetail(id, undefined, source)
 });
 const replyPreviews = bindReplyPreviews(previewSources);
+const desk = editorLayout() && !quickMemo ? bindEditor({
+  model() {
+    return {
+      ready: workspaceReady && !lockPending, encrypted: mode === 'encrypted',
+      memos: state.memos, memo: currentMemo(), drafts: editDrafts,
+      get dirty() {
+        return editBase ? element('edit-input').value !== editorText(editBase.text)
+          : !detailId && Boolean(element('memo-input').value);
+      }
+    };
+  },
+  activate(id) {
+    if (id) openArchiveDetail(id);
+    else closeDetail(false);
+  },
+  refreshArchive,
+  clearMatches() { detailSearch.reset(); },
+  preview() {
+    const memo = currentMemo();
+    const text = detailSearch.active ? memo.text : element('edit-input').value;
+    const original = element('detail-original');
+    if (original.textContent !== text) original.textContent = text;
+    documentPreview.update({ ...memo, text });
+  }
+}) : null;
 const detailSearch = bindDetailSearch({
   currentMemo,
+  showResults() { desk?.showResult(); },
   originalFor(replyId) {
     if (replyId) return replyPreviews.originalFor(replyId);
     const raw = element('detail-original');
@@ -160,7 +188,7 @@ function setStatus(id, message) {
 function reportDraftStatus(message) {
   const status = element('draft-status');
   const editor = document.activeElement;
-  if (editor?.matches('#memo-input, #reply-input, #edit-input, #reply-edit-input')) {
+  if (!desk && editor?.matches('#memo-input, #reply-input, #edit-input, #reply-edit-input')) {
     const anchor = editor.closest('form');
     if (anchor.nextElementSibling !== status) anchor.after(status);
   }
@@ -168,6 +196,7 @@ function reportDraftStatus(message) {
 }
 
 function clearSensitive(showLock) {
+  desk?.reset();
   detailSearch.reset();
   writer?.close();
   writer = undefined;
@@ -175,14 +204,16 @@ function clearSensitive(showLock) {
   creationIds.clear();
   lastEditor = undefined;
   element('draft-status').textContent = '';
-  element('home-status').after(element('draft-status'));
+  if (!desk) element('home-status').after(element('draft-status'));
   viewGeneration += 1;
   workspaceReady = false;
   stopWatchingMemo?.();
   editorReturn.reset();
   workspace.hidden = true;
   pendingArchiveChoice = undefined;
-  for (const details of document.querySelectorAll('.journal-disclosure[open]')) details.open = false;
+  for (const details of document.querySelectorAll('.journal-disclosure[open]')) {
+    if (!desk || details.id !== 'memo-search') details.open = false;
+  }
   header.hidden = true;
   element('lock-screen').hidden = !showLock;
   element('startup-status').hidden = showLock;
@@ -196,6 +227,7 @@ function clearSensitive(showLock) {
   editDrafts.clear();
   savedFolderReplies.clear();
   pendingTextSaves.clear();
+  savingBase = undefined;
   savedFolderMemo = folderDraftSaveNotice = undefined;
   captureReturn = undefined;
   linkIndex = undefined;
@@ -250,6 +282,12 @@ function renderStorageLabels() {
   element('file-import-hint').textContent = linking
     ? t('.txt, .md 파일을 고르거나 이 화면에 끌어다 놓으면 그 파일을 그대로 메모로 엽니다. 수정하면 원래 파일에 저장합니다.')
     : t('.txt, .md 파일을 고르거나 이 화면에 끌어다 놓으면 저장 폴더로 복사해 메모로 엽니다.');
+  if (desk) {
+    element('file-import').title = element('file-import-hint').textContent;
+    element('capture-drop').textContent = t('파일이나 문장을 여기에 놓으세요');
+    element('copy-memo').textContent = t('본문 복사');
+    element('copy-memo').setAttribute('aria-label', t('본문 복사'));
+  }
   renderDocumentProblems();
   setStatus('vault-state', mode === 'encrypted'
     ? t('메모고치 저장 파일에 메모를 암호화해 저장합니다. ') + (linking ? t('연결한 .md와 .txt 파일은 계속 열 수 있습니다.') : t('폴더에 남은 .md와 .txt 파일은 계속 열 수 있습니다.'))
@@ -263,12 +301,14 @@ async function renderPayload(result, date, storageMode = mode) {
   if (workspaceReady && storageMode !== mode) clearSensitive(false);
   const resumed = !workspaceReady;
   let snapshot;
+  let draftLocation;
   if (resumed) {
     const expected = viewGeneration;
     try {
       const storage = await openDraftStorage(folderConnection().draftDirectory, storageMode, draftCodec(storageMode), quickMemo ? 'quick' : '');
       if (expected !== viewGeneration || workspaceReady) { storage.release(); return; }
       snapshot = storage.snapshot;
+      draftLocation = storage.location;
       writer = draftWriter(storage, draftSnapshot, reportDraftStatus);
     } catch {
       if (expected !== viewGeneration) return;
@@ -294,13 +334,18 @@ async function renderPayload(result, date, storageMode = mode) {
   element('refresh-documents').hidden = mode !== 'plain';
   element('file-import').hidden = mode !== 'plain';
   element('capture-drop').hidden = mode !== 'plain';
+  const previous = resumed && desk?.restore(draftLocation, fromWorkTab);
   renderStorageLabels();
   render(date);
   if (resumed && ['#journal', '#pet'].includes(location.hash)) {
     element(location.hash.slice(1)).scrollIntoView();
   }
   if (snapshot) restoreDraftSnapshot(snapshot);
-  if (resumed && fromWorkTab && !element('memo-form').hidden && document.activeElement === document.body) element('memo-input').focus();
+  if (previous && !lastEditor) openDetail(previous);
+  if (resumed && desk) desk.render();
+  if (resumed && (fromWorkTab || desk) && !element('memo-form').hidden && document.activeElement === document.body) {
+    element(editBase ? 'edit-input' : 'memo-input').focus();
+  }
 }
 
 // A folder file that cannot be read never becomes a memo, so list it with the reason
@@ -414,7 +459,7 @@ function render(date) {
     closeDetail(element('detail-dialog').contains(document.activeElement), { keepReplyEditor: Boolean(replyDialog.editDraft()) });
     return;
   }
-  renderArchive(sorted, detailExpanded ? detailId : undefined, openArchiveDetail);
+  refreshArchive(sorted);
   renderSelection();
 }
 
@@ -466,6 +511,7 @@ function bindTextForm(formId, inputId, buttonId, statusId, onSubmit, readText = 
     const inDetail = form.closest('#detail-dialog');
     const revision = detailId;
     const expected = viewGeneration;
+    const clickedSave = document.activeElement === button;
     pending = true;
     button.disabled = true;
 
@@ -475,13 +521,15 @@ function bindTextForm(formId, inputId, buttonId, statusId, onSubmit, readText = 
       element('memo-return').disabled = true;
       setStatus(statusId, t('저장 중…'));
     }
-    const job = onSubmit(text, { keepWriting: event.submitter === null, returnAfterSave });
+    const job = onSubmit(text, { keepWriting: Boolean(desk) || event.submitter === null, returnAfterSave });
     pendingTextSaves.add(job);
     try {
       const message = await job;
       if (message && expected === viewGeneration && (!inDetail || detailId === revision)) {
         if (inputId !== 'edit-input' && input.value === original) input.value = '';
-        setStatus(statusId, message);
+        const simpleSave = desk && [t('메모를 남겼어요.'), t('원문을 저장했어요.'), t('답장을 저장했어요.')].includes(message);
+        setStatus(statusId, simpleSave ? '' : message);
+        if (desk && clickedSave && inputId === 'edit-input' && document.activeElement === document.body) input.focus();
       } else if (message && expected === viewGeneration && inputId === 'reply-input' && replyDrafts.get(revision) === original) {
         replyDrafts.delete(revision);
       }
@@ -499,6 +547,7 @@ function bindTextForm(formId, inputId, buttonId, statusId, onSubmit, readText = 
       pendingTextSaves.delete(job);
       pending = false;
       button.disabled = false;
+      if (desk && expected === viewGeneration) desk.render();
       if (returnAfterSave) {
         input.readOnly = false;
         element('memo-return').disabled = false;
@@ -624,6 +673,7 @@ element('found-note-open').addEventListener('click', event => {
   const note = foundNote();
   if (!note) return;
   openDetail(note.memo.id, undefined, event.currentTarget);
+  desk?.setThread(true);
   if (!note.answered && !element('reply-form').closest('[hidden]')) element('reply-input').focus();
 });
 
@@ -687,6 +737,7 @@ bindTextForm('edit-form', 'edit-input', 'edit-save', 'detail-status', async (tex
   const expected = viewGeneration;
   const base = editBase;
   if (!base || base.id !== id || !element('edit-conflict').hidden) return;
+  savingBase = base;
   let conflicted = false;
   try {
     await change((draft) => {
@@ -701,6 +752,8 @@ bindTextForm('edit-form', 'edit-input', 'edit-save', 'detail-status', async (tex
     if (!(error instanceof DocumentConflictError)) throw error;
     await refresh();
     conflicted = true;
+  } finally {
+    if (savingBase === base) savingBase = undefined;
   }
   if (expected !== viewGeneration) return;
   if (editBase !== base) {
@@ -791,6 +844,23 @@ element('relink-document').addEventListener('submit', async (event) => {
 
 function renderDetail() {
   const memo = currentMemo();
+  // Follow external writes only while this editor is clean. A modified draft keeps
+  // its original base so the save transaction can still detect a conflict.
+  // The result of our own pending save is not an external refresh. The user
+  // may already have undone that change while the file was being written.
+  if (desk && editBase && editBase !== savingBase && !sameDocument(editBase, memo) && element('edit-conflict').hidden) {
+    const input = element('edit-input');
+    if (input.value === editorText(editBase.text)) {
+      const range = [input.selectionStart, input.selectionEnd, input.selectionDirection];
+      if (memo.documentMissing) resetEdit();
+      else {
+        editBase = memo;
+        input.value = memo.text;
+        input.setSelectionRange(...range);
+      }
+      desk.refreshFind();
+    }
+  }
   renderFoundNoteHint();
   const time = element('detail-date');
   time.dateTime = memo.createdOn;
@@ -878,11 +948,16 @@ async function copyText(text) {
 
 element('copy-memo').addEventListener('click', () => {
   const memo = currentMemo();
-  if (memo) copyText(memo.text);
+  if (!memo) return;
+  if (!desk) return copyText(memo.text);
+  copyText(editBase && !element('desk').classList.contains('is-reading')
+    ? element('edit-input').value : element('detail-original').textContent);
 });
 
-function refreshArchive() {
-  if (workspaceReady) renderArchive(newestMemos(state.memos), detailExpanded ? detailId : undefined, openArchiveDetail);
+function refreshArchive(sorted = newestMemos(state.memos)) {
+  if (!workspaceReady) return;
+  if (desk?.pins.size) sorted.sort((a, b) => Number(desk.pins.has(b.id)) - Number(desk.pins.has(a.id)));
+  renderArchive(sorted, detailExpanded ? detailId : undefined, openArchiveDetail, desk?.pins);
 }
 
 element('archive-search').addEventListener('input', () => {
@@ -1029,7 +1104,7 @@ function showCaptured(message, memos) {
     button.addEventListener('click', () => {
       if (!state.memos.some(item => item.id === memo.id)) return;
       let input = element('memo-input');
-      if (detailExpanded && lastEditor === 'edit-' + detailId && editBase) input = element('edit-input');
+      if (detailExpanded && editBase && (desk || lastEditor === 'edit-' + detailId)) input = element('edit-input');
       if (detailExpanded && lastEditor === 'reply-' + detailId) input = element('reply-input');
       captureReturn = {
         target: memo.id, previous: detailExpanded ? detailId : undefined, input,
@@ -1083,6 +1158,10 @@ captureDrop.addEventListener('drop', async event => {
 
 function rememberDetailDrafts() {
   if (!currentMemo()) return;
+  if (desk && editBase) {
+    const editor = element('edit-input');
+    selections.set('edit-' + detailId, [editor.selectionStart, editor.selectionEnd, editor.selectionDirection]);
+  }
   const reply = element('reply-input').value;
   if (reply) replyDrafts.set(detailId, reply);
   if (editBase && (element('edit-input').value !== editorText(editBase.text) || !element('edit-conflict').hidden)) {
@@ -1184,6 +1263,7 @@ function restoreDraftSnapshot(snapshot) {
   selectDraft(element('memo-input'), 'memo');
   const memoId = latest.memoId ?? latest.base?.id;
   if (memoId) openDetail(memoId);
+  if (latest.kind === 'reply' || latest.kind === 'reply-edit') desk?.setThread(true);
   if (latest.kind === 'reply-edit') {
     replyDialog.open('edit', memoId, {id: latest.replyId, text: latest.original});
     element('reply-edit-input').value = latest.text;
@@ -1392,6 +1472,12 @@ function openDetail(id, replyId, source) {
   }
   detailId = id;
   detailExpanded = true;
+  if (desk && !editBase && !memo.documentMissing && !source?.dataset.hit) {
+    startEdit(memo);
+    const range = selections.get('edit-' + id);
+    if (range) element('edit-input').setSelectionRange(...range);
+    else element('edit-input').setSelectionRange(0, 0);
+  }
   linkedReply = replyId;
   returnFocus = source;
   refreshArchive();
@@ -1401,20 +1487,24 @@ function openDetail(id, replyId, source) {
   } else renderSelection();
   if (source) {
     const title = element('detail-title');
-    title.focus({ preventScroll: true });
+    if (desk && editBase && !source.dataset.hit) element('edit-input').focus({preventScroll: true});
+    else title.focus({ preventScroll: true });
     // Beside the list (wide screens) the memo is already in view next to the clicked row,
     // so only scroll when its heading is off screen; below the list, bring it to the top.
     const beside = element('detail-dialog').offsetLeft > element('archive-list').offsetLeft;
-    title.scrollIntoView({ block: beside ? 'nearest' : 'start', inline: 'nearest' });
-    if (memo.createdOn < today() && !memo.documentMissing && !editBase) {
+    if (!desk) title.scrollIntoView({ block: beside ? 'nearest' : 'start', inline: 'nearest' });
+    if (memo.createdOn < today() && !memo.documentMissing && (desk || !editBase)) {
       stopWatchingMemo = watchMemoReading(pet.reactToReading);
     }
   }
 }
 
 function openArchiveDetail(id, replyId, source) {
-  const query = source?.matches('.archive-entry') ? element('archive-search').value.trim() : '';
-  if (source?.matches('.archive-entry') && detailExpanded && detailId === id && linkedReply === replyId
+  // In the journal a path-only search also opens the selected note on the
+  // first click. Only a second click should collapse it.
+  const journalQuery = !desk && source?.matches('.archive-entry') ? element('archive-search').value.trim() : '';
+  const query = source?.dataset.hit || journalQuery;
+  if (!desk && source?.matches('.archive-entry') && detailExpanded && detailId === id && linkedReply === replyId
       && (!query || detailSearch.active)) {
     detailExpanded = false;
     renderSelection();
@@ -1424,7 +1514,10 @@ function openArchiveDetail(id, replyId, source) {
   }
   openDetail(id, replyId, source);
   const memo = currentMemo();
-  if (memo && query) detailSearch.open(memo, query, replyId);
+  if (memo && query) {
+    detailSearch.open(memo, query, replyId);
+    if (desk && !element('match-tools').hidden) element('match-edit').focus({preventScroll: true});
+  } else if (desk && editBase) desk.showEditor();
   const directory = folderConnection()?.directory;
   if (mode !== 'plain' || memo?.id !== id || !memo.documentPath || !directory) return;
   const choice = {};
@@ -1438,7 +1531,7 @@ function openArchiveDetail(id, replyId, source) {
 
 function renderSelection() {
   const filteredOut = selectionFilteredOut();
-  const hasMemo = detailExpanded && Boolean(currentMemo()) && (!filteredOut || detailSearch.active);
+  const hasMemo = detailExpanded && Boolean(currentMemo()) && (desk || !filteredOut || detailSearch.active);
   element('detail-dialog').hidden = !hasMemo;
   element('detail-outside-results').hidden = !hasMemo || !filteredOut;
   element('capture-return').hidden = !hasMemo || captureReturn?.target !== detailId;
@@ -1452,6 +1545,7 @@ function renderSelection() {
     documentPreview.reset();
     replyPreviews.reset();
   }
+  desk?.render();
 }
 
 function closeDetail(restoreFocus = true, { keepReplyEditor = false } = {}) {
@@ -1475,8 +1569,8 @@ function closeDetail(restoreFocus = true, { keepReplyEditor = false } = {}) {
   resetEdit();
   setStatus('detail-status', '');
   setStatus('copy-status', '');
-  renderSelection();
   refreshArchive();
+  renderSelection();
 }
 
 element('edit-memo').addEventListener('click', () => {
@@ -1486,8 +1580,9 @@ element('edit-memo').addEventListener('click', () => {
     startEdit(memo);
     // Editing on request puts the textarea in place of the rendered original (styles.css);
     // the edit that continues a just-saved memo keeps the original in view.
-    element('edit-form').dataset.replacesOriginal = '';
+    if (!desk) element('edit-form').dataset.replacesOriginal = '';
   }
+  desk?.showEditor();
   element('edit-input').focus();
   detailSearch.selectHit(element('edit-input'));
 });
@@ -1528,6 +1623,7 @@ element('use-disk-edit').addEventListener('click', () => {
   const memo = currentMemo();
   if (!memo || memo.documentMissing) return;
   startEdit(memo);
+  desk?.showEditor();
   element('edit-input').focus();
   writer?.schedule();
 });
@@ -1629,7 +1725,7 @@ element('delete-confirm').addEventListener('click', async () => {
 
 element('detail-close').addEventListener('click', () => closeDetail());
 element('detail-dialog').addEventListener('keydown', (event) => {
-  if (event.key === 'Escape' && !event.isComposing && event.keyCode !== 229) closeDetail();
+  if (!desk && event.key === 'Escape' && !event.isComposing && event.keyCode !== 229) closeDetail();
 });
 function closeSettings() {
   if (restoreSettingsEditor) {

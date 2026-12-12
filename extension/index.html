@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>메모고치</title>
   <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="editor.css">
   <script type="module" src="app.js"></script>
 </head>
 <body>
@@ -13,13 +14,55 @@
       <img src="icon-32.png" width="30" height="30" alt="">
       <span>메모고치</span>
     </div>
+    <button id="sidebar-toggle" class="desk-only" type="button" aria-controls="memo-archive pet" aria-expanded="true" aria-label="메모 목록" title="메모 목록">
+      <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2" y="3" width="16" height="14" rx="2"/><path d="M8 3v14"/></svg>
+    </button>
+    <div id="desk-search" class="desk-only"></div>
     <nav aria-label="메모고치 설정">
+      <button id="new-memo" class="desk-only" type="button"><span aria-hidden="true">＋</span> 새 메모</button>
       <button type="button" id="open-settings">설정</button>
     </nav>
   </header>
 
   <main class="workspace" hidden>
     <section id="journal" aria-labelledby="journal-title">
+      <div id="desk" class="desk-only">
+        <div class="tab-strip">
+          <div id="memo-tabs" role="group" aria-label="열린 메모"></div>
+          <button id="focus-mode" type="button" aria-pressed="false" title="집중 모드" aria-label="집중 모드">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 8V3h5m4 0h5v5m0 4v5h-5m-4 0H3v-5"/></svg>
+          </button>
+        </div>
+        <div id="desk-body">
+          <div id="desk-tools">
+            <span id="desk-date"></span>
+            <button id="pin-memo" type="button" aria-pressed="false" title="메모 고정" aria-label="메모 고정">
+              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m10 2 8 8-1 1-2-1-4 4v3l-8-8h3l4-4-1-2zM7 13l-5 5"/></svg>
+            </button>
+            <button id="open-find" type="button" aria-label="찾기 및 바꾸기" title="찾기 및 바꾸기" aria-expanded="false"><span class="search-icon"></span></button>
+            <button id="show-preview" type="button" aria-pressed="false">미리보기</button>
+          </div>
+          <div id="editor-find" hidden>
+            <input type="search" id="find-text" aria-label="찾을 문구" placeholder="찾을 문구">
+            <button type="button" id="find-prev">이전</button>
+            <button type="button" id="find-next">다음</button>
+            <input id="replace-text" aria-label="바꿀 문구" placeholder="바꿀 문구">
+            <button type="button" id="replace-one">바꾸기</button>
+            <button type="button" id="replace-all">모두 바꾸기</button>
+            <span id="find-count" role="status"></span>
+            <button type="button" id="close-find" aria-label="찾기 닫기">×</button>
+          </div>
+          <div id="desk-page"></div>
+          <div id="desk-thread" hidden>
+            <button id="toggle-replies" type="button" aria-expanded="false" aria-controls="thread-content"></button>
+            <div id="thread-content" hidden></div>
+          </div>
+        </div>
+        <div id="desk-footer">
+          <span id="save-state" role="status"></span>
+          <span id="text-stats"></span>
+        </div>
+      </div>
       <div class="writing">
         <div class="writing-copy">
           <p id="today-date" class="today-date"></p>
@@ -76,6 +119,7 @@
         <div id="archive-list" class="archive-list"></div>
         <button id="archive-more" type="button" hidden>메모 더 보기</button>
         <p class="status" id="archive-status" role="status"></p>
+        <div id="desk-files" class="desk-only"></div>
 
         <section id="detail-dialog" class="note-detail" aria-labelledby="detail-title" hidden>
           <div class="section-heading detail-heading">
@@ -284,7 +328,7 @@
           </div>
         </div>
         <button type="button" id="pet-expand" aria-label="정원 기기 확대"
-          aria-controls="pet-popover" aria-expanded="false"></button>
+          aria-controls="pet-popover" aria-expanded="false"><span class="desk-only pet-mini"><img id="pet-mini-image" width="42" height="42" alt=""><span id="pet-mini-name"></span><span aria-hidden="true">♡</span></span></button>
       </div>
       <details id="pet-collection-guide">
         <summary id="pet-collection-open">성장 도감<span id="pet-collection-count"></span></summary>
@@ -429,6 +473,12 @@
       <select id="settings-language" data-language>
         <option value="en" lang="en">English</option>
         <option value="ko" lang="ko">한국어</option>
+      </select>
+    </label>
+    <label class="language-choice settings-section">다음 실행 시 화면
+      <select id="workspace-layout">
+        <option value="editor">편집기</option>
+        <option value="journal">기존 메모장</option>
       </select>
     </label>
     <section id="storage-tools" class="settings-section" aria-labelledby="storage-title">
