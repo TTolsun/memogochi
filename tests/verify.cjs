@@ -1,11 +1,11 @@
 const { seedEncryptedVault } = require('./legacy-vault.cjs');
-const { openSection } = require('./browser.cjs');
+const { openSection, launch: launchEditor } = require('./browser.cjs');
 const {petAction, petButton, liftPet} = require('./pet-controls.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
-const {launch, checkPolicy, extension, selectFolder} = require('./browser.cjs');
+const {launchJournal: launch, checkPolicy, extension, selectFolder} = require('./browser.cjs');
 
 const monday = '2031-05-12';
 const tuesday = '2031-05-13';
@@ -454,6 +454,7 @@ async function checkRecovery(session, bytes, initial) {
 async function run() {
   (await import('../extension/language.js')).setLanguage('ko');
   await require('./language.cjs').checkLanguage();
+  await require('./workspace.cjs').checkWorkspace();
   await require('./vault-copy.cjs').checkVaultCopy();
   await require('./undo.cjs').checkPlainJournal();
   await require('./undo.cjs').checkLegacyFieldOrder();
@@ -493,8 +494,10 @@ async function run() {
     console.log('PASS  no external HTTP(S) requests in normal application workflows');
     await checkPolicy(session);
     await session.context.close();
-    session = await launch(path.join(directory, 'quick-memo-profile'));
+    session = await launchEditor(path.join(directory, 'quick-memo-profile'));
     await require('./quick-memo.cjs').checkQuickMemo(session);
+    await session.context.close();
+    session = await launch(path.join(directory, 'journal-quick-profile'));
     await require('./quick-memo.cjs').checkCaptureSearchEdit(session, {fileMode: false});
     await session.context.close();
     session = await launch(path.join(directory, 'archive-search-profile'));

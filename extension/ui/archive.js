@@ -89,11 +89,12 @@ export function resetArchive() {
   more.hidden = true;
 }
 
-export function renderArchive(memos, selectedId, openDetail) {
+export function renderArchive(memos, selectedId, openDetail, pins) {
   const list = element('archive-list');
   const focusedId = list.contains(document.activeElement) ? document.activeElement.dataset.memoId : undefined;
   const scrollTop = list.scrollTop;
   const query = searchText(element('archive-search').value.trim());
+  const words = query.match(/"[^"]+"|\S+/g)?.map(word => word.replace(/^"(.+)"$/, '$1')) ?? [];
   const searchPaths = includePaths.checked;
   element('archive-title').textContent = query ? t('검색 결과') : t('최근 메모');
   list.classList.toggle('search-results', Boolean(query));
@@ -105,10 +106,17 @@ export function renderArchive(memos, selectedId, openDetail) {
   let resultCount = 0;
   for (const memo of memos) {
     const path = memo.documentPath;
-    const matchedText = query && !memo.documentMissing && searchText(memo.text).includes(query);
-    const matchedReply = query && !matchedText ? memo.replies.findLast(reply => searchText(reply.text).includes(query)) : undefined;
-    const matchedPath = searchPaths && query && path && searchText(path).includes(query);
-    if (query && !matchedReply && !matchedText && !matchedPath) continue;
+    const body = query && !memo.documentMissing ? searchText(memo.text) : '';
+    const file = searchPaths && query && path ? searchText(path) : '';
+    const has = word => body.includes(word) || file.includes(word)
+      || memo.replies.some(reply => searchText(reply.text).includes(word));
+    if (query && !words.every(has)) continue;
+    // Prefer a literal phrase if present. For a multi-word result jump to a real hit.
+    const hit = query && (has(query) ? query : words.find(word => body.includes(word)
+      || memo.replies.some(reply => searchText(reply.text).includes(word))) || words[0]);
+    const matchedText = query && body.includes(hit);
+    const matchedReply = query && !matchedText ? memo.replies.findLast(reply => searchText(reply.text).includes(hit)) : undefined;
+    const matchedPath = query && file.includes(hit);
     resultCount++;
     if (resultCount > visibleLimit) {
       if (!query) break;
@@ -118,6 +126,8 @@ export function renderArchive(memos, selectedId, openDetail) {
     row.type = 'button';
     row.className = 'archive-entry';
     row.dataset.memoId = memo.id;
+    if (matchedText || matchedReply) row.dataset.hit = hit;
+    if (pins?.has(memo.id)) row.dataset.pinned = '';
     if (path) row.dataset.path = path;
     row.setAttribute('aria-controls', 'detail-dialog');
     row.setAttribute('aria-expanded', String(memo.id === selectedId));
@@ -130,8 +140,8 @@ export function renderArchive(memos, selectedId, openDetail) {
     const text = document.createElement('span');
     text.className = 'archive-text';
     const excerpt = memoExcerpt(memo, 180);
-    const title = query ? excerpt.trim().split(/[\r\n]/, 1)[0] : excerpt;
-    showMatchingText(text, memo.documentMissing ? t('파일 연결 끊김') : title || t('빈 문서'), query);
+    const title = query || pins ? excerpt.trim().split(/[\r\n]/, 1)[0] : excerpt;
+    showMatchingText(text, memo.documentMissing ? t('파일 연결 끊김') : title || t('빈 문서'), hit);
     const meta = document.createElement('span');
     meta.className = 'archive-meta';
     meta.append(createTime(memo.createdOn));
@@ -140,7 +150,7 @@ export function renderArchive(memos, selectedId, openDetail) {
     if (showPath) {
       const location = document.createElement('span');
       location.className = 'archive-path';
-      showMatchingText(location, path, query);
+      showMatchingText(location, path, hit);
       if (matchedPath && !matchedText && !matchedReply) {
         const label = document.createElement('span');
         label.className = 'snippet-source';
@@ -150,7 +160,7 @@ export function renderArchive(memos, selectedId, openDetail) {
       row.append(location);
     }
     row.append(meta);
-    const showBody = matchedText && (!searchText(title).includes(query) || title.length > 48);
+    const showBody = matchedText && (!searchText(title).includes(hit) || title.length > 48);
     if (showBody || matchedReply) {
       const snippet = document.createElement('span');
       snippet.className = 'archive-snippet';
@@ -158,7 +168,7 @@ export function renderArchive(memos, selectedId, openDetail) {
       source.className = 'snippet-source';
       source.textContent = matchedText ? t('원문 ') : t('답장 ');
       const matchText = document.createElement('span');
-      showMatchingText(matchText, matchedText ? memo.text : matchedReply.text, query, true);
+      showMatchingText(matchText, matchedText ? memo.text : matchedReply.text, hit, true);
       snippet.append(source, matchText);
       row.append(snippet);
     }
@@ -174,7 +184,7 @@ export function renderArchive(memos, selectedId, openDetail) {
     more.onclick = () => {
       const previous = visibleLimit;
       visibleLimit += PAGE_SIZE;
-      renderArchive(memos, selectedId, openDetail);
+      renderArchive(memos, selectedId, openDetail, pins);
       list.children[previous]?.focus();
     };
   }

@@ -66,7 +66,7 @@ export async function openDraftStorage(directory, mode, codec, scope = '') {
       const snapshot = row ? await codec.decode(row.contents) : null;
       sessionStorage.setItem(hint, id);
       return {
-        snapshot, release,
+        snapshot, release, location,
         async write(snapshot) {
           const contents = snapshot && await codec.encode(snapshot);
           await access('sessions', 'readwrite', store => contents

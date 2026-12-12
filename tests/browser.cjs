@@ -106,4 +106,12 @@ async function checkPolicy(session) {
     await new Promise(resolve => server.close(resolve));
   }
 }
-module.exports = {launch, extension, checkPolicy, selectFolder, openSection};
+// The original scenarios exercise the journal's simultaneous new, edit and reply forms.
+async function launchJournal(...args) {
+  const session = await launch(...args);
+  await session.context.addInitScript(() => {
+    if (location.protocol === 'chrome-extension:' && top === self) localStorage.setItem('memogochi.layout', 'journal');
+  });
+  return session;
+}
+module.exports = {launch, launchJournal, extension, checkPolicy, selectFolder, openSection};

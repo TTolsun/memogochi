@@ -14,6 +14,7 @@ async function checkLanguage() {
     await selectFolder(page, '설정');
     await page.fill('#memo-input', '설정');
     await page.click('#memo-save');
+    await page.click('#toggle-replies');
     await page.locator('#reply-input').waitFor();
     await page.fill('#reply-input', '저장');
     await page.click('#open-settings');

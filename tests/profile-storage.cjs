@@ -51,12 +51,14 @@ async function checkProfileStorage(temporary, editInDesktop) {
     const updated = '공유 폴더에서 수정한 원문';
     await page.fill('#memo-input', note);
     await page.click('#memo-save');
+    await page.click('#toggle-replies');
     await page.fill('#reply-input', reply);
     await page.click('#reply-save');
     await page.locator('#detail-replies').getByText(reply).waitFor();
     await petAction(page, 'adopt');
     await layPet(page);
     const pet = await page.evaluate(async () => (await (await import('./vault.js')).transact()).pet);
+    await page.click('#new-memo');
     await page.fill('#memo-input', draft);
     await page.locator('#draft-status').getByText('초안 보관됨').waitFor();
     console.log('PASS  fresh Chrome profile accepts a memo, reply, pet and recoverable draft');
@@ -138,6 +140,8 @@ async function checkProfileStorage(temporary, editInDesktop) {
     else await fs.writeFile(document, updated);
     await page.reload();
     await page.locator('[data-memo-id="' + memo.id + '"]').first().click();
+    await page.click('#show-preview');
+    await page.click('#toggle-replies');
     await page.locator(':is(#detail-original, #detail-preview):visible').getByText(updated).waitFor();
     await page.locator('#detail-replies').getByText(reply).waitFor();
     assert.deepEqual(session.external, []);

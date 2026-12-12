@@ -247,6 +247,12 @@ export function bindPet(change, saveError, editorReturn) {
       if (sprite.getAttribute('src') !== source) sprite.src = source;
     }
     sprite.alt = name;
+    if (document.body.classList.contains('editor-layout')) {
+      const mini = element('pet-mini-image');
+      const source = atGrave ? 'art/memorial.png' : sprite.getAttribute('src');
+      if (mini.getAttribute('src') !== source) mini.src = source;
+      element('pet-mini-name').textContent = name;
+    }
     spriteButton.disabled = !available.includes('pet');
     spriteButton.setAttribute('aria-disabled', String(Boolean(pending) || spriteButton.disabled));
     spriteButton.setAttribute('aria-label', form === 'egg' ? t('알 쓰다듬기') : name + t(' 쓰다듬기'));
@@ -435,6 +441,8 @@ export function bindPet(change, saveError, editorReturn) {
     clearEffect();
     collection.reset();
     element('pet-lcd-name').textContent = '';
+    element('pet-mini-name').textContent = '';
+    element('pet-mini-image').removeAttribute('src');
     element('pet-name').textContent = '';
     element('pet-condition').textContent = '';
     const hint = element('pet-growth-hint');
