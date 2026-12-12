@@ -16,9 +16,11 @@ function electronPath() {
 }
 
 async function launch(profile) {
+  // Set MEMOGOCHI_TEST_EXE to exercise the packaged Windows app with the same temporary profiles.
+  const packaged = process.env.MEMOGOCHI_TEST_EXE;
   const app = await _electron.launch({
-    executablePath: electronPath(),
-    args: [desktop],
+    executablePath: packaged || electronPath(),
+    args: packaged ? [] : [desktop],
     cwd: desktop,
     env: { ...process.env, MEMOGOCHI_USER_DATA: profile },
     locale: 'ko-KR',

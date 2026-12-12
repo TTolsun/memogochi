@@ -20,10 +20,11 @@
 // See docs/code-signing.md.
 
 const { execFileSync } = require('node:child_process');
+const { randomUUID } = require('node:crypto');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { build, Platform } = require('electron-builder');
+const { Arch, build, Platform } = require('electron-builder');
 const { getPath7za } = require('app-builder-lib/out/toolsets/7zip.js');
 
 const desktop = path.resolve(__dirname, '..');
@@ -31,6 +32,7 @@ const release = process.argv.includes('--release');
 const pkg = JSON.parse(fs.readFileSync(path.join(desktop, 'package.json'), 'utf8'));
 const output = path.resolve(desktop, pkg.build.directories.output);
 const installerName = `memogochi-${pkg.version}-setup-x64.exe`;
+const zipName = `memogochi-${pkg.version}-win-x64.zip`;
 // A self-signed test certificate is untrusted (UnknownError); anything else must be Valid.
 const ACCEPTED = release ? new Set(['Valid']) : new Set(['Valid', 'UnknownError']);
 
@@ -68,7 +70,10 @@ function executables(directory) {
 
 // Reads Authenticode signatures with PowerShell, which uses the same trust store as Windows.
 function signaturesOf(files) {
-  const script = '$env:TARGETS -split "`n" | Where-Object { $_ } | ForEach-Object {'
+  // PowerShell 7 can pass its own module path to this Windows PowerShell 5.1 child.
+  const script = "$ErrorActionPreference = 'Stop'; [Console]::OutputEncoding = [Text.Encoding]::UTF8;"
+    + " Import-Module (Join-Path $PSHOME 'Modules/Microsoft.PowerShell.Security/Microsoft.PowerShell.Security.psd1');"
+    + ' $env:TARGETS -split "`n" | Where-Object { $_ } | ForEach-Object {'
     + ' $s = Get-AuthenticodeSignature -LiteralPath $_; [pscustomobject]@{ file = $_; status = [string]$s.Status;'
     + ' signer = $s.SignerCertificate.Subject; thumbprint = $s.SignerCertificate.Thumbprint;'
     + ' timestamped = [bool]$s.TimeStamperCertificate } } | ConvertTo-Json -Compress';
@@ -85,6 +90,41 @@ async function installerContents(installer, scratch) {
   const target = path.join(scratch, 'installer');
   execFileSync(await getPath7za(), ['x', '-y', '-bd', '-o' + target, installer], { stdio: 'ignore' });
   return executables(target);
+}
+
+async function updateDesktopShortcut() {
+  const ps = ['-NoProfile', '-NonInteractive', '-Command'];
+  const desktopPath = execFileSync('powershell.exe', [...ps,
+    "[Console]::OutputEncoding = [Text.Encoding]::UTF8; [Environment]::GetFolderPath('DesktopDirectory')"
+  ], { encoding: 'utf8' }).trim();
+  if (!path.isAbsolute(desktopPath)) throw new Error('Windows 바탕 화면 폴더를 찾을 수 없습니다.');
+  const shortcut = path.join(desktopPath, '메모고치 (portable).lnk');
+  const tempLink = path.join(desktopPath, `Memogochi-${randomUUID()}.lnk`);
+  const root = path.join(os.homedir(), 'Memogochi');
+  fs.mkdirSync(root, { recursive: true });
+  // A running copy can keep its files locked, even when rebuilding the same version.
+  const folder = fs.mkdtempSync(path.join(root, pkg.version + '-'));
+  const exe = path.join(folder, 'Memogochi.exe');
+  try {
+    execFileSync(await getPath7za(), ['x', '-bd', '-o' + folder, path.join(output, zipName)], { stdio: 'ignore' });
+    for (const name of ['Memogochi.exe', 'resources/app.asar', 'resources/extension/index.html', 'resources/extension/manifest.json']) {
+      if (!fs.statSync(path.join(folder, name), { throwIfNoEntry: false })?.isFile()) {
+        throw new Error(`휴대용 ZIP에서 ${name} 파일을 찾을 수 없습니다.`);
+      }
+    }
+    const script = "$ErrorActionPreference = 'Stop'; $link = (New-Object -ComObject WScript.Shell).CreateShortcut($env:MEMOGOCHI_LINK);"
+      + ' $link.TargetPath = $env:MEMOGOCHI_EXE; $link.WorkingDirectory = $env:MEMOGOCHI_DIR; $link.Save()';
+    execFileSync('powershell.exe', [...ps, script], {
+      env: { ...process.env, MEMOGOCHI_LINK: tempLink, MEMOGOCHI_EXE: exe, MEMOGOCHI_DIR: folder }
+    });
+    fs.renameSync(tempLink, shortcut);
+  } catch (error) {
+    fs.rmSync(folder, { recursive: true, force: true });
+    throw error;
+  } finally {
+    fs.rmSync(tempLink, { force: true });
+  }
+  console.log(`바탕 화면 바로 가기: ${shortcut}\n실행 파일: ${exe}`);
 }
 
 function check(signatures, signtoolOptions, label) {
@@ -117,12 +157,15 @@ async function main() {
   const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'memogochi-sign-check-'));
   try {
     const config = {
-      ...pkg.build,
-      directories: { ...pkg.build.directories, output: staging },
-      win: { ...pkg.build.win, ...(signtoolOptions ? { signtoolOptions } : {}) }
+      directories: { output: staging },
+      ...(signtoolOptions ? { win: { signtoolOptions } } : {})
     };
-    await build({ projectDir: desktop, targets: Platform.WINDOWS.createTarget(['nsis', 'zip']), config });
+    await build({ projectDir: desktop, targets: Platform.WINDOWS.createTarget(['nsis', 'zip'], Arch.x64), config });
 
+    // An older ZIP of the same version may already exist in the output directory.
+    if (!fs.statSync(path.join(staging, zipName), { throwIfNoEntry: false })?.isFile()) {
+      throw new Error(`이번 빌드에서 ${zipName} 파일을 만들지 못했습니다.`);
+    }
     const installer = path.join(staging, installerName);
     const files = [...executables(path.join(staging, 'win-unpacked')), installer, ...await installerContents(installer, scratch)];
     const label = file => file.startsWith(scratch) ? '설치 파일 안: ' + path.relative(path.join(scratch, 'installer'), file)
@@ -137,6 +180,7 @@ async function main() {
       fs.renameSync(path.join(staging, name), path.join(output, name));
     }
     console.log('완료: 확인한 결과물을 ' + output + '에 두었습니다.');
+    if (!process.argv.includes('--no-local')) await updateDesktopShortcut();
   } finally {
     fs.rmSync(staging, { recursive: true, force: true });
     fs.rmSync(scratch, { recursive: true, force: true });

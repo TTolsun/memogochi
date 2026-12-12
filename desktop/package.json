@@ -45,6 +45,7 @@
     ],
     "publish": null,
     "win": {
+      "artifactName": "memogochi-${version}-win-${arch}.${ext}",
       "target": [
         "nsis",
         "zip"
