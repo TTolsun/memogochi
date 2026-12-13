@@ -25,6 +25,10 @@ npm test                               # Run verify.cjs
 
 To use an existing Chrome for Testing installation, set `MEMO_CHROME_PATH` to its executable and skip the browser install. Tests use Playwright Core, Node’s strict assertions, and temporary profiles. Add scenarios to `verify.cjs` or call a focused `.cjs` module from it, as with `undo.cjs`. Use synthetic memos. Cover affected behavior, especially legacy imports, multi-tab locking, and blocked network requests. The suite has no numeric coverage threshold.
 
+## Windows Releases
+
+When releasing from this Windows PC, keep the default desktop shortcut update enabled in `npm run dist:win` or `npm run dist:win:release` from `desktop/`. Use `-- --no-local` only for a package-only build when the user wants the local copy left unchanged. Before reporting a release complete, resolve `메모고치 (portable).lnk` in the Windows Desktop special folder and verify that its target executable and bundled `resources/extension/manifest.json` match the released version.
+
 ## Coding Style
 
 Use two-space indentation, single-quoted JavaScript strings, and semicolons. Follow the existing browser ES module and CommonJS test conventions. Use camelCase for functions and variables, uppercase constants such as `NOTE_LIMIT`, and kebab-case HTML IDs such as `memo-input`. Keep user-facing text in Korean. Match surrounding formatting by hand since the repository has no configured formatter or linter.
