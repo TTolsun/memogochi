@@ -71,7 +71,13 @@ async function checkWorkspace() {
     assert.equal(await edit.inputValue(), other);
     await page.locator('.memo-tab [data-dirty]').click();
     assert.deepEqual(await edit.evaluate(input => [input.selectionStart, input.selectionEnd]), [3, 5]);
+    // Closing an unsaved tab asks first; cancelling keeps the tab and its text.
     await page.locator('.memo-tab [aria-current] + button').click();
+    await page.locator('#close-tab-dialog[open]').waitFor();
+    await page.click('#close-tab-cancel');
+    assert.equal(await tabs.count(), 2);
+    assert.equal(await edit.inputValue(), first + ' 초안');
+    await tabs.last().locator('button').first().click();
     assert.equal(await edit.inputValue(), other);
     await page.locator('.archive-entry[data-pinned]').click();
     assert.equal(await edit.inputValue(), first + ' 초안');
@@ -209,5 +215,85 @@ async function checkWorkspace() {
   }
 }
 
-module.exports = { checkWorkspace };
-if (require.main === module) checkWorkspace().catch(error => { console.error(error); process.exitCode = 1; });
+async function tabNames(page) {
+  return page.locator('.memo-tab button:first-child').allInnerTexts();
+}
+
+// The dialog's close event, and so the tab change, arrives in a later task than the click.
+async function expectTabs(page, names) {
+  await page.waitForFunction(expected => JSON.stringify(Array.from(
+    document.querySelectorAll('.memo-tab button:first-child'), button => button.textContent)) === expected,
+  JSON.stringify(names));
+}
+
+async function closeWith(page, choice) {
+  await page.locator('#close-tab-dialog[open]').waitFor();
+  await page.click('#close-tab-' + choice);
+}
+
+// New memos behave like Notepad++ buffers: several can be open, each survives a reload,
+// and closing an unsaved one asks to save, discard or cancel.
+async function checkEditorTabs() {
+  const session = await launch('');
+  const errors = [];
+  try {
+    const page = await session.tab(null, null);
+    page.on('pageerror', error => errors.push(error.message));
+    const compose = page.locator('#memo-input');
+    const edit = page.locator('#edit-input');
+    await page.locator('#memo-input:focus').waitFor();
+    await compose.fill('첫 번째 새 메모');
+    await page.keyboard.press('Control+n');
+    assert.equal(await compose.inputValue(), '');
+    assert.deepEqual(await tabNames(page), ['새 메모', '새 메모 2']);
+    await page.keyboard.press('Control+n');
+    assert.deepEqual(await tabNames(page), ['새 메모', '새 메모 2'], 'an empty new memo is reused');
+    await compose.fill('두 번째 새 메모');
+    await page.locator('.memo-tab button').first().click();
+    assert.equal(await compose.inputValue(), '첫 번째 새 메모');
+    assert.equal(await page.locator('.memo-tab [data-dirty]').count(), 2);
+    await page.getByText('초안 보관됨', {exact: true}).waitFor();
+    await page.reload();
+    await compose.waitFor();
+    assert.deepEqual(await tabNames(page), ['새 메모', '새 메모 2']);
+    assert.equal(await compose.inputValue(), '첫 번째 새 메모');
+    console.log('PASS  several new-memo tabs, reuse of an empty one, draft recovery of each');
+
+    await page.locator('.memo-tab [aria-current] + button').click();
+    await closeWith(page, 'discard');
+    await expectTabs(page, ['새 메모 2']);
+    assert.equal(await compose.inputValue(), '두 번째 새 메모');
+    await page.locator('.memo-tab').first().click({button: 'middle'});
+    await closeWith(page, 'save');
+    await page.locator('.archive-entry').first().waitFor();
+    assert.equal(await page.locator('.archive-entry').count(), 1);
+    assert.match(await page.locator('.archive-entry .archive-text').innerText(), /두 번째 새 메모/);
+    await expectTabs(page, ['새 메모']);
+    assert.equal(await compose.inputValue(), '');
+    console.log('PASS  closing an unsaved new memo discards it or saves it as a memo');
+
+    await page.locator('.archive-entry').first().click();
+    assert.equal(await edit.inputValue(), '두 번째 새 메모');
+    await edit.fill('두 번째 새 메모 고침');
+    await page.keyboard.press('Control+w');
+    await closeWith(page, 'discard');
+    await expectTabs(page, ['새 메모']);
+    await page.keyboard.press('Control+Shift+T');
+    assert.equal(await edit.inputValue(), '두 번째 새 메모');
+    assert.equal(await page.innerText('#save-state'), '저장 완료');
+    const strip = await page.locator('#memo-tabs').boundingBox();
+    await page.mouse.dblclick(strip.x + strip.width - 4, strip.y + strip.height / 2);
+    await page.locator('#memo-input:focus').waitFor();
+    assert.equal(await page.locator('.memo-tab').count(), 2);
+    assert.deepEqual(errors, []);
+    assert.deepEqual(session.external, []);
+    console.log('PASS  Ctrl+W discards an edit, Ctrl+Shift+T reopens the tab, double-click opens a new memo');
+  } finally {
+    await session.context.close();
+  }
+}
+
+module.exports = { checkWorkspace, checkEditorTabs };
+if (require.main === module) {
+  checkWorkspace().then(checkEditorTabs).catch(error => { console.error(error); process.exitCode = 1; });
+}

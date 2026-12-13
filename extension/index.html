@@ -431,6 +431,16 @@
     </div>
   </dialog>
 
+  <dialog id="close-tab-dialog" aria-labelledby="close-tab-title" aria-describedby="close-tab-target">
+    <h2 id="close-tab-title">저장하고 닫을까요?</h2>
+    <p id="close-tab-target"></p>
+    <form method="dialog" class="confirm-actions">
+      <button id="close-tab-cancel" value="">취소</button>
+      <button id="close-tab-discard" value="discard">저장하지 않음</button>
+      <button id="close-tab-save" value="save" autofocus>저장</button>
+    </form>
+  </dialog>
+
   <dialog id="folder-switch-dialog" aria-labelledby="folder-switch-title" aria-describedby="folder-switch-description folder-switch-scope">
     <h2 id="folder-switch-title">이 폴더에서 어떻게 시작할까요?</h2>
     <p id="folder-switch-description"></p>
