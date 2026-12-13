@@ -5,6 +5,7 @@
   "description": "메모고치 Windows/Linux 데스크톱 앱",
   "private": true,
   "main": "main.cjs",
+  "desktopName": "memogochi.desktop",
   "author": {
     "name": "TTolsun",
     "email": "112919054+TTolsun@users.noreply.github.com"
@@ -68,6 +69,7 @@
       "icon": "build/icon.png",
       "synopsis": "그때의 나에게 답장하는 메모장",
       "executableName": "memogochi",
+      "syncDesktopName": true,
       "artifactName": "memogochi-${version}-${arch}.${ext}",
       "maintainer": "TTolsun <112919054+TTolsun@users.noreply.github.com>"
     },
