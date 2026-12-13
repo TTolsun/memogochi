@@ -69,7 +69,7 @@ const replyDrafts = new Map();
 const editDrafts = new Map();
 const savedFolderReplies = new Map();
 const pendingTextSaves = new Set();
-let savedFolderMemo;
+const savedFolderMemos = new Map();
 let captureReturn;
 let folderDraftSaveNotice;
 let pendingRefresh = Promise.resolve();
@@ -83,6 +83,10 @@ let writer;
 let lastEditor;
 const selections = new Map();
 const creationIds = new Map();
+// Unsaved new memos. #memo-input holds the one keyed by composeKey; the editor's other
+// new-memo tabs keep their text in parkedMemos. A key is also its draft and creation id key.
+let composeKey = 'memo';
+const parkedMemos = new Map();
 const workspace = document.querySelector('.workspace');
 bindMemoZoom(workspace);
 let linkIndex;
@@ -134,7 +138,8 @@ const desk = editorLayout() && !quickMemo ? bindEditor({
   model() {
     return {
       ready: workspaceReady && !lockPending, encrypted: mode === 'encrypted',
-      memos: state.memos, memo: currentMemo(), drafts: editDrafts,
+      memos: state.memos, memo: currentMemo(), drafts: editDrafts, composeKey,
+      get buffers() { return newMemoBuffers(); },
       get dirty() {
         return editBase ? element('edit-input').value !== editorText(editBase.text)
           : !detailId && Boolean(element('memo-input').value);
@@ -145,6 +150,11 @@ const desk = editorLayout() && !quickMemo ? bindEditor({
     if (id) openArchiveDetail(id);
     else closeDetail(false);
   },
+  activateNew: showNewMemo,
+  startNew: startNewMemo,
+  dropNew: dropNewMemo,
+  discardEdit,
+  save: saveCurrent,
   refreshArchive,
   clearMatches() { detailSearch.reset(); },
   preview() {
@@ -228,7 +238,10 @@ function clearSensitive(showLock) {
   savedFolderReplies.clear();
   pendingTextSaves.clear();
   savingBase = undefined;
-  savedFolderMemo = folderDraftSaveNotice = undefined;
+  folderDraftSaveNotice = undefined;
+  savedFolderMemos.clear();
+  parkedMemos.clear();
+  composeKey = 'memo';
   captureReturn = undefined;
   linkIndex = undefined;
   linkCache.clear();
@@ -586,20 +599,23 @@ function addMemo(draft, text, date, id) {
 bindTextForm('memo-form', 'memo-input', 'memo-save', 'home-status', async (text, { returnAfterSave }) => {
   let saved;
   const previousId = detailId;
+  const key = composeKey;
   await change((draft, date) => {
-    if (savedMemoMatches(draft, text)) {
-      saved = savedFolderMemo;
+    if (savedMemoMatches(draft, text, key)) {
+      saved = savedFolderMemos.get(key);
       return false;
     }
-    saved = addMemo(draft, text, date, creationId('memo'));
+    saved = addMemo(draft, text, date, creationId(key));
   });
-  savedFolderMemo = undefined;
-  creationIds.delete('memo');
-  if (!returnAfterSave && detailId === previousId) {
+  savedFolderMemos.delete(key);
+  creationIds.delete(key);
+  if (!returnAfterSave && detailId === previousId && composeKey === key) {
     const input = element('memo-input');
     const focus = document.activeElement;
     const keepWriting = [input, element('memo-save'), document.body].includes(focus)
       && !document.querySelector('dialog[open]');
+    // The new-memo tab becomes the saved memo's tab in the same place.
+    if (keepWriting) desk?.replaceNew(key, saved.id);
     openDetail(saved.id);
     if (keepWriting && currentMemo()?.id === saved.id) {
       setArchiveOpen(true);
@@ -612,6 +628,7 @@ bindTextForm('memo-form', 'memo-input', 'memo-save', 'home-status', async (text,
       recordSelection({ target: editor, type: 'selectionchange' });
     }
   }
+  if (composeKey === key && !quickMemo) renewCompose();
   const { care } = saved;
   if (care && !quickMemo) pet.readMemo(care);
   return care ? t('메모를 남겼어요. ') + care : t('메모를 남겼어요.');
@@ -1171,8 +1188,9 @@ function rememberDetailDrafts() {
 
 // A destination can fail after the current folder saves a draft. Keep the editor as it was,
 // but recognize the committed memo or reply if the user retries with the same text.
-function savedMemoMatches(draft, text) {
-  return savedFolderMemo?.text === text && draft.memos.some(memo => memo.id === savedFolderMemo.id
+function savedMemoMatches(draft, text, key = composeKey) {
+  const saved = savedFolderMemos.get(key);
+  return saved?.text === text && draft.memos.some(memo => memo.id === saved.id
     && !memo.documentMissing && editorText(memo.text) === text);
 }
 
@@ -1182,13 +1200,16 @@ function savedReplyMatches(draft, memoId, text) {
     .some(reply => reply.id === saved.id && reply.text === text);
 }
 
-element('memo-input').addEventListener('input', () => { savedFolderMemo = undefined; });
+element('memo-input').addEventListener('input', () => savedFolderMemos.delete(composeKey));
 element('reply-input').addEventListener('input', () => savedFolderReplies.delete(detailId));
 
 function unsavedDrafts() {
   const drafts = [];
   const newText = element('memo-input').value;
-  if (newText && !savedMemoMatches(state, newText)) drafts.push({ kind: 'memo', text: newText });
+  if (newText && !savedMemoMatches(state, newText)) drafts.push({ kind: 'memo', key: composeKey, text: newText });
+  for (const [key, text] of parkedMemos) {
+    if (!savedMemoMatches(state, text, key)) drafts.push({ kind: 'memo', key, text });
+  }
   const replyText = element('reply-input').value;
   if (detailId && replyText && !savedReplyMatches(state, detailId, replyText.trim())) {
     drafts.push({ kind: 'reply', memoId: detailId, text: replyText });
@@ -1208,13 +1229,102 @@ function unsavedDrafts() {
   return drafts;
 }
 
+function newMemoBuffers() {
+  if (mode === 'encrypted') return [];
+  const text = element('memo-input').value;
+  const buffers = !detailId || text ? [{ key: composeKey, text }] : [];
+  for (const [key, parked] of parkedMemos) buffers.push({ key, text: parked });
+  return buffers;
+}
+
+function forgetNewMemo(key) {
+  parkedMemos.delete(key);
+  savedFolderMemos.delete(key);
+  creationIds.delete(key);
+  selections.delete(key);
+}
+
+// Put the text in #memo-input aside and bring another new memo there. An empty one is dropped.
+function switchCompose(key) {
+  if (key === composeKey) return;
+  const input = element('memo-input');
+  if (input.value) parkedMemos.set(composeKey, input.value);
+  else forgetNewMemo(composeKey);
+  input.value = parkedMemos.get(key) ?? '';
+  parkedMemos.delete(key);
+  composeKey = key;
+  selectDraft(input, key);
+}
+
+function restoreNewMemo(key, text) {
+  const input = element('memo-input');
+  if (key !== composeKey && input.value) parkedMemos.set(key, text);
+  else {
+    composeKey = key;
+    input.value = text;
+  }
+}
+
+function showNewMemo(key) {
+  if (mode === 'encrypted') return;
+  if (detailId) closeDetail(false);
+  switchCompose(key);
+  desk?.render();
+  element('memo-input').focus({ preventScroll: true });
+}
+
+// Ctrl+N: an empty new memo is reused, otherwise another one is opened beside it.
+function startNewMemo() {
+  showNewMemo(element('memo-input').value ? 'memo-' + crypto.randomUUID() : composeKey);
+}
+
+// A saved or discarded new memo gives its place to a fresh one, so the next new-memo tab
+// gets its own number and creation id.
+function renewCompose() {
+  forgetNewMemo(composeKey);
+  composeKey = 'memo-' + crypto.randomUUID();
+}
+
+function dropNewMemo(key) {
+  if (key === composeKey) {
+    element('memo-input').value = '';
+    renewCompose();
+  } else forgetNewMemo(key);
+  writer?.schedule();
+}
+
+function discardEdit(id) {
+  editDrafts.delete(id);
+  selections.delete('edit-' + id);
+  const memo = currentMemo();
+  if (memo?.id === id && editBase) startEdit(memo);
+  writer?.schedule();
+}
+
+// Submit the visible editor like Ctrl+S and settle once its save has finished.
+async function saveCurrent() {
+  const form = element(detailId ? 'edit-form' : 'memo-form');
+  if (form.hidden || (detailId && !element('edit-conflict').hidden)) return false;
+  const before = new Set(pendingTextSaves);
+  form.requestSubmit();
+  const job = [...pendingTextSaves].find(item => !before.has(item));
+  if (!job) return false;
+  try {
+    await job;
+  } catch {
+    return false;
+  }
+  await new Promise(resolve => setTimeout(resolve));
+  return true;
+}
+
 function creationId(key) {
   if (!creationIds.has(key)) creationIds.set(key, crypto.randomUUID());
   return creationIds.get(key);
 }
 
 function draftKey(entry) {
-  if (entry.kind === 'memo') return 'memo';
+  if (entry.kind === 'memo') return entry.key ?? 'memo';
   if (entry.kind === 'reply-edit') return 'reply-edit-' + entry.replyId;
   return entry.kind + '-' + (entry.memoId ?? entry.base.id);
 }
@@ -1225,6 +1335,7 @@ function draftSnapshot() {
     const key = draftKey(entry);
     const copy = {kind, text, memoId, replyId, original, selection: selections.get(key)};
     if (base) copy.base = {id: base.id, text: base.text, updatedAt: base.updatedAt, documentPath: base.documentPath};
+    if (kind === 'memo') copy.key = key;
     if (kind === 'memo' || kind === 'reply') copy.creationId = creationId(key);
     return copy;
   });
@@ -1248,7 +1359,7 @@ function restoreDraftSnapshot(snapshot) {
         (entry.kind === 'memo' ? entry.text : entry.text.trim()))) continue;
       if (!committed.some(item => item.id === entry.creationId)) creationIds.set(key, entry.creationId);
     }
-    if (entry.kind === 'memo' && mode !== 'encrypted') element('memo-input').value = entry.text;
+    if (entry.kind === 'memo' && mode !== 'encrypted') restoreNewMemo(key, entry.text);
     else if (entry.kind === 'reply') replyDrafts.set(memo.id, entry.text);
     else if (entry.kind === 'edit') {
       if (editorText(memo.text) === entry.text) continue;
@@ -1260,7 +1371,8 @@ function restoreDraftSnapshot(snapshot) {
     if (key === snapshot.lastEditor || !latest || entry.kind === 'reply-edit') latest = entry;
   }
   if (!latest) return;
-  selectDraft(element('memo-input'), 'memo');
+  if (latest.kind === 'memo') switchCompose(draftKey(latest));
+  selectDraft(element('memo-input'), composeKey);
   const memoId = latest.memoId ?? latest.base?.id;
   if (memoId) openDetail(memoId);
   if (latest.kind === 'reply' || latest.kind === 'reply-edit') desk?.setThread(true);
@@ -1279,7 +1391,7 @@ function recordSelection(event) {
   const input = event.target;
   if (!workspaceReady || input !== document.activeElement || !input.matches?.('textarea')) return;
   let key;
-  if (input.id === 'memo-input') key = 'memo';
+  if (input.id === 'memo-input') key = composeKey;
   if (input.id === 'reply-input' && detailId) key = 'reply-' + detailId;
   if (input.id === 'edit-input' && editBase) key = 'edit-' + editBase.id;
   if (input.id === 'reply-edit-input') {
@@ -1303,6 +1415,15 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) writer?.flush().catch(() => {});
 });
 window.addEventListener('pagehide', () => { writer?.flush().catch(() => {}); });
+
+// The desktop app hands Ctrl+W to the page so the editor can close a tab. In the journal
+// layout it still closes the window, after the usual unsaved-draft check in beforeunload.
+document.addEventListener('keydown', event => {
+  if (desk || !globalThis.memogochiNative || event.defaultPrevented || event.isComposing || event.shiftKey || event.altKey
+    || !(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 'w' || document.querySelector('dialog[open]')) return;
+  event.preventDefault();
+  window.close();
+});
 
 window.addEventListener('beforeunload', event => {
   if (!workspaceReady || (writer ? writer.durable : !unsavedDrafts().length)) return;
@@ -1343,7 +1464,7 @@ async function saveFolderDraft(entry) {
     const original = validateFolderDraft(draft, entry);
     switch (kind) {
       case 'memo':
-        savedId = addMemo(draft, text, date, creationId('memo')).id;
+        savedId = addMemo(draft, text, date, creationId(draftKey(entry))).id;
         break;
       case 'reply':
         savedId = creationId('reply-' + memoId);
@@ -1354,8 +1475,8 @@ async function saveFolderDraft(entry) {
     }
   });
   if (kind === 'memo') {
-    savedFolderMemo = { id: savedId, text };
-    creationIds.delete('memo');
+    savedFolderMemos.set(draftKey(entry), { id: savedId, text });
+    creationIds.delete(draftKey(entry));
   }
   if (kind === 'reply') {
     savedFolderReplies.set(memoId, { id: savedId, text: text.trim() });

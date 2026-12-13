@@ -11,9 +11,14 @@ export function editorLayout() {
   return choice.value === 'editor';
 }
 
+const memoToken = id => 'id:' + id;
+const newToken = key => 'new:' + key;
+
 // Reuse the journal's real forms, dialogs, draft writer and storage transactions.
-// There is one visible writing surface and at most one uncommitted new note.
-export function bindEditor({ model, activate, refreshArchive, preview, clearMatches }) {
+// There is one visible writing surface. Each tab is either a saved memo ('id:' token) or an
+// unsaved new memo ('new:' token) whose text app.js keeps until it is saved or discarded.
+export function bindEditor({ model, activate, activateNew, startNew, dropNew, discardEdit, save,
+  refreshArchive, preview, clearMatches }) {
   document.body.classList.add('editor-layout');
   const desk = element('desk');
   const sidebar = element('memo-archive');
@@ -25,9 +30,14 @@ export function bindEditor({ model, activate, refreshArchive, preview, clearMatc
   const thread = element('thread-content');
   const search = element('archive-search');
   const small = matchMedia('(max-width: 720px)');
+  const closeDialog = element('close-tab-dialog');
   const pins = new Set();
-  let ids = [];
+  // Tab tokens in display order, the visible tab's token and the memo id it shows.
+  let order = [];
+  let token;
   let current;
+  const numbers = new Map();
+  const closed = [];
   let preferences;
   let previewing = false;
 
@@ -60,7 +70,7 @@ export function bindEditor({ model, activate, refreshArchive, preview, clearMatc
     if (!preferences) return;
     try {
       // Only local, non-encrypted note identifiers, never titles or text.
-      const open = ids.slice(-30);
+      const open = order.filter(item => item.startsWith('id:')).map(item => item.slice(3)).slice(-30);
       if (current && !open.includes(current)) open[0] = current;
       localStorage.setItem(preferences + '.tabs', JSON.stringify({ids: open, current}));
     } catch {}
@@ -79,13 +89,15 @@ export function bindEditor({ model, activate, refreshArchive, preview, clearMatc
     const previous = read('.tabs');
     if (!Array.isArray(previous?.ids)) return;
     const known = new Set(memos.map(memo => memo.id));
-    ids = previous.ids.filter(id => known.has(id));
-    if (!fromWork && ids.includes(previous.current)) return previous.current;
+    order = previous.ids.filter(id => known.has(id)).map(memoToken);
+    if (!fromWork && known.has(previous.current) && previous.ids.includes(previous.current)) return previous.current;
   }
 
   function reset() {
-    ids = [];
-    current = preferences = undefined;
+    order = [];
+    token = current = preferences = undefined;
+    numbers.clear();
+    closed.length = 0;
     pins.clear();
     previewing = false;
     tabs.replaceChildren();
@@ -112,43 +124,58 @@ export function bindEditor({ model, activate, refreshArchive, preview, clearMatc
     element('toggle-replies').setAttribute('aria-expanded', String(open));
   }
 
-  function tab(id, name, dirty) {
-    const item = document.createElement('div');
-    item.className = 'memo-tab';
+  function tab(item, name, dirty) {
+    const box = document.createElement('div');
+    box.className = 'memo-tab';
+    box.dataset.token = item;
     const button = document.createElement('button');
     button.type = 'button';
     button.textContent = name;
     button.title = name;
-    if (id === current) button.setAttribute('aria-current', 'page');
+    if (item === token) button.setAttribute('aria-current', 'page');
     if (dirty) button.dataset.dirty = '';
-    button.addEventListener('click', () => select(id));
-    item.append(button);
-    if (id) {
-      const close = document.createElement('button');
-      close.type = 'button';
-      close.textContent = '×';
-      close.setAttribute('aria-label', t`${name} 탭 닫기`);
-      close.addEventListener('click', () => {
-        const index = ids.indexOf(id);
-        ids.splice(index, 1);
-        if (id === current) select(ids[index] ?? ids.at(-1));
-        else { renderTabs(); remember(); }
-      });
-      item.append(close);
-    }
-    return item;
+    button.addEventListener('click', () => select(item));
+    const close = document.createElement('button');
+    close.type = 'button';
+    close.textContent = '×';
+    close.setAttribute('aria-label', t`${name} 탭 닫기`);
+    close.addEventListener('click', () => closeTab(item));
+    box.append(button, close);
+    // Middle click closes a tab, as in most tabbed editors; stop the autoscroll cursor.
+    box.addEventListener('mousedown', event => { if (event.button === 1) event.preventDefault(); });
+    box.addEventListener('auxclick', event => {
+      if (event.button !== 1) return;
+      event.preventDefault();
+      closeTab(item);
+    });
+    return box;
+  }
+
+  function newNumber() {
+    const used = new Set(numbers.values());
+    let number = 1;
+    while (used.has(number)) number++;
+    return number;
   }
 
   function renderTabs() {
-    const {memos, drafts, dirty, encrypted} = model();
+    const {memos, drafts, dirty, buffers} = model();
     const byId = new Map(memos.map(memo => [memo.id, memo]));
-    ids = ids.filter(id => byId.has(id));
-    const items = ids.map(id => {
-      const memo = byId.get(id);
-      const title = memoExcerpt(memo, 70).trim().split(/[\r\n]/, 1)[0] || t('빈 문서');
-      return tab(id, title, id === current ? dirty : drafts.has(id));
+    const unsaved = new Map(buffers.map(buffer => [buffer.key, buffer.text]));
+    order = order.filter(item => item.startsWith('id:') ? byId.has(item.slice(3)) : unsaved.has(item.slice(4)));
+    for (const key of unsaved.keys()) if (!order.includes(newToken(key))) order.push(newToken(key));
+    for (const key of numbers.keys()) if (!unsaved.has(key)) numbers.delete(key);
+    for (const key of unsaved.keys()) if (!numbers.has(key)) numbers.set(key, newNumber());
+    const items = order.map(item => {
+      if (item.startsWith('new:')) {
+        const key = item.slice(4);
+        const number = numbers.get(key);
+        return tab(item, number > 1 ? t`새 메모 ${number}` : t('새 메모'), Boolean(unsaved.get(key)));
+      }
+      const id = item.slice(3);
+      const title = memoExcerpt(byId.get(id), 70).trim().split(/[\r\n]/, 1)[0] || t('빈 문서');
+      return tab(item, title, id === current ? dirty : drafts.has(id));
     });
-    if (!encrypted && (!current || compose.value)) items.push(tab(undefined, t('새 메모'), Boolean(compose.value)));
     tabs.replaceChildren(...items);
     revealTab();
     for (const row of element('archive-list').children) {
@@ -182,11 +209,13 @@ export function bindEditor({ model, activate, refreshArchive, preview, clearMatc
   }
 
   function render() {
-    const {memo, encrypted} = model();
-    const changed = current !== memo?.id;
+    const {memo, encrypted, composeKey} = model();
+    const next = memo ? memoToken(memo.id) : encrypted ? undefined : newToken(composeKey);
+    const changed = token !== next;
     if (changed) {
+      token = next;
       current = memo?.id;
-      if (current && !ids.includes(current)) ids.push(current);
+      if (current && !order.includes(token)) order.push(token);
       previewing = false;
       finder.close();
       setThread(Boolean(element('reply-input').value));
@@ -217,11 +246,12 @@ export function bindEditor({ model, activate, refreshArchive, preview, clearMatc
     stats();
   }
 
-  function select(id) {
+  function select(item) {
     if (!model().ready) return;
     if (small.matches) showList(false);
     previewing = false;
-    activate(id);
+    if (item?.startsWith('new:')) activateNew(item.slice(4));
+    else activate(item?.slice(3));
     input()?.focus({preventScroll: true});
   }
 
@@ -230,10 +260,72 @@ export function bindEditor({ model, activate, refreshArchive, preview, clearMatc
   }
 
   function newMemo() {
-    if (model().encrypted) return;
+    const {ready, encrypted} = model();
+    if (!ready || encrypted) return;
     search.value = '';
     search.dispatchEvent(new Event('input'));
-    select(undefined);
+    if (small.matches) showList(false);
+    previewing = false;
+    startNew();
+  }
+
+  function unsavedTab(item) {
+    const {buffers, drafts, dirty} = model();
+    if (item.startsWith('new:')) return Boolean(buffers.find(buffer => newToken(buffer.key) === item)?.text);
+    return item === token ? dirty : drafts.has(item.slice(3));
+  }
+
+  function askClose(name) {
+    element('close-tab-target').textContent = t`“${name}”에 저장하지 않은 변경 사항이 있습니다.`;
+    closeDialog.returnValue = '';
+    closeDialog.showModal();
+    return new Promise(resolve => {
+      closeDialog.addEventListener('close', () => resolve(closeDialog.returnValue), {once: true});
+    });
+  }
+
+  // Like Notepad++: an unsaved tab asks to save, discard or keep it open before it closes.
+  async function closeTab(item) {
+    if (!model().ready || closeDialog.open) return;
+    let target = item;
+    if (unsavedTab(target)) {
+      const name = tabs.querySelector(`[data-token="${CSS.escape(target)}"] button`)?.textContent ?? '';
+      const choice = await askClose(name);
+      if (!choice || !model().ready || !order.includes(target)) {
+        if (target === token) input()?.focus({preventScroll: true});
+        return;
+      }
+      if (choice === 'save') {
+        if (target !== token) select(target);
+        if (!await save() || model().dirty) {
+          input()?.focus({preventScroll: true});
+          return;
+        }
+        // Saving a new memo can turn its tab into the saved memo's tab.
+        target = token;
+      } else if (target.startsWith('new:')) dropNew(target.slice(4));
+      else discardEdit(target.slice(3));
+    }
+    const index = order.indexOf(target);
+    if (index < 0) return render();
+    order.splice(index, 1);
+    if (target.startsWith('id:')) closed.push(target.slice(3));
+    if (closed.length > 30) closed.shift();
+    if (target === token) {
+      const {encrypted, composeKey} = model();
+      select(order[index] ?? order.at(-1) ?? (encrypted ? undefined : newToken(composeKey)));
+    } else {
+      renderTabs();
+      remember();
+    }
+  }
+
+  function reopenTab() {
+    const {memos} = model();
+    while (closed.length) {
+      const id = closed.pop();
+      if (memos.some(memo => memo.id === id)) return select(memoToken(id));
+    }
   }
 
   for (const field of [compose, edit]) field.addEventListener('input', () => {
@@ -243,6 +335,7 @@ export function bindEditor({ model, activate, refreshArchive, preview, clearMatc
     sidebar.querySelector('.archive-entry[aria-current]')?.toggleAttribute('data-dirty', dirty);
   });
   element('new-memo').addEventListener('click', newMemo);
+  tabs.addEventListener('dblclick', event => { if (event.target === tabs) newMemo(); });
   element('toggle-replies').addEventListener('click', () => {
     setThread(thread.hidden);
     if (!thread.hidden) thread.scrollIntoView({block: 'nearest'});
@@ -311,17 +404,28 @@ export function bindEditor({ model, activate, refreshArchive, preview, clearMatc
     } else if ((key === 'n' || (event.altKey && key === 'm')) && !event.shiftKey) {
       event.preventDefault();
       newMemo();
+    } else if (key === 'w' && !event.shiftKey && !event.altKey) {
+      // Chrome keeps Ctrl+W for itself; the desktop app passes it here instead of closing the window.
+      event.preventDefault();
+      if (token && order.includes(token)) closeTab(token);
+    } else if (key === 't' && event.shiftKey && !event.altKey) {
+      event.preventDefault();
+      reopenTab();
     } else if (key === 'tab' || (event.altKey && ['arrowleft', 'arrowright'].includes(key))) {
-      const order = [...ids];
-      if (!model().encrypted && (!current || compose.value)) order.push(undefined);
-      if (order.length < 2) return;
+      if (order.length < 2 || !order.includes(token)) return;
       event.preventDefault();
       const delta = event.shiftKey || key === 'arrowleft' ? -1 : 1;
-      select(order[(order.indexOf(current) + delta + order.length) % order.length]);
+      select(order[(order.indexOf(token) + delta + order.length) % order.length]);
     }
   });
   return {
     pins, restore, reset, render, setThread, refreshFind: finder.refresh,
+    replaceNew(key, id) {
+      const index = order.indexOf(newToken(key));
+      if (index < 0) return;
+      order[index] = memoToken(id);
+      order = order.filter((item, at) => at === index || item !== memoToken(id));
+    },
     showEditor() { previewing = false; render(); },
     showResult() { previewing = true; setThread(true); render(); }
   };
