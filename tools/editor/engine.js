@@ -11,6 +11,7 @@ import { sql } from '@codemirror/lang-sql';
 import { xml } from '@codemirror/lang-xml';
 import { yaml } from '@codemirror/lang-yaml';
 
+export { diff } from '@codemirror/merge';
 export { EditorState, EditorSelection, StateEffect, StateField, ChangeSet, Transaction, Compartment } from '@codemirror/state';
 export { history, undo, redo, isolateHistory } from '@codemirror/commands';
 export {
