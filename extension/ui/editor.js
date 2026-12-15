@@ -5,6 +5,7 @@ import { handleLineCommand } from './editor-lines.js';
 import { bindEditorPosition } from './editor-position.js';
 import { bindCodeEditor, languageNames } from './code-editor.js';
 import { bindExternalEditor } from './external-editor.js';
+import { bindMemoLocation } from './memo-location.js';
 
 export function editorLayout() {
   const choice = element('workspace-layout');
@@ -57,6 +58,7 @@ export function bindEditor({ model, activate, activateNew, startNew, dropNew, di
   element('desk-files').append(element('file-import'), element('refresh-documents'), element('capture-drop'));
   element('desk-tools').append(element('copy-memo'), element('delete-memo'));
   const footer = element('desk-footer');
+  const locationHint = bindMemoLocation(footer);
   for (const id of ['memo-return', 'memo-save', 'edit-save']) {
     const button = element(id);
     button.setAttribute('form', button.form.id);
@@ -126,6 +128,7 @@ export function bindEditor({ model, activate, activateNew, startNew, dropNew, di
     language.value = 'auto';
     language.options[0].textContent = '';
     external.reset();
+    locationHint.reset();
     closed.length = 0;
     pins.clear();
     position.reset();
@@ -259,6 +262,7 @@ export function bindEditor({ model, activate, activateNew, startNew, dropNew, di
 
   function render() {
     const {memo, encrypted, composeKey} = model();
+    locationHint.show(memo, encrypted);
     const next = memo ? memoToken(memo.id) : encrypted ? undefined : newToken(composeKey);
     const changed = token !== next;
     if (changed) {

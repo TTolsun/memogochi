@@ -1,0 +1,19 @@
+#desk-footer #memo-location {
+  flex: 1 1 10rem;
+  min-width: 0;
+  max-width: 100%;
+  font: inherit;
+  color: var(--muted);
+  background: transparent;
+  border: 0;
+  padding: 3px 0;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#desk-footer #memo-location:disabled { opacity: 1; cursor: default; }
+#desk-footer #memo-location:enabled:hover { color: var(--blue-ink); text-decoration: underline; }
+@media (max-width: 720px) {
+  #desk-footer #memo-location { flex-basis: 100%; }
+}
