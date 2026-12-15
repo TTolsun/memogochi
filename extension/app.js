@@ -623,7 +623,10 @@ bindTextForm('memo-form', 'memo-input', 'memo-save', 'home-status', async (text,
       // Typing can continue while the first file write is in flight.
       startEdit(currentMemo(), input.value);
       const editor = element('edit-input');
-      editor.setSelectionRange(input.selectionStart, input.selectionEnd, input.selectionDirection);
+      // The shared EditorState already carries all ranges across first save.
+      if (Number(editor.parentElement.dataset.cursors ?? 1) === 1) {
+        editor.setSelectionRange(input.selectionStart, input.selectionEnd, input.selectionDirection);
+      }
       input.value = '';
       editor.focus();
       recordSelection({ target: editor, type: 'selectionchange' });

@@ -1,3 +1,4 @@
+import { editorInput } from './editor-input.js';
 import { editorMarkers } from './editor-markers.js';
 import { editorHighlights } from './editor-highlights.js';
 import {
@@ -77,6 +78,15 @@ export function bindCodeEditor(field, documents = new Map()) {
 
   // The view owns input, composition, selection and history. Mirror its changes
   // into the existing form so draft writers and submit handlers stay synchronous.
+  function mirrorSelection(state) {
+    const { main, ranges } = state.selection;
+    range(main.from, main.to, main.anchor > main.head ? 'backward' : 'forward');
+    if (surface.dataset.cursors !== String(ranges.length)) {
+      surface.dataset.cursors = ranges.length;
+      field.dispatchEvent(new Event('cursorcountchange'));
+    }
+  }
+
   function update(change) {
     if (!active) return;
     active.state = change.state;
@@ -85,8 +95,7 @@ export function bindCodeEditor(field, documents = new Map()) {
       if (field.value !== active.text) field.value = active.text;
     }
     if (change.selectionSet || change.docChanged) {
-      const { from, to, anchor } = change.state.selection.main;
-      range(from, to, anchor === to ? 'backward' : 'forward');
+      mirrorSelection(change.state);
     }
     if (change.docChanged && !fromForm) field.dispatchEvent(new Event('input', { bubbles: true }));
   }
@@ -102,7 +111,7 @@ export function bindCodeEditor(field, documents = new Map()) {
         state: EditorState.create({
           doc: field.value, selection: selection(field),
           extensions: [
-            history(), lineNumbers(), editorMarkers(), editorHighlights(),
+            history(), editorInput(), lineNumbers(), editorMarkers(), editorHighlights(),
             syntaxHighlighting(classHighlighter),
             keymap.of([...historyKeymap, ...keys]), syntax.of(language(id)),
             access.of(writable()), hint.of(attributes()), listener.of(EditorView.updateListener.of(update))
@@ -115,13 +124,16 @@ export function bindCodeEditor(field, documents = new Map()) {
     if (view.state !== active.state) {
       // Saved states can move from the compose view to the existing memo view.
       active.state = active.state.update({
-        selection: selection(field), effects: [
+        selection: active.state.selection.ranges.length > 1 ? active.state.selection : selection(field),
+        effects: [
           access.reconfigure(writable()), hint.reconfigure(attributes()),
           listener.reconfigure(EditorView.updateListener.of(update))
         ]
       }).state;
       view.setState(active.state);
-    } else syncSelection();
+      if (view.state.selection.ranges.length > 1) mirrorSelection(view.state);
+      else surface.dataset.cursors = 1;
+    } else if (view.state.selection.ranges.length === 1) syncSelection();
     setLanguage(active.mode);
   }
 
@@ -152,8 +164,15 @@ export function bindCodeEditor(field, documents = new Map()) {
     range(...args);
     syncSelection();
   };
+  // A restored tab may already have the correct primary range before
+  // focus arrives. Record the active draft even if the caret never moves.
+  view.contentDOM.addEventListener('focus', () => {
+    if (!active) return;
+    field.dispatchEvent(new Event('selectionchange'));
+  });
   field.focus = options => {
     if (field.disabled) return;
+    if (view.state.selection.ranges.length > 1 && field.value === active?.text) mirrorSelection(view.state);
     view.focus();
     if (!options?.preventScroll) surface.scrollIntoView({ block: 'nearest' });
   };
@@ -217,6 +236,7 @@ export function bindCodeEditor(field, documents = new Map()) {
     cancelAnimationFrame(restoreFrame);
     view.setState(idle());
     delete surface.dataset.language;
+    delete surface.dataset.cursors;
   }
   return {
     show, setLanguage, clear,

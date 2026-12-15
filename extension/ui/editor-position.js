@@ -24,8 +24,10 @@ export function bindEditorPosition(button = element('cursor-position'), stats = 
     line = row.number;
     const column = characters(value.slice(row.from, caret)) + 1;
     const selected = characters(value.slice(selectionStart, selectionEnd));
+    const cursors = Number(field.parentElement.dataset.cursors);
     button.textContent = t`${line.toLocaleString()}행 ${column.toLocaleString()}열`
-      + (selected ? t` · ${selected.toLocaleString()}자 선택` : '');
+      + (cursors > 1 ? t` · 커서 ${cursors}개` : '')
+      + (selected && cursors <= 1 ? t` · ${selected.toLocaleString()}자 선택` : '');
   }
 
   function update(input, text, documentText) {
@@ -33,6 +35,7 @@ export function bindEditorPosition(button = element('cursor-position'), stats = 
       reset();
       field = input;
       field?.addEventListener('selectionchange', refresh);
+      field?.addEventListener('cursorcountchange', refresh);
     }
     doc = documentText;
     total = doc?.lines ?? (text.match(/\n/g)?.length ?? 0) + 1;
@@ -43,6 +46,7 @@ export function bindEditorPosition(button = element('cursor-position'), stats = 
 
   function reset() {
     field?.removeEventListener('selectionchange', refresh);
+    field?.removeEventListener('cursorcountchange', refresh);
     field = null;
     doc = undefined;
     button.hidden = true;

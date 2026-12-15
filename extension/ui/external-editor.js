@@ -157,6 +157,9 @@ export function bindExternalEditor(ready) {
     remember();
     finder.close();
     error.textContent = tab.error ?? '';
+    // Restore from the tab's EditorState after populating the single-range
+    // form, even when reselecting the same file after Save As.
+    engine.clear();
     active = tab;
     field.disabled = false;
     if (!dialog.open) dialog.showModal();
@@ -203,7 +206,9 @@ export function bindExternalEditor(ready) {
     tabs.replaceChildren();
     if (ready() && returnTo?.node.getClientRects().length) {
       returnTo.node.focus({ preventScroll: true });
-      returnTo.node.setSelectionRange(...returnTo.range);
+      if (Number(returnTo.node.parentElement.dataset.cursors) <= 1) {
+        returnTo.node.setSelectionRange(...returnTo.range);
+      }
       returnTo.node.scrollTo(...returnTo.scroll);
     } else if (ready()) (element('storage-start').hidden ? launch : start).focus({ preventScroll: true });
     returnTo = undefined;

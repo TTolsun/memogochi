@@ -30,6 +30,7 @@ export const english = {
   '열린 외부 파일의 이름과 내용을 이 기기에 암호화 없이 보관할까요? 다음에 외부 파일 창을 열면 사본으로 복구합니다.': 'Keep names and contents of open external files unencrypted on this device? Copies will return next time you open the file editor.',
   '메모 목록': 'Memo list',
   '열린 메모': 'Open memos',
+  ' · 커서 {}개': ' · {} cursors',
   '집중 모드': 'Focus mode',
   '집중 모드로 편집 영역 확대 · Esc로 돌아가기': 'Expand the editor in focus mode · Esc to return',
   '메모 고정': 'Pin memo',

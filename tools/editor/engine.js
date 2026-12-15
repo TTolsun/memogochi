@@ -17,7 +17,7 @@ export {
   EditorView, lineNumbers, placeholder, keymap, gutter, GutterMarker, Decoration, ViewPlugin,
   WidgetType, drawSelection, rectangularSelection, crosshairCursor
 } from '@codemirror/view';
-export { defaultKeymap, historyKeymap } from '@codemirror/commands';
+export { defaultKeymap, historyKeymap, copyLineDown, moveLineUp, moveLineDown } from '@codemirror/commands';
 export { closeBrackets, closeBracketsKeymap } from '@codemirror/autocomplete';
 export {
   syntaxHighlighting, ensureSyntaxTree, syntaxTree, indentOnInput, bracketMatching,

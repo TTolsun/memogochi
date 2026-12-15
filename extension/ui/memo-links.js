@@ -127,7 +127,7 @@ export function bindLinkSuggestions(input, list, getIndex) {
     if (list.scrollTop + list.clientHeight >= list.scrollHeight - 2) appendOptions();
   });
   function update() {
-    if (composing || input !== editorField() || input.selectionStart !== input.selectionEnd) return close();
+    if (composing || Number(input.parentElement.dataset.cursors) > 1 || input !== editorField() || input.selectionStart !== input.selectionEnd) return close();
     const end = input.selectionStart;
     const query = /\[\[([^\[\]|\r\n]*)$/.exec(input.value.slice(0, end));
     if (!query) return close();
