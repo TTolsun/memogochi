@@ -243,6 +243,9 @@ async function checkRestart(profile, folder) {
     await page.waitForFunction(() => document.body.textContent.includes('두 번째 창에도 보여야 하는 메모'));
     await write(page, '다시 실행한 뒤 쓴 메모');
     assert.ok(memoOnDisk(folder, '다시 실행한 뒤 쓴 메모'));
+    // The document write can finish before the old draft has been removed.
+    // Wait for the draft writer before closing this temporary profile.
+    await page.waitForFunction(() => !document.querySelector('#draft-status').textContent.includes('보관 중'));
     console.log('PASS  restart reopens the last folder without asking again');
   } finally { await app.close(); }
 }
