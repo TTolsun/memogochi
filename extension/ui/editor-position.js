@@ -84,13 +84,6 @@ export function bindEditorPosition(button = element('cursor-position'), stats = 
     dialog.close();
     field.focus();
     field.setSelectionRange(row.from, row.from);
-    // Chromium can leave a programmatically placed caret off screen.
-    const surface = field.closest('.code-surface');
-    const height = parseFloat(getComputedStyle(field).lineHeight);
-    const top = surface.classList.contains('wrapped')
-      ? surface.querySelector('.code-paint').children[row.number - 1]?.offsetTop
-      : (row.number - 1) * height;
-    if (top !== undefined) field.scrollTo(0, Math.max(0, top - field.clientHeight / 3));
   });
 
   return { update, open, reset };

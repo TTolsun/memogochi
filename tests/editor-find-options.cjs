@@ -7,7 +7,7 @@ async function checkEditorFindOptions() {
     const page = await session.tab(null, null);
     const input = page.locator('#memo-input');
     const text = 'Log log Log_id Log2\n메모장 메모, 메모_2 (메모) 새메모';
-    await page.locator('#memo-input:focus').waitFor();
+    await page.locator('.code-surface:has(#memo-input) .cm-content:focus').waitFor();
     await input.fill(text);
     await input.press('Control+h');
     await page.fill('#find-text', 'Log');

@@ -31,6 +31,7 @@ export const english = {
   '메모 목록': 'Memo list',
   '열린 메모': 'Open memos',
   '집중 모드': 'Focus mode',
+  '집중 모드로 편집 영역 확대 · Esc로 돌아가기': 'Expand the editor in focus mode · Esc to return',
   '메모 고정': 'Pin memo',
   '찾기 및 바꾸기': 'Find and replace',
   '미리보기': 'Preview',

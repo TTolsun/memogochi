@@ -10,7 +10,7 @@ async function checkEditorPosition() {
     const position = page.locator('#cursor-position');
     const waitPosition = text => page.waitForFunction(expected =>
       document.querySelector('#cursor-position').textContent === expected, text);
-    await page.locator('#memo-input:focus').waitFor();
+    await page.locator('.code-surface:has(#memo-input) .cm-content:focus').waitFor();
     const text = '한🌱글\n' + '다음\n'.repeat(255);
     await field.fill(text);
     await field.evaluate(node => node.setSelectionRange(1, 4, 'backward'));
@@ -31,12 +31,13 @@ async function checkEditorPosition() {
     await waitPosition('129행 1열');
     assert.equal(await field.evaluate(node => node.selectionStart), 5 + 127 * 3);
     const scroll = async (selector, offset) => {
-      await page.locator(selector).evaluate((node, y) => { node.scrollTop = y; }, offset);
+      await page.locator(selector).evaluate((node, y) => node.scrollTo(0, y), offset);
       await checkScroll(selector, offset);
     };
     const checkScroll = async (selector, offset) => {
       await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-      assert.equal(await page.locator(selector).evaluate(node => node.scrollTop), offset);
+      const scroller = page.locator('.code-surface:has(' + selector + ') .cm-scroller');
+      assert.equal(await scroller.evaluate(node => node.scrollTop), offset);
     };
     await scroll('#memo-input', 320);
     await field.press('Control+Alt+m');
@@ -48,7 +49,7 @@ async function checkEditorPosition() {
     });
     await checkScroll('#memo-input', 320);
     await field.press('Control+s');
-    await page.locator('#edit-input:focus').waitFor();
+    await page.locator('.code-surface:has(#edit-input) .cm-content:focus').waitFor();
     await checkScroll('#edit-input', 320);
     await scroll('#edit-input', 510);
     await page.keyboard.press('Control+Alt+ArrowRight');

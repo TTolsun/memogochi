@@ -1,6 +1,7 @@
 import {
-  EditorState, EditorSelection, Compartment, Transaction, history, undo, redo, isolateHistory,
-  languageSupport, languageNames, ensureSyntaxTree, syntaxTree, highlightTree, classHighlighter
+  EditorState, EditorSelection, Compartment, history, undo, redo, isolateHistory,
+  languageSupport, languageNames, EditorView, lineNumbers, syntaxHighlighting, classHighlighter,
+  keymap, defaultKeymap, historyKeymap, placeholder
 } from '../vendor/editor-engine.mjs';
 
 export { languageNames };
@@ -12,6 +13,9 @@ const suffixes = new Map(Object.entries({
   xml: 'xml', svg: 'xml', yml: 'yaml', yaml: 'yaml', sql: 'sql'
 }));
 const syntax = new Compartment();
+const access = new Compartment();
+const listener = new Compartment();
+const hint = new Compartment();
 const languageFor = name => suffixes.get(name.split('.').at(-1).toLowerCase()) ?? 'text';
 
 function selection(field) {
@@ -19,8 +23,8 @@ function selection(field) {
   return selectionDirection === 'backward' ? EditorSelection.single(end, start) : EditorSelection.single(start, end);
 }
 
-// The input method owns composition and platform selection. Keep a minimal
-// CodeMirror change so the parser and history can reuse unaffected text.
+// Programmatic changes from the form (find, links and line commands) are
+// applied as a single undoable transaction.
 function difference(before, after) {
   let from = 0;
   let to = before.length;
@@ -36,25 +40,58 @@ function difference(before, after) {
 export function bindCodeEditor(field, documents = new Map()) {
   const surface = document.createElement('div');
   surface.className = 'code-surface';
-  const paint = document.createElement('div');
-  paint.className = 'code-paint';
-  paint.setAttribute('aria-hidden', 'true');
-  const gutter = document.createElement('div');
-  gutter.className = 'code-gutter';
-  gutter.setAttribute('aria-hidden', 'true');
   field.before(surface);
-  surface.append(gutter, paint, field);
+  surface.append(field);
+  field.tabIndex = -1;
+  field.setAttribute('aria-hidden', 'true');
   let active;
-  let pending;
-  let frame;
-  let parseTimer;
-  let composing = false;
-  let compositionChanged = false;
-  let wrapped = false;
+  let restoreFrame;
+  const range = field.setSelectionRange.bind(field);
+  const idle = () => EditorState.create({ extensions: [EditorView.editable.of(false), EditorState.readOnly.of(true)] });
+  const view = new EditorView({ parent: surface, state: idle() });
+  // File drops belong to the app's document-level importer. Don't also
+  // let CodeMirror asynchronously paste the file into the current draft.
+  surface.addEventListener('drop', event => {
+    if (event.dataTransfer?.types.includes('Files')) event.preventDefault();
+  }, true);
+  const keys = defaultKeymap.filter(binding =>
+    !['Mod-Enter', 'Alt-ArrowUp', 'Alt-ArrowDown'].includes(binding.key));
+  const writable = () => [
+    EditorState.readOnly.of(field.readOnly || field.disabled),
+    EditorView.editable.of(!field.readOnly && !field.disabled)
+  ];
+  function attributes() {
+    return [
+      EditorView.contentAttributes.of({
+        'aria-label': field.getAttribute('aria-label') || field.labels?.[0]?.innerText || field.placeholder || '본문',
+        spellcheck: String(field.spellcheck)
+      }),
+      field.placeholder ? placeholder(field.placeholder) : []
+    ];
+  }
+  function language(id) {
+    return [languageSupport(id), id === 'markdown' || id === 'text' ? EditorView.lineWrapping : []];
+  }
+
+  // The view owns input, composition, selection and history. Mirror its changes
+  // into the existing form so draft writers and submit handlers stay synchronous.
+  function update(change) {
+    if (!active) return;
+    active.state = change.state;
+    if (change.docChanged) {
+      active.text = change.state.doc.toString();
+      if (field.value !== active.text) field.value = active.text;
+    }
+    if (change.selectionSet || change.docChanged) {
+      const { from, to, anchor } = change.state.selection.main;
+      range(from, to, anchor === to ? 'backward' : 'forward');
+    }
+    if (change.docChanged && !fromForm) field.dispatchEvent(new Event('input', { bubbles: true }));
+  }
 
   function show(token, name = '') {
-    active = documents.get(token);
     const detected = languageFor(name);
+    active = documents.get(token);
     if (!active || active.text !== field.value) {
       const mode = active?.mode ?? 'auto';
       const id = mode === 'auto' ? detected : mode;
@@ -62,13 +99,26 @@ export function bindCodeEditor(field, documents = new Map()) {
         mode, detected, id, text: field.value,
         state: EditorState.create({
           doc: field.value, selection: selection(field),
-          extensions: [history(), syntax.of(languageSupport(id))]
+          extensions: [
+            history(), lineNumbers(), syntaxHighlighting(classHighlighter),
+            keymap.of([...historyKeymap, ...keys]), syntax.of(language(id)),
+            access.of(writable()), hint.of(attributes()), listener.of(EditorView.updateListener.of(update))
+          ]
         })
       };
       documents.set(token, active);
     }
     active.detected = detected;
-    pending = undefined;
+    if (view.state !== active.state) {
+      // Saved states can move from the compose view to the existing memo view.
+      active.state = active.state.update({
+        selection: selection(field), effects: [
+          access.reconfigure(writable()), hint.reconfigure(attributes()),
+          listener.reconfigure(EditorView.updateListener.of(update))
+        ]
+      }).state;
+      view.setState(active.state);
+    } else syncSelection();
     setLanguage(active.mode);
   }
 
@@ -76,178 +126,93 @@ export function bindCodeEditor(field, documents = new Map()) {
     if (!active) return;
     const id = mode === 'auto' ? active.detected : mode;
     if (active.id !== id) {
-      active.state = active.state.update({ effects: syntax.reconfigure(languageSupport(id)) }).state;
       active.id = id;
+      view.dispatch({ effects: syntax.reconfigure(language(id)) });
     }
     active.mode = mode;
     surface.dataset.language = id;
-    // Set wrapping before a tab restores scrollLeft. A wrapped previous
-    // document would otherwise clamp the new horizontal offset to zero.
-    updateLayout();
-    schedule();
   }
 
-  function updateLayout() {
-    const { state: { doc }, id } = active;
-    wrapped = (id === 'markdown' || id === 'text') && doc.lines <= 2000 && doc.length <= 100000;
-    surface.classList.toggle('wrapped', wrapped);
-    surface.style.setProperty('--digits', Math.max(3, String(doc.lines).length));
-  }
+  new MutationObserver(() => {
+    if (active) view.dispatch({ effects: [access.reconfigure(writable()), hint.reconfigure(attributes())] });
+  }).observe(field, { attributes: true, attributeFilter: ['readonly', 'disabled', 'aria-label', 'placeholder'] });
 
-  function apply(transaction) {
-    active.state = transaction.state;
-    active.text = active.state.doc.toString();
-    field.value = active.text;
-    const { from, to, anchor } = active.state.selection.main;
-    field.setSelectionRange(from, to, anchor === to ? 'backward' : 'forward');
-    field.dispatchEvent(new Event('input', { bubbles: true }));
+  function syncSelection() {
+    if (!active || field.value !== active.text) return;
+    const next = selection(field);
+    if (!view.state.selection.eq(next)) {
+      cancelAnimationFrame(restoreFrame);
+      view.dispatch({ selection: next, scrollIntoView: true });
+    }
   }
-
-  function navigate(event, forward) {
-    if (!active || field.readOnly || field.disabled || composing || event.isComposing) return;
-    event.preventDefault();
-    if (active.text !== field.value) return;
-    (forward ? redo : undo)({ state: active.state, dispatch: apply });
+  field.setSelectionRange = (...args) => {
+    range(...args);
+    syncSelection();
+  };
+  field.focus = options => {
+    if (field.disabled) return;
+    view.focus();
+    if (!options?.preventScroll) surface.scrollIntoView({ block: 'nearest' });
+  };
+  for (const key of ['scrollLeft', 'scrollTop']) {
+    Object.defineProperty(field, key, {
+      get: () => view.scrollDOM[key],
+      set: value => { view.scrollDOM[key] = value; }
+    });
   }
+  // CodeMirror refines estimated line heights during the first measure
+  // after setState. Reapply saved offsets once that layout has settled.
+  field.scrollTo = (...args) => {
+    const doc = view.state.doc;
+    cancelAnimationFrame(restoreFrame);
+    view.scrollDOM.scrollTo(...args);
+    restoreFrame = requestAnimationFrame(() => {
+      if (view.state.doc === doc) view.scrollDOM.scrollTo(...args);
+    });
+  };
+  view.scrollDOM.addEventListener('scroll', () => field.dispatchEvent(new Event('scroll')));
 
+  // Existing form commands and link suggestions get first refusal at shortcuts.
+  for (const type of ['keydown', 'keyup', 'blur', 'click', 'pointerdown', 'compositionstart', 'compositionend']) {
+    view.contentDOM.addEventListener(type, event => {
+      const forwarded = type.startsWith('key') ? new KeyboardEvent(type, {
+        key: event.key, code: event.code, keyCode: event.keyCode, isComposing: event.isComposing,
+        ctrlKey: event.ctrlKey, metaKey: event.metaKey, altKey: event.altKey, shiftKey: event.shiftKey,
+        cancelable: true
+      }) : new Event(type);
+      if (!field.dispatchEvent(forwarded)) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+      }
+    }, true);
+  }
   field.addEventListener('keydown', event => {
-    if (!(event.ctrlKey || event.metaKey) || event.altKey || event.defaultPrevented || event.keyCode === 229) return;
+    if (!active || event.defaultPrevented || event.isComposing || event.keyCode === 229 ||
+        !(event.ctrlKey || event.metaKey) || event.altKey || field.readOnly || field.disabled) return;
     const key = event.key.toLowerCase();
-    if (key === 'z' || key === 'y') navigate(event, key === 'y' || event.shiftKey);
-  });
-  field.addEventListener('beforeinput', event => {
-    if (event.inputType === 'historyUndo' || event.inputType === 'historyRedo') {
-      navigate(event, event.inputType === 'historyRedo');
-    } else pending = selection(field);
-  });
-  field.addEventListener('compositionstart', () => {
-    composing = true;
-    compositionChanged = false;
-    surface.classList.remove('painted');
-  });
-  field.addEventListener('compositionend', () => {
-    composing = false;
-    if (active && compositionChanged) {
-      active.state = active.state.update({ annotations: isolateHistory.of('after') }).state;
-    }
-    schedule();
-  });
-  field.addEventListener('input', event => {
-    if (!active) return;
-    const value = field.value;
-    if (value !== active.text) {
-      if (pending && (!composing || !compositionChanged) && pending.main.to <= active.text.length &&
-          !active.state.selection.eq(pending)) {
-        active.state = active.state.update({ selection: pending }).state;
-      }
-      let annotations = isolateHistory.of('full');
-      if (composing) {
-        annotations = compositionChanged ? Transaction.userEvent.of('input.type.compose')
-          : [isolateHistory.of('before'), Transaction.userEvent.of('input.type.compose.start')];
-        compositionChanged = true;
-      } else if (pending && /^(insertText|deleteContentBackward|deleteContentForward)$/.test(event.inputType)) {
-        annotations = Transaction.userEvent.of(event.inputType.startsWith('delete') ? 'delete' : 'input.type');
-      }
-      active.state = active.state.update({
-        changes: difference(active.text, value),
-        selection: selection(field),
-        annotations
-      }).state;
-      active.text = value;
-    }
-    pending = undefined;
-    updateLayout();
-    schedule();
+    if (key !== 'z' && key !== 'y') return;
+    event.preventDefault();
+    (key === 'y' || event.shiftKey ? redo : undo)(view);
   });
 
-  function schedule() {
-    clearTimeout(parseTimer);
-    cancelAnimationFrame(frame);
-    frame = requestAnimationFrame(render);
-  }
-
-  function align(start) {
-    const top = start - field.scrollTop;
-    gutter.style.transform = 'translateY(' + top + 'px)';
-    paint.style.transform = 'translate(' + -field.scrollLeft + 'px,' + top + 'px)';
-  }
-
-  // Render only visible lines for unwrapped code. Prose wraps with the
-  // textarea, so its line numbers follow the measured height of each row.
-  function render() {
-    if (!active || !field.clientWidth || active.text !== field.value) return;
-    const { state, id } = active;
-    const { doc } = state;
-    const height = parseFloat(getComputedStyle(field).lineHeight);
-    const first = wrapped ? 1 : Math.max(1, Math.floor(field.scrollTop / height) - 3);
-    const last = wrapped ? doc.lines : Math.min(doc.lines, first + Math.ceil(field.clientHeight / height) + 8);
-    if (first > last) return;
-    const start = doc.line(first).from;
-    const end = doc.line(last).to;
-    const spans = [];
-    if (id !== 'text' && end - start <= 100000) {
-      const parsed = ensureSyntaxTree(state, end, 8);
-      const tree = parsed ?? syntaxTree(state);
-      if (!parsed) {
-        // After a jump far down a file, finish parsing in bounded chunks.
-        // A new edit, scroll or tab switch cancels this work.
-        function resume() {
-          if (active?.state !== state || !field.clientWidth) return;
-          if (ensureSyntaxTree(state, end, 8)) schedule();
-          else parseTimer = setTimeout(resume, 24);
-        }
-        parseTimer = setTimeout(resume, 24);
-      }
-      highlightTree(tree, classHighlighter, (from, to, cls) => spans.push({ from, to, cls }), start, end);
+  let fromForm = false;
+  field.addEventListener('input', () => {
+    if (!active || field.value === active.text) return;
+    fromForm = true;
+    try {
+      view.dispatch({
+        changes: difference(active.text, field.value), selection: selection(field),
+        annotations: isolateHistory.of('full'), scrollIntoView: true
+      });
+    } finally {
+      fromForm = false;
     }
-    const rows = document.createDocumentFragment();
-    const numbers = document.createDocumentFragment();
-    let index = 0;
-    for (let n = first; n <= last; n++) {
-      const line = doc.line(n);
-      const row = document.createElement('div');
-      const number = document.createElement('div');
-      number.textContent = n;
-      let at = line.from;
-      while (index < spans.length && spans[index].from < line.to) {
-        const { from, to, cls } = spans[index];
-        if (from > at) row.append(active.text.slice(at, from));
-        if (to > at) {
-          const span = document.createElement('span');
-          span.className = cls;
-          span.textContent = active.text.slice(Math.max(at, from), Math.min(to, line.to));
-          row.append(span);
-          at = Math.min(to, line.to);
-        }
-        if (to > line.to) break;
-        index++;
-      }
-      if (at < line.to) row.append(active.text.slice(at, line.to));
-      rows.append(row);
-      numbers.append(number);
-    }
-    paint.style.width = field.clientWidth + 'px';
-    paint.replaceChildren(rows);
-    gutter.replaceChildren(numbers);
-    if (wrapped) {
-      const heights = Array.from(paint.children, row => row.offsetHeight);
-      heights.forEach((size, i) => { gutter.children[i].style.height = size + 'px'; });
-    }
-    align((first - 1) * height);
-    surface.classList.toggle('painted', !composing && spans.length > 0);
-  }
-
-  field.addEventListener('scroll', () => wrapped ? align(0) : schedule());
-  new ResizeObserver(schedule).observe(field);
+  }, true);
 
   function clear() {
-    clearTimeout(parseTimer);
-    cancelAnimationFrame(frame);
-    active = pending = undefined;
-    composing = false;
-    paint.replaceChildren();
-    gutter.replaceChildren();
-    surface.classList.remove('painted');
+    active = undefined;
+    cancelAnimationFrame(restoreFrame);
+    view.setState(idle());
     delete surface.dataset.language;
   }
   return {

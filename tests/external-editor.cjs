@@ -8,7 +8,7 @@ async function checkExternalEditor() {
     const errors = [];
     page.on('pageerror', error => errors.push(error.stack));
     const memo = page.locator('#memo-input');
-    await page.locator('#memo-input:focus').waitFor();
+    await page.locator('.code-surface:has(#memo-input) .cm-content:focus').waitFor();
     await memo.fill('원래 초안');
     await memo.evaluate(node => node.setSelectionRange(1, 3));
     // Use siblings of the vault, so the folder scanner cannot import either file.
@@ -34,8 +34,8 @@ async function checkExternalEditor() {
     await field.waitFor();
     assert.equal(await tabs.count(), 2);
     assert.equal(await field.inputValue(), 'const a = 1;\n');
-    await page.locator('#external-dialog .code-paint .tok-keyword').waitFor();
-    await page.locator('#external-dialog .code-gutter > div').first().waitFor();
+    await page.locator('#external-dialog .cm-content .tok-keyword').waitFor();
+    await page.locator('#external-dialog .cm-lineNumbers > .cm-gutterElement:not([style*="visibility: hidden"])').first().waitFor();
     assert.match(await page.innerText('#external-format'), /UTF-8.*CRLF/);
     await field.press('Control+g');
     await page.fill('#line-number', '2');
@@ -81,7 +81,7 @@ async function checkExternalEditor() {
     assert.equal(await field.inputValue(), '{"a":1}');
     await tabs.first().locator('button').last().click();
     await page.locator('#external-dialog').waitFor({ state: 'hidden' });
-    await page.locator('#memo-input:focus').waitFor();
+    await page.locator('.code-surface:has(#memo-input) .cm-content:focus').waitFor();
     assert.equal(await memo.inputValue(), '원래 초안');
     await page.evaluate(async () => {
       const root = await navigator.storage.getDirectory();

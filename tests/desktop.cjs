@@ -150,10 +150,10 @@ async function checkVaultAndSync(app, page, folder) {
     for (const type of ['keyDown', 'keyUp']) contents.sendInputEvent({ type, keyCode, modifiers: ['control'] });
   }, keyCode);
   await shortcut('N');
-  await page.locator('#memo-input:focus').waitFor();
+  await page.locator('.code-surface:has(#memo-input) .cm-content:focus').waitFor();
   await page.fill('#memo-input', '편집기 단축키 메모');
   await shortcut('S');
-  await page.locator('#edit-input:focus').waitFor();
+  await page.locator('.code-surface:has(#edit-input) .cm-content:focus').waitFor();
   await page.fill('#edit-input', '편집기 단축키 수정');
   await shortcut('S');
   await page.waitForFunction(() => document.querySelector('#detail-original').textContent === '편집기 단축키 수정');
@@ -281,7 +281,7 @@ async function dropFiles(page, files) {
     const transfer = new DataTransfer();
     for (const file of input.files) transfer.items.add(file);
     input.remove();
-    const target = document.querySelector('#memo-input');
+    const target = document.querySelector('#memo-form .cm-content');
     const over = new DragEvent('dragover', { dataTransfer: transfer, bubbles: true, cancelable: true });
     target.dispatchEvent(over);
     const drop = new DragEvent('drop', { dataTransfer: transfer, bubbles: true, cancelable: true });

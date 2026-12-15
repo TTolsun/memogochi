@@ -1,3 +1,4 @@
+import { editorField } from './dom.js';
 import { MAX_DOCUMENT_BYTES } from '../documents.js';
 
 // Moving a block ending in a blank line to EOF clips its selected final
@@ -30,7 +31,7 @@ function lineEnd(text, at) {
 
 export function handleLineCommand(event, input) {
   if (event.defaultPrevented || event.isComposing || event.keyCode === 229 || event.shiftKey ||
-      input.readOnly || input.disabled || input !== document.activeElement) return false;
+      input.readOnly || input.disabled || input !== editorField()) return false;
   const duplicate = (event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === 'd';
   const move = event.altKey && !event.ctrlKey && !event.metaKey && ['ArrowUp', 'ArrowDown'].includes(event.key);
   if (!duplicate && !move) return false;
@@ -65,10 +66,15 @@ export function handleLineCommand(event, input) {
     replacement = value.slice(last + 1, to) + '\n' + block;
     shift = to - last;
   }
-  // One native edit keeps Ctrl+Z and the existing draft/input listeners working.
+  // Apply the complete block in one undoable edit.
   previous?.clear();
   input.setSelectionRange(from, to);
-  const applied = document.execCommand('insertText', false, replacement);
+  let applied;
+  if (input.closest('.code-surface')) {
+    input.setRangeText(replacement, from, to, 'end');
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    applied = true;
+  } else applied = document.execCommand('insertText', false, replacement);
   if (!applied) shift = 0;
   const after = end + shift + (applied && throughBlank ? 1 : 0);
   input.setSelectionRange(start + shift, after, selectionDirection);

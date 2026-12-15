@@ -2,9 +2,9 @@
 
 ## 구현 현황
 
-기본 편집기와 외부 파일 창에서 CodeMirror 6의 문서 상태, 변경 트랜잭션, 탭별 실행 취소와 Lezer 구문 분석을 사용한다. [빌드와 검증 절차](../tools/editor/README.md)에 따라 오프라인 번들을 재현할 수 있다. [입력과 표시](../extension/ui/code-editor.js)는 기존 한글 조합 및 초안 처리를 위해 브라우저 입력란과 별도 표시 레이어를 사용한다. CodeMirror의 EditorView는 사용하지 않는다.
+기본 편집기와 외부 파일 창에서 CodeMirror 6의 문서 상태, 변경 트랜잭션, 탭별 실행 취소와 Lezer 구문 분석을 사용한다. [빌드와 검증 절차](../tools/editor/README.md)에 따라 오프라인 번들을 재현할 수 있다. [입력과 표시](../extension/ui/code-editor.js)는 CodeMirror EditorView가 담당한다. 기존 폼 입력란에는 본문과 선택 영역을 동기화해 초안 복구와 저장 동작을 유지한다.
 
-[외부 파일 창](../extension/ui/external-editor.js)은 원본에 직접 저장한다. 외부 파일을 메모로 추가하거나 세션을 디스크에 기록하지 않는다. 파일당 4 MiB 한도와 혼합 줄바꿈 제한이 있다. 아래의 엔진 간 성능 비교, 대용량 범위 읽기, 다른 이름으로 저장 등은 후속 과제다.
+[외부 파일 창](../extension/ui/external-editor.js)은 원본에 직접 저장한다. 새 파일과 다른 이름으로 저장을 지원한다. 외부 파일은 메모에 추가하지 않으며, 사용자가 복구 사본을 켜면 경로와 권한을 제외한 편집 상태를 별도 IndexedDB에 평문으로 보관한다. 파일당 4 MiB 한도와 혼합 줄바꿈 제한이 있다. 아래의 엔진 간 성능 비교, 대용량 범위 읽기 등은 후속 과제다.
 
 ## 설계 기준
 
@@ -17,7 +17,7 @@
 | [ui/editor.js](../extension/ui/editor.js), [app.js](../extension/app.js) | 새 메모와 기존 메모가 각각 입력란 하나를 공유한다. 탭 순서와 초안, 선택 영역을 여러 곳에서 관리한다. | 탭 전환 뒤에도 문서별 실행 취소 기록과 선택 범위를 유지한다. 같은 문서의 두 화면은 본문을 공유한다. |
 | [draft-storage.js](../extension/draft-storage.js), [ui/draft-writer.js](../extension/ui/draft-writer.js) | 저장소 파일 기준으로 IndexedDB 세션을 찾고 Web Locks로 중복 복원을 막는다. 입력 후 200ms가 지나면 쓰기를 시작한다. | 저장소 없이 연 파일의 세션을 분리한다. 보관 성공 표시는 마지막 변경분의 쓰기가 끝난 시점에만 표시한다. |
 | [documents.js](../extension/documents.js), [native-fs.js](../extension/native-fs.js) | 폴더 스캔 시 지원 문서를 읽고 해시를 계산한다. 데스크톱의 `getFile()`은 크기 검사 전 파일 전체를 읽는다. | 먼저 크기를 조회하고 대용량 파일은 필요한 구간만 읽는다. 지원 확장자를 추가하기 전에 스캔과 열기를 분리한다. |
-| [desktop/native-fs.cjs](../desktop/native-fs.cjs) | 새 저장소용 `pickSave`는 선택한 파일을 즉시 비운다. | 일반 문서의 ‘다른 이름으로 저장’은 별도 경로로 구현한다. 저장 실패 시 기존 파일이 온전해야 한다. |
+| [desktop/native-fs.cjs](../desktop/native-fs.cjs) | 새 저장소용 `pickSave`는 선택한 파일을 즉시 비운다. | 일반 문서의 ‘다른 이름으로 저장’은 대상 파일을 비우지 않는 별도 경로를 사용한다. 저장 실패 시 기존 파일이 온전해야 한다. |
 
 ## 문서와 화면의 수명
 

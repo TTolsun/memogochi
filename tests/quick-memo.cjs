@@ -50,7 +50,7 @@ async function checkQuickMemo(session) {
     assert.equal(await report.inputValue(), 'aXbcd');
 
     const toolbar = await openFromWork(session, work, 'toolbar');
-    await toolbar.locator('#memo-input:focus').waitFor();
+    await toolbar.locator('.code-surface:has(#memo-input) .cm-content:focus').waitFor();
     assert.equal(await toolbar.locator('#memo-input').inputValue(), '메모장에서 이어 쓸 초안');
     assert.equal(await toolbar.locator('.archive-entry').count(), 1);
     await Promise.all([toolbar.waitForEvent('close'), toolbar.locator('#memo-return').click()]);

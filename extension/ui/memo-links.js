@@ -1,3 +1,4 @@
+import { editorField } from './dom.js';
 import { memoFormat, detectFormat } from '../documents.js';
 import { t } from '../language.js';
 import { markdown, markdownTitle, wikiPattern } from './markdown.js';
@@ -126,7 +127,7 @@ export function bindLinkSuggestions(input, list, getIndex) {
     if (list.scrollTop + list.clientHeight >= list.scrollHeight - 2) appendOptions();
   });
   function update() {
-    if (composing || input !== document.activeElement || input.selectionStart !== input.selectionEnd) return close();
+    if (composing || input !== editorField() || input.selectionStart !== input.selectionEnd) return close();
     const end = input.selectionStart;
     const query = /\[\[([^\[\]|\r\n]*)$/.exec(input.value.slice(0, end));
     if (!query) return close();

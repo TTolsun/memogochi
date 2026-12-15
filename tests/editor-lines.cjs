@@ -6,7 +6,7 @@ async function checkEditorLines() {
   try {
     const page = await session.tab(null, null);
     const memo = page.locator('#memo-input');
-    await page.locator('#memo-input:focus').waitFor();
+    await page.locator('.code-surface:has(#memo-input) .cm-content:focus').waitFor();
     const select = (start, end = start) => memo.evaluate((input, [a, b]) =>
       input.setSelectionRange(a, b, 'backward'), [start, end]);
     const range = () => memo.evaluate(input => [input.selectionStart, input.selectionEnd]);
@@ -58,12 +58,12 @@ async function checkEditorLines() {
 
     await memo.fill('저장');
     await memo.press('Control+s');
-    const edit = page.locator('#edit-input:focus');
-    await edit.waitFor();
-    await edit.press('Control+d');
+    const edit = page.locator('#edit-input');
+    await page.locator('.code-surface:has(#edit-input) .cm-content:focus').waitFor();
+    await page.keyboard.press('Control+d');
     assert.equal(await edit.inputValue(), '저장\n저장');
     assert.equal(await page.innerText('#save-state'), '수정 중');
-    await edit.press('Control+z');
+    await page.keyboard.press('Control+z');
     assert.equal(await edit.inputValue(), '저장');
     console.log('PASS  editor duplicates and moves lines, preserving selection, Korean input and undo');
   } finally {

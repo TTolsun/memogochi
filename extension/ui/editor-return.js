@@ -1,3 +1,4 @@
+import { editorField } from './dom.js';
 const EDITORS = '#memo-input, #edit-input, #reply-input, #reply-edit-input';
 
 function revealOffscreenEditor(editor) {
@@ -44,7 +45,7 @@ export function bindEditorReturn(getContext) {
   }
 
   function rememberBeforeBlur() {
-    const saved = snapshot(document.activeElement);
+    const saved = snapshot(editorField());
     if (!saved) return;
     beforeBlur = saved;
     setTimeout(() => {
@@ -60,14 +61,15 @@ export function bindEditorReturn(getContext) {
     if (event.key === 'Tab') rememberBeforeBlur();
   }, true);
   document.addEventListener('focusout', event => {
-    if (!event.target.matches?.(EDITORS)) return;
-    last = beforeBlur?.editor === event.target ? beforeBlur : snapshot(event.target);
+    const target = editorField(event.target);
+    if (!target.matches?.(EDITORS)) return;
+    last = beforeBlur?.editor === target ? beforeBlur : snapshot(target);
     beforeBlur = undefined;
   });
 
   function capture() {
     cancelScrollRestore?.();
-    captured = snapshot(document.activeElement) ?? last;
+    captured = snapshot(editorField()) ?? last;
     last = undefined;
   }
 
@@ -77,11 +79,11 @@ export function bindEditorReturn(getContext) {
     if (!saved || saved.context !== contextFor(saved.editor)) return false;
     const { editor, start, end, direction, scroll, x, y } = saved;
     editor.focus({ preventScroll: true });
-    if (document.activeElement !== editor) return false;
+    if (editorField() !== editor) return false;
     if (start !== null && end !== null) editor.setSelectionRange(start, end, direction);
 
     function restoreScroll() {
-      if (document.activeElement !== editor || contextFor(editor) !== saved.context) return;
+      if (editorField() !== editor || contextFor(editor) !== saved.context) return;
       for (const { box, left, top } of scroll) {
         if (box.isConnected) box.scrollTo({ left, top, behavior: 'instant' });
       }

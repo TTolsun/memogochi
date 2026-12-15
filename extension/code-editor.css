@@ -1,7 +1,4 @@
-/* Only the textarea receives focus, selection, pointer input and IME events. */
 .code-surface {
-  --digits: 3;
-  --rail: calc(var(--digits) * 1ch + 22px);
   --row: 26px;
   display: flex;
   position: relative;
@@ -14,74 +11,35 @@
   background: var(--surface);
   font: 15px/var(--row) Consolas, 'D2Coding', 'Malgun Gothic', monospace;
   font-variant-ligatures: none;
-  padding-left: var(--rail);
 }
 #desk .code-surface { flex: 1 0 210px; min-height: 210px; }
 #desk .code-surface:is([data-language="markdown"], [data-language="text"]) {
   font: 1rem/var(--row) var(--display);
 }
-.code-paint, .code-gutter {
-  pointer-events: none;
-  position: absolute;
-  top: 0;
-  user-select: none;
-}
-.code-gutter {
-  left: 0;
-  padding: 8px 10px 8px 0;
-  width: var(--rail);
-  color: #797d85;
-  font: 12px/var(--row) Consolas, monospace;
-  text-align: right;
-  background: var(--surface);
-  z-index: 1;
-}
-.code-surface::after {
-  content: '';
-  position: absolute;
-  inset: 0 auto 0 calc(var(--rail) - 1px);
-  border-left: 1px solid var(--line);
-  z-index: 2;
-}
-.code-paint { left: var(--rail); }
-.code-paint > div { min-height: var(--row); }
-#desk .code-surface textarea, #external-dialog .code-surface textarea, .code-paint {
-  margin: 0;
-  padding: 8px 12px;
-  font: inherit;
-  font-variant-ligatures: none;
-  letter-spacing: normal;
-  white-space: pre;
-  overflow-wrap: normal;
-  tab-size: 4;
-}
-#desk .code-surface.wrapped textarea, #external-dialog .code-surface.wrapped textarea, .wrapped .code-paint {
-  white-space: pre-wrap;
-  overflow-wrap: break-word;
-}
+/* Keep a form control for serialization and programmatic draft operations. */
 #desk .code-surface textarea, #external-dialog .code-surface textarea {
-  position: relative;
-  flex: 1;
-  min-width: 0;
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  pointer-events: none;
   width: 100%;
-  max-height: none;
-  field-sizing: fixed;
-  height: auto;
+  height: 100%;
   min-height: 0;
-  resize: none;
-  border: 0;
-  border-radius: 0;
+  padding: 0;
+  font: inherit;
+}
+.code-surface .cm-editor { width: 100%; min-width: 0; outline: none; }
+.code-surface .cm-editor .cm-scroller { font: inherit; scrollbar-width: thin; }
+.code-surface .cm-editor .cm-content { padding-block: 8px; caret-color: var(--ink); }
+.code-surface .cm-editor .cm-line { padding-inline: 12px; }
+.code-surface .cm-editor .cm-gutters {
+  color: #797d85;
   background: var(--surface);
-  color: var(--ink);
-  caret-color: var(--ink);
-  overflow: auto;
-  scrollbar-width: thin;
+  border-right: 1px solid var(--line);
+  font: 12px/var(--row) Consolas, monospace;
 }
-#desk .code-surface.painted textarea, #external-dialog .code-surface.painted textarea {
-  background: transparent;
-  color: transparent;
-}
-.code-surface textarea::selection { color: white; background: #2367ad; }
+.code-surface .cm-editor .cm-lineNumbers .cm-gutterElement { min-width: 4ch; padding-inline: 8px; }
+.code-surface .cm-editor .cm-placeholder { color: var(--muted); }
 .code-surface:focus-within { box-shadow: inset 0 -1px var(--tint); }
 #editor-language {
   border: 1px solid var(--line);
@@ -98,7 +56,3 @@
 .tok-comment, .tok-meta { color: #65737d; }
 .tok-propertyName, .tok-attributeName, .tok-definition, .tok-strong { color: #804e05; }
 .tok-invalid { text-decoration: wavy underline var(--danger); }
-@media (forced-colors: active) {
-  .code-paint { visibility: hidden; }
-  .code-surface textarea { color: CanvasText !important; }
-}

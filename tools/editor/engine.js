@@ -1,3 +1,4 @@
+import { StyleModule } from 'style-mod';
 import { cpp } from '@codemirror/lang-cpp';
 import { css } from '@codemirror/lang-css';
 import { html } from '@codemirror/lang-html';
@@ -12,7 +13,9 @@ import { yaml } from '@codemirror/lang-yaml';
 
 export { EditorState, EditorSelection, ChangeSet, Transaction, Compartment } from '@codemirror/state';
 export { history, undo, redo, isolateHistory } from '@codemirror/commands';
-export { ensureSyntaxTree, syntaxTree } from '@codemirror/language';
+export { EditorView, lineNumbers, placeholder, keymap } from '@codemirror/view';
+export { defaultKeymap, historyKeymap } from '@codemirror/commands';
+export { syntaxHighlighting, ensureSyntaxTree, syntaxTree } from '@codemirror/language';
 export { highlightTree, classHighlighter } from '@lezer/highlight';
 
 const languages = {
@@ -40,3 +43,17 @@ export const languageNames = Object.freeze(Object.fromEntries(
 export function languageSupport(id) {
   return Object.hasOwn(languages, id) ? languages[id][1]() : [];
 }
+
+// MV3 forbids inline style tags. Give style-mod a stylesheet host like a
+// shadow root so it uses constructed sheets for the document as well.
+const sheets = new WeakMap();
+const mount = StyleModule.mount;
+StyleModule.mount = (root, modules, options) => {
+  if (!root.head) return mount(root, modules, options);
+  if (!sheets.has(root)) sheets.set(root, {
+    ownerDocument: root,
+    get adoptedStyleSheets() { return root.adoptedStyleSheets; },
+    set adoptedStyleSheets(value) { root.adoptedStyleSheets = value; }
+  });
+  mount(sheets.get(root), modules, options);
+};

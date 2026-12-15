@@ -22,3 +22,7 @@ export function memoExcerpt(memo, limit) {
   const characters = Array.from(text.slice(0, 2 * limit + 2));
   return characters.length > limit ? characters.slice(0, limit).join('') + '…' : text;
 }
+
+export function editorField(node = document.activeElement) {
+  return node?.closest?.('.code-surface')?.querySelector('textarea') ?? node;
+}

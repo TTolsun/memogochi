@@ -1,3 +1,4 @@
+import { editorField } from './ui/dom.js';
 import { t, onLanguage, bindLanguage } from './language.js';
 // Installs the desktop app's native pickers before any module asks for a folder.
 import './native-fs.js';
@@ -611,7 +612,7 @@ bindTextForm('memo-form', 'memo-input', 'memo-save', 'home-status', async (text,
   creationIds.delete(key);
   if (!returnAfterSave && detailId === previousId && composeKey === key) {
     const input = element('memo-input');
-    const focus = document.activeElement;
+    const focus = editorField();
     const keepWriting = [input, element('memo-save'), document.body].includes(focus)
       && !document.querySelector('dialog[open]');
     // The new-memo tab becomes the saved memo's tab in the same place.
@@ -1389,7 +1390,7 @@ function restoreDraftSnapshot(snapshot) {
 
 function recordSelection(event) {
   const input = event.target;
-  if (!workspaceReady || input !== document.activeElement || !input.matches?.('textarea')) return;
+  if (!workspaceReady || input !== editorField() || !input.matches?.('textarea')) return;
   let key;
   if (input.id === 'memo-input') key = composeKey;
   if (input.id === 'reply-input' && detailId) key = 'reply-' + detailId;

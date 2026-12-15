@@ -26,11 +26,11 @@ async function checkWorkspace() {
     const first = '기획 회의\n회의실 4층\nA.B A.B AxB';
     const other = '다음 주에 다시 읽어 볼 문장';
     const tabs = page.locator('.memo-tab');
-    await page.locator('#memo-input:focus').waitFor();
+    await page.locator('.code-surface:has(#memo-input) .cm-content:focus').waitFor();
     await page.fill('#memo-input', first);
     await page.keyboard.press('Control+s');
     await saved(page, first);
-    await page.locator('#edit-input:focus').waitFor();
+    await page.locator('.code-surface:has(#edit-input) .cm-content:focus').waitFor();
     assert.equal(await fileText(page), first);
     // Returning to the old text while a save is pending is itself an edit.
     await page.evaluate(() => {
@@ -241,7 +241,7 @@ async function checkEditorTabs() {
     page.on('pageerror', error => errors.push(error.message));
     const compose = page.locator('#memo-input');
     const edit = page.locator('#edit-input');
-    await page.locator('#memo-input:focus').waitFor();
+    await page.locator('.code-surface:has(#memo-input) .cm-content:focus').waitFor();
     await compose.fill('첫 번째 새 메모');
     await page.keyboard.press('Control+n');
     assert.equal(await compose.inputValue(), '');
@@ -283,7 +283,7 @@ async function checkEditorTabs() {
     assert.equal(await page.innerText('#save-state'), '저장 완료');
     const strip = await page.locator('#memo-tabs').boundingBox();
     await page.mouse.dblclick(strip.x + strip.width - 4, strip.y + strip.height / 2);
-    await page.locator('#memo-input:focus').waitFor();
+    await page.locator('.code-surface:has(#memo-input) .cm-content:focus').waitFor();
     assert.equal(await page.locator('.memo-tab').count(), 2);
     assert.deepEqual(errors, []);
     assert.deepEqual(session.external, []);
