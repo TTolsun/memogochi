@@ -110,9 +110,18 @@ function toFilters(types) {
   })).filter(filter => filter.extensions.length);
 }
 
-async function renameOver(source, target) {
+async function renameOver(source, target, expected, mode) {
   // Antivirus and sync clients briefly hold files open on Windows, which makes rename fail.
   for (let attempt = 1; ; attempt++) {
+    // A competing writer may have changed the target during the retry delay.
+    if (expected || mode !== undefined) {
+      const current = await fs.promises.stat(target).catch(error => { if (error.code === 'ENOENT') return null; throw error; });
+      if (!current || (expected && (current.size !== expected.size || current.mtimeMs !== expected.mtimeMs))
+        || (mode !== undefined && (current.mode & 0o777) !== mode)) {
+        throw new Refusal('InvalidModificationError',
+          '다른 프로그램이 ' + path.basename(target) + ' 파일을 먼저 바꿨습니다. 화면을 새로 고친 뒤 다시 저장해 주세요.');
+      }
+    }
     try { return await fs.promises.rename(source, target); }
     catch (error) {
       if (!['EPERM', 'EACCES', 'EBUSY'].includes(error.code) || attempt >= RENAME_ATTEMPTS) throw error;
@@ -249,20 +258,16 @@ const operations = {
     // Keep execute and privacy bits on independently opened scripts and config files.
     const mode = process.platform !== 'win32' && editorFiles.get(window)?.has(key(target))
       ? (await fs.promises.stat(target)).mode & 0o777 : undefined;
-    const handle = await fs.promises.open(temporary, 'wx', mode);
+    if (mode !== undefined) await fs.promises.access(target, fs.constants.W_OK);
+    const handle = await fs.promises.open(temporary, 'wx', mode === undefined ? undefined : 0o600);
     try {
-      await handle.writeFile(bytes);
-      await handle.sync();
-    } finally { await handle.close(); }
-    try {
-      if (expected) {
-        const current = await fs.promises.stat(target).catch(error => { if (error.code === 'ENOENT') return null; throw error; });
-        if (!current || current.size !== expected.size || current.mtimeMs !== expected.mtimeMs) {
-          throw new Refusal('InvalidModificationError',
-            '다른 프로그램이 ' + path.basename(target) + ' 파일을 먼저 바꿨습니다. 화면을 새로 고친 뒤 다시 저장해 주세요.');
-        }
-      }
-      await renameOver(temporary, target);
+      try {
+        await handle.writeFile(bytes);
+        // open() applies the process umask. Restore the original bits exactly.
+        if (mode !== undefined) await handle.chmod(mode);
+        await handle.sync();
+      } finally { await handle.close(); }
+      await renameOver(temporary, target, expected, mode);
     } catch (error) {
       await fs.promises.rm(temporary, { force: true }).catch(() => {});
       throw error;

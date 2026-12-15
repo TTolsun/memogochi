@@ -74,6 +74,8 @@ async function checkShell(app, page) {
 }
 
 async function checkNetwork(app, page, external) {
+  // Isolate the navigation check from the beforeunload warning during draft recovery.
+  await page.waitForFunction(() => !document.querySelector('#draft-status').textContent.includes('보관 중'));
   const seen = [];
   const server = http.createServer((req, res) => {
     seen.push(req.url); res.writeHead(200, { 'Access-Control-Allow-Origin': '*' }); res.end('ok');
@@ -296,7 +298,8 @@ async function checkFileMode(temporary) {
   for (const folder of [saved, documents, elsewhere]) fs.mkdirSync(folder);
   const vault = path.join(saved, '메모고치.json');
   const independent = path.join(elsewhere, 'source.js');
-  fs.writeFileSync(independent, 'let n = 1;\r\n', { mode: 0o700 });
+  fs.writeFileSync(independent, 'let n = 1;\r\n');
+  if (process.platform !== 'win32') fs.chmodSync(independent, 0o775);
   fs.writeFileSync(path.join(documents, '계획.md'), '# 계획\n\n첫 계획\n');
   fs.writeFileSync(path.join(documents, '연결 안 함.md'), '이 파일은 고르지 않았습니다\n');
   fs.writeFileSync(path.join(elsewhere, '계획.md'), '# 다른 계획\n');
@@ -305,6 +308,14 @@ async function checkFileMode(temporary) {
   let { app, page, external } = await launch(profile);
   try {
     await page.locator('#create-vault-file').waitFor();
+    await stubDialog(app, independent);
+    await page.click('#start-external');
+    await page.locator('#external-dialog .tok-keyword').waitFor();
+    assert.equal(await page.inputValue('#external-input'), 'let n = 1;\n');
+    await page.click('#external-tabs button:last-child');
+    assert.equal(await page.isVisible('#storage-start'), true);
+    assert.deepEqual(fs.readdirSync(saved), []);
+    console.log('PASS  desktop edits standalone source files before choosing a vault');
     await app.evaluate(({ dialog }, vault) => {
       dialog.showSaveDialog = async () => ({ canceled: false, filePath: vault });
     }, vault);
@@ -330,7 +341,25 @@ async function checkFileMode(temporary) {
       await saveExternalFile(await readExternalFile(handle), 'let n = 2;\n');
     });
     assert.equal(fs.readFileSync(independent, 'utf8'), 'let n = 2;\r\n');
-    if (process.platform !== 'win32') assert.equal(fs.statSync(independent).mode & 0o777, 0o700);
+    if (process.platform !== 'win32') assert.equal(fs.statSync(independent).mode & 0o777, 0o775);
+    // Simulate Windows holding the file while another writer completes a save.
+    await app.evaluate((_, target) => {
+      const io = process.getBuiltinModule('fs').promises;
+      const rename = io.rename;
+      io.rename = async (from, to) => {
+        if (to !== target) return rename(from, to);
+        io.rename = rename;
+        await io.writeFile(target, 'changed during retry');
+        throw Object.assign(new Error('busy'), { code: 'EBUSY' });
+      };
+    }, fs.realpathSync.native(independent));
+    const conflict = await page.evaluate(async file => {
+      const { value } = await memogochiNative.read(file);
+      const result = await memogochiNative.write(file, new Uint8Array([65]), { size: value.size, mtimeMs: value.mtimeMs });
+      return result.error?.name;
+    }, independent);
+    assert.equal(conflict, 'InvalidModificationError');
+    assert.equal(fs.readFileSync(independent, 'utf8'), 'changed during retry');
     assert.deepEqual(fs.readFileSync(vault), initialVault);
     assert.ok(!fs.readFileSync(path.join(profile, 'grants.json'), 'utf8').includes('source.js'));
     console.log('PASS  external file edits leave vault and persistent grants untouched');
@@ -383,6 +412,50 @@ async function checkFileMode(temporary) {
   } finally { await app.close(); }
 }
 
+async function checkUnload(app, page, outside) {
+  await stubDialog(app, outside);
+  await page.click('#open-external');
+  await page.fill('#external-input', '외부 파일의 저장하지 않은 내용');
+  await page.click('#external-back');
+  // Chromium also reports a beforeunload event to Playwright. Electron answers
+  // it synchronously, so Playwright must not try to auto-accept it again.
+  const handledByElectron = () => {};
+  page.on('dialog', handledByElectron);
+  // Exercise the real Electron close/reload hooks without opening a system modal.
+  await app.evaluate(({ dialog }) => {
+    globalThis.warnings = [];
+    dialog.showMessageBoxSync = (_window, options) => {
+      globalThis.warnings.push(options);
+      return globalThis.warnings.length === 1 ? 0 : 1;
+    };
+  });
+  await app.evaluate(({ BrowserWindow }) => new Promise((resolve, reject) => {
+    const win = BrowserWindow.getAllWindows()[0];
+    const timeout = setTimeout(() => reject(new Error('Missing unload warning')), 8000);
+    win.webContents.once('will-prevent-unload', () => {
+      clearTimeout(timeout);
+      resolve();
+    });
+    win.close();
+  }));
+  await page.click('#open-external');
+  assert.equal(await page.inputValue('#external-input'), '외부 파일의 저장하지 않은 내용');
+  const loaded = page.waitForEvent('load');
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.reload());
+  await loaded;
+  page.off('dialog', handledByElectron);
+  await page.locator('.workspace:visible').waitFor();
+  const warnings = await app.evaluate(() => globalThis.warnings);
+  assert.equal(warnings.length, 2);
+  for (const warning of warnings) {
+    assert.deepEqual(warning.buttons, ['취소', '변경 사항 버리기']);
+    assert.equal(warning.defaultId, 0);
+    assert.equal(warning.cancelId, 0);
+  }
+  assert.equal(fs.readFileSync(outside, 'utf8'), '밖에 있는 파일');
+  console.log('PASS  desktop cancel close preserves external edits, discard permits reload without a disk write');
+}
+
 async function run() {
   const temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'memogochi-desktop-'));
   const profile = path.join(temporary, 'profile');
@@ -397,6 +470,7 @@ async function run() {
       await checkVaultAndSync(session.app, session.page, folder);
       await checkNativeSafety(session.page, folder, outside);
       await checkDiagrams(session.page);
+      await checkUnload(session.app, session.page, outside);
       assert.deepEqual(session.external, [], 'no request may leave the app');
     } finally { await session.app.close(); }
     await checkRestart(profile, folder);

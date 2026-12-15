@@ -4,7 +4,7 @@
 // memogochi://app origin so the same File System Access, Web Locks,
 // BroadcastChannel and IndexedDB code paths run as in the Chrome extension.
 
-const { app, BrowserWindow, Menu, protocol, session, shell } = require('electron');
+const { app, BrowserWindow, Menu, dialog, protocol, session, shell } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
 const nativeFs = require('./native-fs.cjs');
@@ -108,6 +108,21 @@ function openWindow() {
   });
   window.once('ready-to-show', () => window.show());
   const contents = window.webContents;
+  // Electron blocks a cancelled beforeunload without showing Chrome's prompt.
+  // Only an explicit discard overrides that veto, for both reload and close.
+  contents.on('will-prevent-unload', event => {
+    const korean = contents.getTitle() === '메모고치';
+    const choice = dialog.showMessageBoxSync(window, {
+      type: 'warning',
+      title: contents.getTitle(),
+      message: korean ? '저장하지 않은 변경 사항을 버리시겠습니까?' : 'Discard unsaved changes?',
+      detail: korean ? '계속하면 저장하지 않은 내용이 사라질 수 있습니다.' : 'If you continue, unsaved work may be lost.',
+      buttons: korean ? ['취소', '변경 사항 버리기'] : ['Cancel', 'Discard changes'],
+      defaultId: 0,
+      cancelId: 0
+    });
+    if (choice === 1) event.preventDefault();
+  });
   contents.setWindowOpenHandler(({ url }) => {
     if (isExternal(url)) shell.openExternal(url);
     return { action: 'deny' };
