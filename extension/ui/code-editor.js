@@ -47,6 +47,7 @@ export function bindCodeEditor(field, documents = new Map()) {
   let active;
   let pending;
   let frame;
+  let parseTimer;
   let composing = false;
   let compositionChanged = false;
   let wrapped = false;
@@ -80,7 +81,17 @@ export function bindCodeEditor(field, documents = new Map()) {
     }
     active.mode = mode;
     surface.dataset.language = id;
+    // Set wrapping before a tab restores scrollLeft. A wrapped previous
+    // document would otherwise clamp the new horizontal offset to zero.
+    updateLayout();
     schedule();
+  }
+
+  function updateLayout() {
+    const { state: { doc }, id } = active;
+    wrapped = (id === 'markdown' || id === 'text') && doc.lines <= 2000 && doc.length <= 100000;
+    surface.classList.toggle('wrapped', wrapped);
+    surface.style.setProperty('--digits', Math.max(3, String(doc.lines).length));
   }
 
   function apply(transaction) {
@@ -145,10 +156,12 @@ export function bindCodeEditor(field, documents = new Map()) {
       active.text = value;
     }
     pending = undefined;
+    updateLayout();
     schedule();
   });
 
   function schedule() {
+    clearTimeout(parseTimer);
     cancelAnimationFrame(frame);
     frame = requestAnimationFrame(render);
   }
@@ -165,19 +178,26 @@ export function bindCodeEditor(field, documents = new Map()) {
     if (!active || !field.clientWidth || active.text !== field.value) return;
     const { state, id } = active;
     const { doc } = state;
-    const wrap = (id === 'markdown' || id === 'text') && doc.lines <= 2000 && doc.length <= 100000;
-    wrapped = wrap;
-    surface.classList.toggle('wrapped', wrap);
-    surface.style.setProperty('--digits', Math.max(3, String(doc.lines).length));
     const height = parseFloat(getComputedStyle(field).lineHeight);
-    const first = wrap ? 1 : Math.max(1, Math.floor(field.scrollTop / height) - 3);
-    const last = wrap ? doc.lines : Math.min(doc.lines, first + Math.ceil(field.clientHeight / height) + 8);
+    const first = wrapped ? 1 : Math.max(1, Math.floor(field.scrollTop / height) - 3);
+    const last = wrapped ? doc.lines : Math.min(doc.lines, first + Math.ceil(field.clientHeight / height) + 8);
     if (first > last) return;
     const start = doc.line(first).from;
     const end = doc.line(last).to;
     const spans = [];
     if (id !== 'text' && end - start <= 100000) {
-      const tree = ensureSyntaxTree(state, end, 12) ?? syntaxTree(state);
+      const parsed = ensureSyntaxTree(state, end, 8);
+      const tree = parsed ?? syntaxTree(state);
+      if (!parsed) {
+        // After a jump far down a file, finish parsing in bounded chunks.
+        // A new edit, scroll or tab switch cancels this work.
+        function resume() {
+          if (active?.state !== state || !field.clientWidth) return;
+          if (ensureSyntaxTree(state, end, 8)) schedule();
+          else parseTimer = setTimeout(resume, 24);
+        }
+        parseTimer = setTimeout(resume, 24);
+      }
       highlightTree(tree, classHighlighter, (from, to, cls) => spans.push({ from, to, cls }), start, end);
     }
     const rows = document.createDocumentFragment();
@@ -209,7 +229,7 @@ export function bindCodeEditor(field, documents = new Map()) {
     paint.style.width = field.clientWidth + 'px';
     paint.replaceChildren(rows);
     gutter.replaceChildren(numbers);
-    if (wrap) {
+    if (wrapped) {
       const heights = Array.from(paint.children, row => row.offsetHeight);
       heights.forEach((size, i) => { gutter.children[i].style.height = size + 'px'; });
     }
@@ -221,12 +241,14 @@ export function bindCodeEditor(field, documents = new Map()) {
   new ResizeObserver(schedule).observe(field);
 
   function clear() {
+    clearTimeout(parseTimer);
     cancelAnimationFrame(frame);
     active = pending = undefined;
     composing = false;
     paint.replaceChildren();
     gutter.replaceChildren();
     surface.classList.remove('painted');
+    delete surface.dataset.language;
   }
   return {
     show, setLanguage, clear,

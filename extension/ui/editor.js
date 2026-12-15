@@ -289,14 +289,14 @@ export function bindEditor({ model, activate, activateNew, startNew, dropNew, di
       // Focus and restoring the selection can scroll the caret into view first.
       scrollFrame = requestAnimationFrame(() => {
         scrollFrame = undefined;
-        if (token === next && !previewing && input()) input().scrollTop = offset;
+        if (token === next && !previewing) input()?.scrollTo(...offset);
       });
     }
   }
 
   function rememberScroll() {
     const field = input();
-    if (token && field && !previewing && !scrollFrame) scrollOffsets.set(token, field.scrollTop);
+    if (token && field && !previewing && !scrollFrame) scrollOffsets.set(token, [field.scrollLeft, field.scrollTop]);
   }
 
   function select(item) {

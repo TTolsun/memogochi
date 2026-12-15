@@ -68,16 +68,29 @@ export function bindEditorPosition(button = element('cursor-position'), stats = 
   }
 
   button.addEventListener('click', open);
-  dialog.addEventListener('close', () => { ownsDialog = false; });
+  dialog.addEventListener('close', () => {
+    if (!ownsDialog || dialog.open) return;
+    ownsDialog = false;
+    number.value = '';
+    number.removeAttribute('max');
+    element('line-range').textContent = '';
+  });
   element('line-cancel').addEventListener('click', () => { if (ownsDialog) dialog.close(); });
   number.form.addEventListener('submit', event => {
     if (!ownsDialog) return;
     event.preventDefault();
     if (!doc || number.valueAsNumber > doc.lines) return dialog.close();
-    const offset = doc.line(number.valueAsNumber).from;
+    const row = doc.line(number.valueAsNumber);
     dialog.close();
     field.focus();
-    field.setSelectionRange(offset, offset);
+    field.setSelectionRange(row.from, row.from);
+    // Chromium can leave a programmatically placed caret off screen.
+    const surface = field.closest('.code-surface');
+    const height = parseFloat(getComputedStyle(field).lineHeight);
+    const top = surface.classList.contains('wrapped')
+      ? surface.querySelector('.code-paint').children[row.number - 1]?.offsetTop
+      : (row.number - 1) * height;
+    if (top !== undefined) field.scrollTo(0, Math.max(0, top - field.clientHeight / 3));
   });
 
   return { update, open, reset };

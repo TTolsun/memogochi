@@ -120,12 +120,13 @@ export function bindExternalEditor(ready) {
     for (const item of files) {
       const box = document.createElement('div');
       const name = document.createElement('button');
-      name.textContent = name.title = item.file.name;
+      name.textContent = item.label;
+      name.title = item.file.handle.nativePath ?? item.label;
       if (item === active) name.setAttribute('aria-current', 'page');
       name.addEventListener('click', () => select(item));
       const close = document.createElement('button');
       close.textContent = '×';
-      close.setAttribute('aria-label', t`${item.file.name} 탭 닫기`);
+      close.setAttribute('aria-label', t`${item.label} 탭 닫기`);
       close.addEventListener('click', () => closeTab(item));
       box.append(name, close);
       tabs.append(box);
@@ -189,7 +190,12 @@ export function bindExternalEditor(ready) {
           if (!found) {
             const file = await readExternalFile(handle);
             if (revision !== generation) return;
-            found = { file, text: file.text, key: crypto.randomUUID(), range: [0, 0], scroll: [0, 0] };
+            // Chrome only exposes the basename. Keep each label stable even
+            // when another tab with the same basename is later closed.
+            const labels = new Set([...files, ...newTabs].map(item => item.label));
+            let label = file.name;
+            for (let i = 2; labels.has(label); i++) label = '(' + i + ') ' + file.name;
+            found = { file, label, text: file.text, key: crypto.randomUUID(), range: [0, 0], scroll: [0, 0] };
             newTabs.push(found);
           }
           selected ??= found;
@@ -222,7 +228,7 @@ export function bindExternalEditor(ready) {
     try {
       tab.file = await saveExternalFile(tab.file, tab.text);
     } catch (reason) {
-      tab.error = tab.file.name + ' · ' + reason.message;
+      tab.error = tab.label + ' · ' + reason.message;
       if (dialog.open) error.textContent = tab.error;
     } finally {
       tab.saving = false;
@@ -234,7 +240,8 @@ export function bindExternalEditor(ready) {
     if (!tab || opening || tab.saving || confirm.open) return;
     const revision = generation;
     if (dirty(tab)) {
-      target.textContent = t`“${tab.file.name}”에 저장하지 않은 변경 사항이 있습니다.`;
+      const destination = tab.file.handle.nativePath ?? tab.label;
+      target.textContent = t`“${destination}”에 저장하지 않은 변경 사항이 있습니다.`;
       confirm.returnValue = '';
       confirm.showModal();
       const choice = await new Promise(resolve => confirm.addEventListener('close', () => resolve(confirm.returnValue), { once: true }));

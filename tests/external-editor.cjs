@@ -83,6 +83,32 @@ async function checkExternalEditor() {
     await page.locator('#external-dialog').waitFor({ state: 'hidden' });
     await page.locator('#memo-input:focus').waitFor();
     assert.equal(await memo.inputValue(), '원래 초안');
+    await page.evaluate(async () => {
+      const root = await navigator.storage.getDirectory();
+      const files = [];
+      for (const dir of ['left', 'right']) {
+        const folder = await root.getDirectoryHandle(dir, { create: true });
+        const handle = await folder.getFileHandle('settings.js', { create: true });
+        const writer = await handle.createWritable();
+        await writer.write('// ' + dir.repeat(300));
+        await writer.close();
+        files.push(handle);
+      }
+      window.showOpenFilePicker = async () => files;
+    });
+    await page.click('#open-external');
+    await field.waitFor();
+    assert.deepEqual(await page.locator('#external-tabs div button:first-child').allTextContents(),
+      ['settings.js', '(2) settings.js']);
+    await field.evaluate(node => { node.scrollLeft = 1000; });
+    await tabs.last().locator('button').first().click();
+    await page.selectOption('#external-language', 'markdown');
+    await field.fill('다른 설정');
+    await tabs.first().locator('button').first().click();
+    assert.equal(await field.evaluate(node => node.scrollLeft), 1000);
+    await tabs.last().locator('button').last().click();
+    assert.match(await page.innerText('#external-target'), /\(2\) settings\.js/);
+    await page.click('#external-discard');
     assert.deepEqual(errors, []);
     assert.deepEqual(session.external, []);
     console.log('PASS  independent external tabs, deduplication, find, save, discard and memo isolation');

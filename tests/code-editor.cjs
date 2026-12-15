@@ -53,6 +53,18 @@ async function checkCodeEditor() {
     assert.equal(await memo.inputValue(), '# 둘째 문서');
     await memo.press('Control+z');
     assert.equal(await memo.inputValue(), '');
+    await page.selectOption('#editor-language', 'javascript');
+    await page.locator('#memo-input:focus').waitFor();
+    await memo.evaluate(node => {
+      node.value = 'const value = 1;\n'.repeat(3000) + 'return value;';
+      node.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await memo.press('Control+g');
+    await page.fill('#line-number', '3001');
+    await page.press('#line-number', 'Enter');
+    await page.locator('#memo-form .code-gutter').getByText('3001', { exact: true }).waitFor();
+    await paint.locator('.tok-keyword').filter({ hasText: 'return' }).waitFor();
+    assert.ok(await page.locator('#memo-form .code-gutter > div').count() < 100);
     assert.deepEqual(errors, []);
     assert.deepEqual(session.external, []);
     console.log('PASS  CodeMirror syntax, logical lines, IME, per-tab undo/redo across first save');
