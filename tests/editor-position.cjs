@@ -41,8 +41,11 @@ async function checkEditorPosition() {
     await scroll('#memo-input', 320);
     await field.press('Control+Alt+m');
     await field.fill('새 글\n' + text);
-    await scroll('#memo-input', 670);
-    await field.press('Control+Alt+ArrowLeft');
+    // Switch before Chromium delivers the queued scroll event.
+    await field.evaluate(node => {
+      node.scrollTop = 670;
+      document.querySelector('.memo-tab button').click();
+    });
     await checkScroll('#memo-input', 320);
     await field.press('Control+s');
     await page.locator('#edit-input:focus').waitFor();

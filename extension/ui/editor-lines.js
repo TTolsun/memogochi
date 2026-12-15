@@ -19,8 +19,10 @@ export function handleLineCommand(event, input) {
 
   const { value, selectionStart: start, selectionEnd: end, selectionDirection } = input;
   const first = lineStart(value, start);
-  // A selection ending at column one excludes that line.
-  const last = lineEnd(value, end > start ? end - 1 : end);
+  // Column one usually excludes the next line. At EOF there is no further
+  // delimiter to select, so a move through EOF includes the final empty line.
+  const throughBlank = move && end > start && end === value.length && value.endsWith('\n');
+  const last = lineEnd(value, end > start && !throughBlank ? end - 1 : end);
   const block = value.slice(first, last);
   let from, to, replacement, shift;
   if (duplicate) {
@@ -45,7 +47,9 @@ export function handleLineCommand(event, input) {
   }
   // One native edit keeps Ctrl+Z and the existing draft/input listeners working.
   input.setSelectionRange(from, to);
-  if (!document.execCommand('insertText', false, replacement)) shift = 0;
-  input.setSelectionRange(start + shift, end + shift, selectionDirection);
+  const applied = document.execCommand('insertText', false, replacement);
+  if (!applied) shift = 0;
+  const after = end + shift + (applied && throughBlank ? 1 : 0);
+  input.setSelectionRange(start + shift, after, selectionDirection);
   return true;
 }
