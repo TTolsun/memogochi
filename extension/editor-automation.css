@@ -1,0 +1,14 @@
+.editor-automation {
+  width: 6.5em;
+  min-height: 32px;
+  padding: 3px 5px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: .82rem;
+  cursor: pointer;
+}
+.editor-automation[data-recording="true"] { color: var(--danger); border-color: currentColor; }
+#desk.is-reading .editor-automation { display: none; }
