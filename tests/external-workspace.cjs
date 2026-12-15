@@ -1,0 +1,77 @@
+const assert = require('node:assert/strict');
+const { launch } = require('./browser.cjs');
+
+async function checkExternalWorkspace() {
+  const session = await launch('');
+  try {
+    const page = await session.tab(null, null);
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.stack));
+    page.on('dialog', dialog => dialog.accept());
+    await page.click('#external-create');
+    const field = page.locator('#external-input');
+    await page.evaluate(async () => {
+      const root = await navigator.storage.getDirectory();
+      window.testTarget = await root.getFileHandle('copy.js', { create: true });
+      window.showSaveFilePicker = async () => window.testTarget;
+    });
+    await field.fill('const n = 1;');
+    await page.click('#external-save');
+    await page.locator('#external-tabs [aria-current]', { hasText: 'copy.js' }).waitFor();
+    assert.equal(await page.evaluate(async () => (await window.testTarget.getFile()).text()), 'const n = 1;');
+    await field.fill('const n = 2;');
+    await page.evaluate(async () => {
+      const writer = await window.testTarget.createWritable();
+      await writer.write('const n = 3;');
+      await writer.close();
+      window.dispatchEvent(new Event('focus'));
+    });
+    await page.waitForFunction(() => document.querySelector('#external-status').textContent.includes('원본이'));
+    assert.equal(await field.inputValue(), 'const n = 2;');
+    await page.click('#external-save-as');
+    await page.locator('#external-error:not(:empty)').waitFor();
+    assert.equal(await page.evaluate(async () => (await window.testTarget.getFile()).text()), 'const n = 3;');
+    await page.click('#external-reload');
+    await page.waitForFunction(() => document.querySelector('#external-input').value === 'const n = 3;');
+    await page.evaluate(async () => {
+      const root = await navigator.storage.getDirectory();
+      window.copy = await root.getFileHandle('renamed.js', { create: true });
+      window.showSaveFilePicker = async () => window.copy;
+    });
+    await field.fill('const n = 4;');
+    await page.keyboard.press('Control+Shift+s');
+    await page.locator('#external-tabs [aria-current]', { hasText: 'renamed.js' }).waitFor();
+    assert.equal(await page.evaluate(async () => (await window.testTarget.getFile()).text()), 'const n = 3;');
+    assert.equal(await page.evaluate(async () => (await window.copy.getFile()).text()), 'const n = 4;');
+    await page.keyboard.press('Control+n');
+    await page.waitForFunction(() => document.querySelectorAll('#external-tabs > div').length === 2);
+    await field.fill('복구 대상');
+    await page.click('#external-recover');
+    await page.locator('#external-recover[aria-pressed=true]').waitFor();
+    await page.click('#external-back');
+    await page.evaluate(() => new Promise((resolve, reject) => {
+      const req = indexedDB.open('memogochi-external-session');
+      req.onsuccess = () => {
+        const read = req.result.transaction('session').objectStore('session').get(1);
+        read.onsuccess = () => read.result?.tabs[1]?.text === '복구 대상' && !read.result.tabs[0].handle
+          ? resolve() : reject(new Error('Unexpected snapshot'));
+      };
+    }));
+    await page.close();
+    const next = await session.tab(null, null);
+    next.on('dialog', dialog => dialog.accept());
+    await next.click('#open-external');
+    await next.locator('#external-dialog[open]').waitFor();
+    assert.equal(await next.inputValue('#external-input'), '복구 대상');
+    assert.equal(await next.locator('#external-tabs [data-dirty]').count(), 2);
+    await next.click('#external-recover');
+    await next.locator('#external-recover[aria-pressed=false]').waitFor();
+    assert.deepEqual(session.external, []);
+    assert.deepEqual(errors, []);
+    console.log('PASS  standalone new files, Save As, external changes and opt-in recovery');
+  } finally {
+    await session.context.close();
+  }
+}
+
+module.exports = { checkExternalWorkspace };

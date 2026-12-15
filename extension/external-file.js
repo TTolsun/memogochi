@@ -15,7 +15,39 @@ function isVault(text) {
 }
 
 function conflict() {
-  return new DocumentConflictError(t('파일을 열 때와 내용이 달라졌습니다. 작성본을 복사한 후 파일을 다시 열어 주세요.'));
+  return new DocumentConflictError(t('파일을 열 때와 내용이 달라졌습니다. 다른 이름으로 저장해 주세요.'));
+}
+
+export function blankFile(name, { encoding = 'utf-8', bom = false, ending = '\n' } = {}) {
+  return {
+    name, text: '', encoding: encodingLabels[encoding],
+    eol: ending === '\r\n' ? 'CRLF' : ending === '\r' ? 'CR' : 'LF',
+    original: { encoding, bom, ending }
+  };
+}
+
+export async function saveFileAs(file, text, tabs, valid) {
+  // A picker may create an empty file. Reject unrepresentable input first.
+  const body = await prepareBody(text.replace(/\r\n?|\n/g, file.original.ending), file.original);
+  if (!valid()) throw new DOMException('', 'AbortError');
+  const handle = await window.showSaveFilePicker({ suggestedName: file.name, id: 'external-editor' });
+  if (file.handle && await handle.isSameEntry(file.handle)) {
+    if (!valid()) throw new DOMException('', 'AbortError');
+    return text === file.text ? file : commit(file, text, body);
+  }
+  for (const other of tabs) {
+    if (other.file.handle && await handle.isSameEntry(other.file.handle)) {
+      throw new Error(t('다른 탭에서 이미 연 파일입니다.'));
+    }
+  }
+  // Read the target before writing, rejecting vaults, backups and binary files.
+  // Preserve the source encoding, using the destination only as the write guard.
+  const target = await readExternalFile(handle);
+  if (!valid()) throw new DOMException('', 'AbortError');
+  const { hash, time } = target.original;
+  return commit({
+    ...file, name: handle.name, handle, original: { ...file.original, hash, time }
+  }, text, body);
 }
 
 // External tabs never call the memo store, register document bindings or persist handles.
@@ -44,9 +76,14 @@ export async function readExternalFile(handle) {
 
 export async function saveExternalFile(file, text) {
   if (text === file.text) return file;
-  const { original, handle } = file;
+  const { original } = file;
   const raw = text.replace(/\r\n?|\n/g, original.ending);
   const body = await prepareBody(raw, original);
+  return commit(file, text, body);
+}
+
+async function commit(file, text, body) {
+  const { original, handle } = file;
   try {
     await writeDocument(handle, body.bytes, original);
     // A successful close may be followed immediately by another writer. Never

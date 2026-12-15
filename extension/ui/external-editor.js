@@ -1,13 +1,14 @@
 import { t, onLanguage } from '../language.js';
-import { readExternalFile, saveExternalFile } from '../external-file.js';
+import { blankFile, readExternalFile, saveExternalFile, saveFileAs } from '../external-file.js';
+import { createRecovery } from '../external-session.js';
 import { element } from './dom.js';
 import { bindCodeEditor, languageNames } from './code-editor.js';
 import { bindEditorFind } from './editor-find.js';
 import { handleLineCommand } from './editor-lines.js';
 import { bindEditorPosition } from './editor-position.js';
 
-// File contents, handles and undo stacks belong to this window, never to a memo
-// or its draft writer. Returning to the memo workspace does not close the files.
+// Handles and history belong to this window. Opt-in recovery stores only
+// detached copies, separate from the memo workspace and its draft writer.
 export function bindExternalEditor(ready) {
   function add(parent, tag, name) {
     const node = document.createElement(tag);
@@ -18,11 +19,19 @@ export function bindExternalEditor(ready) {
 
   const launch = element('open-external');
   const start = element('start-external');
+  const create = add(launch.parentNode, 'button', 'create');
+  launch.after(create);
+  const startNew = add(start.parentNode, 'button', 'start-new');
+  startNew.className = start.className;
+  start.after(startNew);
   const dialog = add(document.body, 'dialog', 'dialog');
   dialog.setAttribute('aria-labelledby', 'external-title');
   const tools = add(dialog, 'div', 'tools');
   const title = add(tools, 'h2', 'title');
+  const newButton = add(tools, 'button', 'new');
   const open = add(tools, 'button', 'open');
+  const reload = add(tools, 'button', 'reload');
+  const recover = add(tools, 'button', 'recover');
   const search = add(tools, 'button', 'open-find');
   search.setAttribute('aria-expanded', 'false');
   const back = add(tools, 'button', 'back');
@@ -34,7 +43,9 @@ export function bindExternalEditor(ready) {
   const field = add(dialog, 'textarea', 'input');
   field.spellcheck = false;
   const engine = bindCodeEditor(field);
-  const finder = bindEditorFind(() => active ? field : null, 'external-');
+  const finder = bindEditorFind(() => active ? field : null, 'external-', () => files.map(tab => ({
+    label: tab.label, text: tab.text, activate: () => select(tab)
+  })));
   const error = add(dialog, 'div', 'error');
   error.setAttribute('role', 'alert');
   const footer = add(dialog, 'div', 'footer');
@@ -45,6 +56,7 @@ export function bindExternalEditor(ready) {
   const position = bindEditorPosition(cursor, null);
   const format = add(footer, 'span', 'format');
   const language = add(footer, 'select', 'language');
+  const saveAs = add(footer, 'button', 'save-as');
   const saveButton = add(footer, 'button', 'save');
   const confirm = add(document.body, 'dialog', 'confirm');
   const question = add(confirm, 'h2', 'question');
@@ -61,15 +73,41 @@ export function bindExternalEditor(ready) {
   keep.value = 'save';
 
   const files = [];
-  const dirty = tab => tab.text !== tab.file.text;
+  const dirty = tab => tab.recovered || tab.text !== tab.file.text;
   let active;
   let opening = false;
   let generation = 0;
   let returnTo;
+  let numbering = 0;
+  let choosing = false;
+  const recovery = createRecovery(() => {
+    error.textContent = t('복구 사본을 관리할 수 없습니다. 다른 창의 복구 설정과 저장 공간을 확인하세요.');
+  });
+
+  function restore(snapshot) {
+    if (snapshot?.tabs.length) {
+      for (const tab of snapshot.tabs) {
+        tab.label = uniqueLabel(tab.label);
+        files.push(tab);
+      }
+      active ??= snapshot.selected ?? snapshot.tabs[0];
+      if (dialog.open) select(active);
+      else update();
+    }
+    recover.setAttribute('aria-pressed', String(recovery.enabled));
+  }
+
+  const initial = recovery.claim(true).then(restore);
 
   onLanguage(() => {
     title.textContent = t('외부 파일');
     open.textContent = t('파일 열기');
+    create.textContent = startNew.textContent = newButton.textContent = t('새 파일');
+    reload.textContent = t('다시 읽기');
+    recover.textContent = t('복구 사본');
+    recover.title = t('이 기기에 외부 파일의 복구 사본을 보관합니다.');
+    saveAs.textContent = t('다른 이름으로 저장');
+    saveAs.title = saveAs.textContent + ' (Ctrl+Shift+S)';
     back.textContent = t('메모로 돌아가기');
     search.textContent = t('찾기 및 바꾸기');
     field.setAttribute('aria-label', t('파일 본문'));
@@ -93,10 +131,16 @@ export function bindExternalEditor(ready) {
     const modified = files.some(dirty);
     launch.toggleAttribute('data-dirty', modified);
     start.toggleAttribute('data-dirty', modified);
+    reload.disabled = !active?.file.handle || active.saving || opening || choosing;
+    saveAs.disabled = !active || active.saving || opening || choosing;
+    open.disabled = newButton.disabled = opening || choosing;
     if (!dialog.open || !active) return;
-    saveButton.disabled = active.saving || !dirty(active);
+    saveButton.disabled = active.saving || choosing || (!dirty(active) && Boolean(active.file.handle));
+    saveButton.textContent = active.file.handle ? t('원본에 저장') : t('저장');
     status.textContent = active.saving ? t('저장 중…') : dirty(active) ? t('수정 중')
-      : t('원본 파일을 직접 편집합니다. 저장하지 않은 변경은 이 창에서만 유지됩니다.');
+      : active.file.handle ? t('원본에 저장') : t('새 파일');
+    if (active.recovered) status.textContent = t('복구한 사본입니다. 다른 이름으로 저장하세요.');
+    else if (active.changed) status.textContent = t('원본이 바뀌었거나 접근할 수 없습니다. 다시 읽거나 다른 이름으로 저장하세요.');
     format.textContent = active.file.encoding + ' · ' + active.file.eol;
     for (const [index, tab] of files.entries()) {
       tabs.children[index]?.toggleAttribute('data-dirty', dirty(tab));
@@ -121,7 +165,7 @@ export function bindExternalEditor(ready) {
       const box = document.createElement('div');
       const name = document.createElement('button');
       name.textContent = item.label;
-      name.title = item.file.handle.nativePath ?? item.label;
+      name.title = item.file.handle?.nativePath ?? item.label;
       if (item === active) name.setAttribute('aria-current', 'page');
       name.addEventListener('click', () => select(item));
       const close = document.createElement('button');
@@ -142,11 +186,14 @@ export function bindExternalEditor(ready) {
     field.focus({ preventScroll: true });
     field.scrollTo(...tab.scroll);
     update();
+    recovery.save(files, active);
+    checkDisk();
   }
 
   function hide() {
     generation++;
     remember();
+    recovery.save(files, active, true);
     dialog.close();
     finder.close();
     engine.clear();
@@ -170,10 +217,26 @@ export function bindExternalEditor(ready) {
     status.textContent = format.textContent = '';
   }
 
+  function uniqueLabel(name, pending = [], except) {
+    const labels = new Set([...files, ...pending].filter(item => item !== except).map(item => item.label));
+    let label = name;
+    for (let i = 2; labels.has(label); i++) label = '(' + i + ') ' + name;
+    return label;
+  }
+
+  function newTab() {
+    if (!ready() || opening || choosing) return;
+    const label = uniqueLabel(t('새 파일') + ' ' + (++numbering) + '.txt');
+    const tab = { file: blankFile(label), label, text: '', key: crypto.randomUUID(), range: [0, 0], scroll: [0, 0] };
+    files.push(tab);
+    select(tab);
+  }
+
   async function pick() {
-    if (!ready() || opening) return;
+    if (!ready() || opening || choosing) return;
     const revision = generation;
     opening = true;
+    update();
     const failures = [];
     const newTabs = [];
     let selected;
@@ -184,7 +247,7 @@ export function bindExternalEditor(ready) {
         try {
           let found;
           for (const tab of [...files, ...newTabs]) {
-            if (await handle.isSameEntry(tab.file.handle)) { found = tab; break; }
+            if (tab.file.handle && await handle.isSameEntry(tab.file.handle)) { found = tab; break; }
           }
           if (revision !== generation) return;
           if (!found) {
@@ -192,9 +255,7 @@ export function bindExternalEditor(ready) {
             if (revision !== generation) return;
             // Chrome only exposes the basename. Keep each label stable even
             // when another tab with the same basename is later closed.
-            const labels = new Set([...files, ...newTabs].map(item => item.label));
-            let label = file.name;
-            for (let i = 2; labels.has(label); i++) label = '(' + i + ') ' + file.name;
+            const label = uniqueLabel(file.name, newTabs);
             found = { file, label, text: file.text, key: crypto.randomUUID(), range: [0, 0], scroll: [0, 0] };
             newTabs.push(found);
           }
@@ -207,6 +268,7 @@ export function bindExternalEditor(ready) {
       if (reason.name !== 'AbortError') failures.push(t('파일을 열 수 없습니다.'));
     } finally {
       opening = false;
+      update();
     }
     if (revision !== generation || !ready()) return;
     files.push(...newTabs);
@@ -219,18 +281,31 @@ export function bindExternalEditor(ready) {
     }
   }
 
-  async function save(tab) {
-    if (!tab || tab.saving || !dirty(tab)) return;
+  async function save(tab, as = false) {
+    if (!tab || tab.saving || choosing || opening) return;
+    as ||= !tab.file.handle;
+    if (!as && !dirty(tab)) return;
+    const revision = generation;
+    if (as) choosing = true;
     tab.saving = true;
     tab.error = '';
     error.textContent = '';
     update();
     try {
-      tab.file = await saveExternalFile(tab.file, tab.text);
+      tab.file = as ? await saveFileAs(tab.file, tab.text, files, () => revision === generation)
+        : await saveExternalFile(tab.file, tab.text);
+      tab.recovered = tab.changed = false;
+      if (as) {
+        tab.label = uniqueLabel(tab.file.name, [], tab);
+        if (dialog.open && active) select(active);
+      }
+      recovery.save(files, active, true);
     } catch (reason) {
+      if (reason.name === 'AbortError') return;
       tab.error = tab.label + ' · ' + reason.message;
       if (dialog.open) error.textContent = tab.error;
     } finally {
+      if (as) choosing = false;
       tab.saving = false;
       update();
     }
@@ -240,7 +315,7 @@ export function bindExternalEditor(ready) {
     if (!tab || opening || tab.saving || confirm.open) return;
     const revision = generation;
     if (dirty(tab)) {
-      const destination = tab.file.handle.nativePath ?? tab.label;
+      const destination = tab.file.handle?.nativePath ?? tab.label;
       target.textContent = t`“${destination}”에 저장하지 않은 변경 사항이 있습니다.`;
       confirm.returnValue = '';
       confirm.showModal();
@@ -261,31 +336,101 @@ export function bindExternalEditor(ready) {
       hide();
       status.textContent = format.textContent = '';
     }
+    recovery.save(files, active, true);
     update();
   }
 
-  function resume() {
+  async function resume(fresh = false) {
+    const revision = generation;
+    await initial;
+    if (revision !== generation || !ready()) return;
     if (!dialog.open) {
       back.textContent = element('storage-start').hidden ? t('메모로 돌아가기') : t('시작 화면으로');
-      const node = document.querySelector('#desk textarea:focus')
-        ?? [...document.querySelectorAll('#memo-input, #edit-input')].find(node => node.getClientRects().length);
+      const node = document.querySelector('#desk .code-surface:focus-within textarea')
+        ?? [...document.querySelectorAll('#memo-input, #edit-input')].find(node => node.parentElement.getClientRects().length);
       returnTo = node && {
         node, range: [node.selectionStart, node.selectionEnd, node.selectionDirection],
         scroll: [node.scrollLeft, node.scrollTop]
       };
     }
-    if (active && !dialog.open) select(active);
+    if (fresh) newTab();
+    else if (active && !dialog.open) select(active);
     else pick();
   }
 
-  launch.addEventListener('click', resume);
-  start.addEventListener('click', resume);
+  // Never discard edits automatically, even when a change arrives while the
+  // reader is waiting for IO. Recheck the captured tab and text on completion.
+  async function checkDisk(replace = false) {
+    const tab = active;
+    if (!dialog.open || !tab?.file.handle || tab.saving || choosing || opening) return;
+    if (replace && dirty(tab) && !window.confirm(t('작성 중인 내용을 버리고 원본을 다시 읽을까요?'))) return;
+    const { file, text } = tab;
+    const revision = generation;
+    const valid = () => revision === generation && active === tab && file === tab.file && !tab.saving;
+    try {
+      const disk = await readExternalFile(file.handle);
+      if (!valid()) return;
+      tab.changed = disk.original.hash !== file.original.hash || disk.original.time !== file.original.time;
+      if (replace && text === tab.text) {
+        engine.forget(tab.key);
+        Object.assign(tab, { file: disk, text: disk.text, changed: false, error: '' });
+        select(tab);
+      }
+    } catch (reason) {
+      if (!valid()) return;
+      tab.changed = true;
+      if (replace) error.textContent = reason.message;
+    }
+    update();
+  }
+
+  reload.addEventListener('click', () => checkDisk(true));
+  window.addEventListener('focus', () => checkDisk());
+  recover.addEventListener('click', async () => {
+    recover.disabled = true;
+    try {
+      if (recovery.enabled) {
+        if (!window.confirm(t('이 기기에 저장한 외부 파일 복구 사본을 모두 지울까요?'))) return;
+        await recovery.disable();
+      } else {
+        if (!window.confirm(t('열린 외부 파일의 이름과 내용을 이 기기에 암호화 없이 보관할까요? 다음에 외부 파일 창을 열면 사본으로 복구합니다.'))) return;
+        remember();
+        restore(await recovery.claim(false));
+        recovery.save(files, active, true);
+      }
+      recover.setAttribute('aria-pressed', String(recovery.enabled));
+    } finally {
+      recover.disabled = false;
+    }
+  });
+  function checkpoint() {
+    if (!dialog.open || !recovery.enabled) return;
+    remember();
+    recovery.save(files, active, true);
+  }
+  window.addEventListener('pagehide', checkpoint);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) checkpoint();
+  });
+  field.addEventListener('selectionchange', () => {
+    if (!dialog.open || !recovery.enabled) return;
+    remember();
+    recovery.save(files, active);
+  });
+  launch.addEventListener('click', () => resume());
+  start.addEventListener('click', () => resume());
+  create.addEventListener('click', () => resume(true));
+  startNew.addEventListener('click', () => resume(true));
+  newButton.addEventListener('click', newTab);
+  saveAs.addEventListener('click', () => save(active, true));
   open.addEventListener('click', pick);
   back.addEventListener('click', hide);
   saveButton.addEventListener('click', () => save(active));
   language.addEventListener('change', () => engine.setLanguage(language.value));
   field.addEventListener('input', () => {
     active.text = field.value;
+    remember();
+    recovery.save(files, active);
     position.update(field, active.text, engine.doc);
     finder.refresh();
     update();
@@ -298,16 +443,17 @@ export function bindExternalEditor(ready) {
   document.addEventListener('keydown', event => {
     if (!ready() || event.defaultPrevented || event.isComposing || event.keyCode === 229 ||
         document.querySelector('dialog[open]:not(#external-dialog), #pet-popover:not([hidden])')) return;
-    if (dialog.open && event.target === field && handleLineCommand(event, field)) return;
+    if (dialog.open && field.parentElement.contains(event.target) && handleLineCommand(event, field)) return;
     if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
     const key = event.key.toLowerCase();
-    if (event.shiftKey && key !== 'tab') return;
+    if (event.shiftKey && !['tab', 's'].includes(key)) return;
+    if (dialog.open && key === 'n') { event.preventDefault(); newTab(); return; }
     if (key === 'o' && !event.shiftKey) { event.preventDefault(); resume(); return; }
     if (!dialog.open || !active || !['w', 's', 'tab', 'f', 'h', 'g'].includes(key)) return;
     event.preventDefault();
     if (key === 'w') closeTab(active);
     else if (key === 'g') position.open();
-    else if (key === 's') save(active);
+    else if (key === 's') save(active, event.shiftKey);
     else if (key === 'tab') select(files[(files.indexOf(active) + (event.shiftKey ? -1 : 1) + files.length) % files.length]);
     else finder.open(key === 'h');
   });

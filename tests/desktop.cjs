@@ -316,6 +316,22 @@ async function checkFileMode(temporary) {
     assert.equal(await page.isVisible('#storage-start'), true);
     assert.deepEqual(fs.readdirSync(saved), []);
     console.log('PASS  desktop edits standalone source files before choosing a vault');
+    const copy = path.join(elsewhere, 'standalone.txt');
+    fs.writeFileSync(copy, 'before');
+    await app.evaluate(({ dialog }, filePath) => {
+      dialog.showSaveDialog = async () => ({ canceled: false, filePath });
+    }, copy);
+    await page.click('#external-start-new');
+    await page.fill('#external-input', 'new contents');
+    await page.evaluate(async () => {
+      const handle = await showSaveFilePicker({ id: 'external-editor' });
+      if (await (await handle.getFile()).text() !== 'before') throw new Error('Picker truncated the target');
+    });
+    await page.click('#external-save-as');
+    await page.locator('#external-tabs [aria-current]', { hasText: 'standalone.txt' }).waitFor();
+    assert.equal(fs.readFileSync(copy, 'utf8'), 'new contents');
+    await page.click('#external-tabs button:last-child');
+    console.log('PASS  desktop Save As leaves the target intact until commit');
     await app.evaluate(({ dialog }, vault) => {
       dialog.showSaveDialog = async () => ({ canceled: false, filePath: vault });
     }, vault);

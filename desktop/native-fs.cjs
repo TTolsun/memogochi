@@ -156,12 +156,27 @@ const operations = {
     return picked;
   },
 
-  async pickSave(window, { suggestedName, types } = {}) {
+  async pickSave(window, { suggestedName, types, external = false } = {}) {
+    const properties = ['createDirectory', 'showOverwriteConfirmation'];
+    if (external && process.platform === 'win32') properties.push('dontAddToRecent');
     const result = await dialog.showSaveDialog(window, {
       defaultPath: suggestedName ? path.join(app.getPath('documents'), path.basename(String(suggestedName))) : undefined,
-      filters: toFilters(types), properties: ['createDirectory', 'showOverwriteConfirmation']
+      filters: toFilters(types), properties
     });
     if (result.canceled || !result.filePath) return null;
+    if (external) {
+      // Never truncate a destination before the editor checks it. Create only
+      // a missing file, so subsequent writes use the usual conflict checks.
+      const target = result.filePath;
+      await fs.promises.writeFile(target, '', { flag: 'wx', mode: 0o600 }).catch(error => {
+        if (error.code !== 'EEXIST') throw error;
+      });
+      const real = await fs.promises.realpath(target);
+      if (window.isDestroyed()) return null;
+      if (!editorFiles.has(window)) editorFiles.set(window, new Set());
+      editorFiles.get(window).add(key(real));
+      return { path: real, name: path.basename(real) };
+    }
     // Like Chrome's save picker, the chosen file starts empty; the app treats it as a new vault.
     await fs.promises.writeFile(result.filePath, '');
     const real = await grant(result.filePath, 'file');

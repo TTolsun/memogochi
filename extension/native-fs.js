@@ -195,10 +195,16 @@ if (bridge) {
     }
     return handles;
   };
-  window.showSaveFilePicker = async ({ suggestedName, types } = {}) => {
-    const picked = await call('pickSave', { suggestedName, types });
+  window.showSaveFilePicker = async ({ suggestedName, types, id } = {}) => {
+    const external = id === 'external-editor';
+    const picked = await call('pickSave', { suggestedName, types, external });
     if (!picked) throw cancelled();
-    return handleFrom(picked, 'file');
+    const handle = handleFrom(picked, 'file');
+    if (external) {
+      const { MAX_DOCUMENT_BYTES } = await import('./documents.js');
+      externalFiles.set(handle, { limit: MAX_DOCUMENT_BYTES });
+    }
+    return handle;
   };
   // Dropped files carry their path in the desktop app; dropping one grants access to that file.
   DataTransferItem.prototype.getAsFileSystemHandle = async function () {
