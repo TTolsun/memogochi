@@ -31,6 +31,11 @@ async function checkExternalWorkspace() {
     await page.click('#external-save-as');
     await page.locator('#external-error:not(:empty)').waitFor();
     assert.equal(await page.evaluate(async () => (await window.testTarget.getFile()).text()), 'const n = 3;');
+    // Returning to the original text does not make an externally changed file safe.
+    await field.fill('const n = 1;');
+    await page.click('#external-save-as');
+    await page.locator('#external-save-as:enabled').waitFor();
+    assert.match(await page.innerText('#external-error'), /달라졌습니다/);
     await page.click('#external-reload');
     await page.waitForFunction(() => document.querySelector('#external-input').value === 'const n = 3;');
     await page.evaluate(async () => {

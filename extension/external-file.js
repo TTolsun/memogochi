@@ -33,7 +33,10 @@ export async function saveFileAs(file, text, tabs, valid) {
   const handle = await window.showSaveFilePicker({ suggestedName: file.name, id: 'external-editor' });
   if (file.handle && await handle.isSameEntry(file.handle)) {
     if (!valid()) throw new DOMException('', 'AbortError');
-    return text === file.text ? file : commit(file, text, body);
+    if (text !== file.text) return commit(file, text, body);
+    const { original } = await readExternalFile(handle);
+    if (original.hash !== file.original.hash || original.time !== file.original.time) throw conflict();
+    return file;
   }
   for (const other of tabs) {
     if (other.file.handle && await handle.isSameEntry(other.file.handle)) {
