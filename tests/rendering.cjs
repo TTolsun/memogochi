@@ -307,24 +307,31 @@ async function checkRendering(session) {
     assert.equal(await diskFile(fileName), plantumlClass);
     // Bare diagrams are blocks inside Markdown, including when the first
     // paragraph is itself a diagram. Literal fenced examples stay code.
+    const gantt = [
+      'gantt', '    title 출시 일정', '    dateFormat YYYY-MM-DD', '    section 개발',
+      '    기획 :plan, 2026-12-16, 2d', '    구현 :dev, after plan, 3d',
+      '    section 검증', '    테스트 :after dev, 2d'
+    ].join('\n');
+    const mixedLabels = [diagramLabels[0], diagramLabels[2], diagramLabels[1], ['출시 일정', '기획', '구현', '테스트']];
     const mixed = [
-      '하이!', '', flowchart, '', '**중간 설명**', plantumlSequence,
-      '끝 문장', '', fence('text', flowchart), '', mermaidSequence, '', '마지막 문장'
+      '하이!', flowchart, '**중간 설명**', plantumlSequence,
+      '끝 문장', '', fence('text', flowchart), '', mermaidSequence, '마지막 문장',
+      gantt, '테스트가 끝나면 배포합니다.'
     ].join('\n');
     await page.locator('#edit-memo').click();
     await editor.fill(mixed);
     await page.locator('#edit-save').click();
-    await assertDiagrams(page, [diagramLabels[0], diagramLabels[2], diagramLabels[1]]);
+    await assertDiagrams(page, mixedLabels);
     assert.equal(await preview.locator('strong').innerText(), '중간 설명');
     assert.equal(await preview.locator('pre code').innerText(), flowchart + '\n');
     assert.deepEqual(await preview.locator(':scope > p').allTextContents(),
-      ['하이!', '중간 설명', '끝 문장', '마지막 문장']);
+      ['하이!', '중간 설명', '끝 문장', '마지막 문장', '테스트가 끝나면 배포합니다.']);
     assert.equal(await diskFile(fileName), mixed);
     assert.equal(await raw.textContent(), mixed);
     const blocks = await page.evaluate(async ({ flowchart, plantumlSequence }) => {
       const { detectFormat } = await import('./documents.js');
       const { markdown } = await import('./ui/markdown.js');
-      return [flowchart + '\n\n설명', plantumlSequence + '\n설명',
+      return [flowchart + '\n설명', plantumlSequence + '\n설명',
         plantumlSequence + '\n' + plantumlSequence, '설명\n@startuml\n열린 블록',
         '하이!\r\n\r\n' + flowchart.replaceAll('\n', '\r\n')].map(source => [
         detectFormat(source), ...markdown.parse(source, {}).filter(t => t.type === 'fence').map(t => t.info)
@@ -334,6 +341,21 @@ async function checkRendering(session) {
       ['markdown', 'plantuml', 'plantuml'], ['markdown'], ['markdown', 'mermaid']]);
     console.log('PASS  Markdown prose, bare Mermaid and PlantUML blocks, fenced code and exact source');
 
+    const lines = await page.evaluate(async () => {
+      const { markdown } = await import('./ui/markdown.js');
+      return [
+        'flowchart TD\nA --> B\nB -- 예 --> C\nC[완료]\n하이!',
+        'sequenceDiagram\nparticipant A\nA->>B: 도착\n끝',
+        'graph LR\n  A --> B\n\n  B --> C\n설명입니다.',
+        'flowchart TD\n  A --> B\n하이\n두 번째 줄'
+      ].map(source => markdown.parse(source, {}).filter(t => t.content).map(t => t.content));
+    });
+    assert.deepEqual(lines, [
+      ['flowchart TD\nA --> B\nB -- 예 --> C\nC[완료]', '하이!'],
+      ['sequenceDiagram\nparticipant A\nA->>B: 도착', '끝'],
+      ['graph LR\n  A --> B\n\n  B --> C', '설명입니다.'],
+      ['flowchart TD\n  A --> B', '하이\n두 번째 줄']
+    ]);
     const detected = await page.evaluate(async () => {
       const {detectFormat} = await import('./documents.js');
       return ['graph 공부하기\n내일 다시', 'timeline', 'timeline\n  2031 : 개점', '@startuml\nA -> B', '%% 메모\ngraph LR\n  A --> B']
@@ -366,7 +388,7 @@ async function checkRendering(session) {
     await replyInput.fill(mermaidSequence);
     await replyInput.press('Enter');
     await assertDiagrams(page, [diagramLabels[1]], '#detail-replies');
-    await assertDiagrams(page, [diagramLabels[0], diagramLabels[2], diagramLabels[1]]);
+    await assertDiagrams(page, mixedLabels);
     await replyInput.fill('그냥 한 줄 답장');
     await replyInput.press('Enter');
     const plainReply = replyArticle('그냥 한 줄 답장');

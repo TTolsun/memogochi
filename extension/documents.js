@@ -34,6 +34,26 @@ const mermaidHeader = new RegExp('^(?:(?:graph|flowchart)\\s+(?:TB|TD|BT|RL|LR)\
   + '|gitGraph|mindmap|timeline|kanban|C4(?:Context|Container|Component|Dynamic|Deployment)'
   + '|(?:sankey|xychart|block|packet|architecture)-beta)\\s*)$');
 
+// At the margin a word can be either a node or prose. Prefer prose for
+// ambiguous lines. Indentation and explicit fences retain free-form labels.
+function continuesMermaid(header, line) {
+  if (/^(?:%%|end\s*;?$|title\s|accTitle\s*:|accDescr\s*[:{]|direction\s|style\s|classDef\s|class\s|[}\]])/.test(line)) return true;
+  if (/^(?:graph|flowchart)\s/.test(header)) {
+    return /^(?:subgraph\s|linkStyle\s|click\s|[A-Z]\d*;?$|[\w.-]+;$)/.test(line)
+      || /^[\p{L}\p{N}_.-]+\s*(?:[\[({>]|@\{|:::)/u.test(line)
+      || /\S\s*(?:--|==|-\.-|~~~|~~>)/.test(line);
+  }
+  if (header === 'sequenceDiagram') {
+    return /^(?:(?:create |destroy )?(?:participant|actor)|box|activate|deactivate|note|loop|alt|else|opt|par|and|critical|option|break|rect|autonumber|links?|properties)\b/i.test(line)
+      || /^[^:-]*-[^:]*:/.test(line);
+  }
+  if (/^(?:classDiagram|stateDiagram|erDiagram)/.test(header)) {
+    return /^(?:state|note|namespace|hide|scale|callback|click)\b|^end note$|--|\.\.|[:{}()]|^[+#~-]/i.test(line);
+  }
+  if (header === 'gitGraph') return /^(?:commit|branch|checkout|switch|merge|cherry-pick|reset)\b/.test(line);
+  return /^(?:section|dateFormat|axisFormat|tickInterval|excludes|includes|todayMarker|weekday|weekend|columns|[xy]-axis|bar|line|group|service|junction)\s|[:(){},]|--/.test(line);
+}
+
 // File naming, preview and link indexing must agree on where a diagram ends.
 // The caller supplies lines so the Markdown block rule never splits the entire
 // document again for every paragraph.
@@ -51,17 +71,16 @@ export function diagramBlock(start, limit, lineAt) {
   }
   if (!mermaidHeader.test(header)) return;
 
-  // Mermaid has no closing marker. A blank line starts a new paragraph,
-  // except when the diagram clearly continues (indented body or another edge).
+  // Mermaid has no closing marker. A new line alone can resume Markdown.
+  const indent = lineAt(start).search(/\S/);
   let end = start + 1;
   let body = false;
   for (let i = end; i < limit; i++) {
     const raw = lineAt(i);
     const line = raw.trim();
     if (!line) continue;
-    if (/^(?:@start[a-z]+\b|\x60{3,}|~{3,}|#{1,6}\s)/i.test(line) || mermaidHeader.test(line)) break;
-    if (i > end && !/^\s/.test(raw) && !/^(?:%%|subgraph\b|end$|classDef\s|linkStyle\s)/.test(line)
-        && !/^\S.*?(?:-->|---|==>|-\.->|->>|-\))\s*\S/.test(line)) break;
+    if (/^(?:@start[a-z]+\b|\x60{3,}|~{3,}|#{1,6}\s|-{3,}$)/i.test(line) || mermaidHeader.test(line)) break;
+    if ((body || i > end) && raw.search(/\S/) <= indent && !continuesMermaid(header, line)) break;
     if (!line.startsWith('%%')) body = true;
     end = i + 1;
   }
