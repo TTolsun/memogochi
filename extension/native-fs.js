@@ -16,6 +16,7 @@ const caseless = bridge?.platform === 'win32' || bridge?.platform === 'darwin';
 // What this window last read of each file. A write sends it so the desktop app can refuse to
 // replace a file another program changed in between.
 const lastRead = new Map();
+const externalFiles = new WeakMap();
 
 function comparable(path) {
   return caseless ? path.toLowerCase() : path;
@@ -80,8 +81,11 @@ class NativeWritable {
     this.#closed = true;
     const bytes = new Uint8Array(await new Blob(this.#chunks).arrayBuffer());
     const path = this.#handle.nativePath;
-    const stats = await call('write', path, bytes, lastRead.get(comparable(path)) ?? null);
-    lastRead.set(comparable(path), { size: stats.size, mtimeMs: stats.mtimeMs });
+    const external = externalFiles.get(this.#handle);
+    const expected = external ? external.expected : lastRead.get(comparable(path));
+    const stats = await call('write', path, bytes, expected ?? null);
+    if (external) external.expected = stats;
+    else lastRead.set(comparable(path), { size: stats.size, mtimeMs: stats.mtimeMs });
   }
 
   async abort() {
@@ -94,8 +98,10 @@ export class NativeFileHandle extends NativeHandle {
   constructor(path, name) { super('file', path, name); }
 
   async getFile() {
-    const { bytes, size, mtimeMs } = await call('read', this.nativePath);
-    lastRead.set(comparable(this.nativePath), { size, mtimeMs });
+    const external = externalFiles.get(this);
+    const { bytes, size, mtimeMs } = await call('read', this.nativePath, external?.limit);
+    if (external) external.expected = { size, mtimeMs };
+    else lastRead.set(comparable(this.nativePath), { size, mtimeMs });
     return new File([bytes], this.name, { lastModified: Math.floor(mtimeMs) });
   }
 
@@ -178,10 +184,16 @@ if (bridge) {
     if (!picked) throw cancelled();
     return handleFrom(picked, 'directory');
   };
-  window.showOpenFilePicker = async ({ multiple = false, types } = {}) => {
-    const picked = await call('pickFiles', { multiple, types });
+  window.showOpenFilePicker = async ({ multiple = false, types, id } = {}) => {
+    const external = id === 'external-editor';
+    const picked = await call('pickFiles', { multiple, types, external });
     if (!picked.length) throw cancelled();
-    return picked.map(file => handleFrom(file, 'file'));
+    const handles = picked.map(file => handleFrom(file, 'file'));
+    if (external) {
+      const { MAX_DOCUMENT_BYTES } = await import('./documents.js');
+      for (const handle of handles) externalFiles.set(handle, { limit: MAX_DOCUMENT_BYTES });
+    }
+    return handles;
   };
   window.showSaveFilePicker = async ({ suggestedName, types } = {}) => {
     const picked = await call('pickSave', { suggestedName, types });

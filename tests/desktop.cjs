@@ -295,6 +295,8 @@ async function checkFileMode(temporary) {
   const elsewhere = path.join(temporary, '다른 곳');
   for (const folder of [saved, documents, elsewhere]) fs.mkdirSync(folder);
   const vault = path.join(saved, '메모고치.json');
+  const independent = path.join(elsewhere, 'source.js');
+  fs.writeFileSync(independent, 'let n = 1;\r\n', { mode: 0o700 });
   fs.writeFileSync(path.join(documents, '계획.md'), '# 계획\n\n첫 계획\n');
   fs.writeFileSync(path.join(documents, '연결 안 함.md'), '이 파일은 고르지 않았습니다\n');
   fs.writeFileSync(path.join(elsewhere, '계획.md'), '# 다른 계획\n');
@@ -317,6 +319,21 @@ async function checkFileMode(temporary) {
     assert.deepEqual(fs.readdirSync(saved), ['메모고치.json']);
     assert.match(fs.readFileSync(vault, 'utf8'), /저장 파일 안의 메모/);
     console.log('PASS  desktop file mode creates the vault file from the save dialog and keeps memos inside it');
+
+    await app.evaluate(({ dialog }, file) => {
+      dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [file] });
+    }, independent);
+    const initialVault = fs.readFileSync(vault);
+    await page.evaluate(async () => {
+      const [handle] = await showOpenFilePicker({ id: 'external-editor', multiple: true });
+      const { readExternalFile, saveExternalFile } = await import('./external-file.js');
+      await saveExternalFile(await readExternalFile(handle), 'let n = 2;\n');
+    });
+    assert.equal(fs.readFileSync(independent, 'utf8'), 'let n = 2;\r\n');
+    if (process.platform !== 'win32') assert.equal(fs.statSync(independent).mode & 0o777, 0o700);
+    assert.deepEqual(fs.readFileSync(vault), initialVault);
+    assert.ok(!fs.readFileSync(path.join(profile, 'grants.json'), 'utf8').includes('source.js'));
+    console.log('PASS  external file edits leave vault and persistent grants untouched');
 
     await app.evaluate(({ dialog }, files) => {
       dialog.showOpenDialog = async () => ({ canceled: false, filePaths: files });
@@ -359,6 +376,7 @@ async function checkFileMode(temporary) {
     await page.locator('.workspace:visible').waitFor();
     await page.waitForFunction(async () => (await (await import('./vault.js')).transact()).memos.length === 4);
     const reopened = await memos(page);
+    assert.equal(await page.evaluate(async file => (await memogochiNative.query(file)).value, independent), 'denied');
     assert.equal(reopened.find(memo => memo.documentPath === '계획 (2).md').text, '# 다른 계획\n');
     assert.equal(reopened.find(memo => memo.documentPath === '끌어온 메모.md').text, '제자리에서 고친 메모\n');
     console.log('PASS  restart reopens the file mode vault and its linked files without asking again');

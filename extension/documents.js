@@ -118,7 +118,7 @@ export function encodeCp949(text) {
 }
 
 // Returns the decoded file, or { reason } when the file is not a readable text document.
-async function examine(handle, cached, limit = MAX_DOCUMENT_BYTES) {
+export async function examine(handle, cached, limit = MAX_DOCUMENT_BYTES) {
   const file = await handle.getFile();
   if (file.size > limit) return { reason: 'size' };
   if (cached?.bytes.length === file.size && cached.time === file.lastModified) return { ...cached, handle };
@@ -358,9 +358,9 @@ export async function openDocuments(directory, payload, force = true, revision) 
   return { bindings, linked, handles, changed: JSON.stringify(bindings) !== JSON.stringify(original ?? {}) };
 }
 
-async function prepareBody(text, before) {
+export async function prepareBody(text, before) {
   if (text.includes('\0')) throw new DocumentWriteError(t('널 문자는 파일에 저장할 수 없습니다.'));
-  if (before?.text.includes('\r\n') && !before.text.replaceAll('\r\n', '').includes('\n')) {
+  if (before?.text?.includes('\r\n') && !before.text.replaceAll('\r\n', '').includes('\n')) {
     text = text.replace(/\r?\n/g, '\r\n');
   }
   let bytes;
@@ -376,7 +376,7 @@ async function prepareBody(text, before) {
   return { hash: await digest(bytes), text, bytes };
 }
 
-async function writeDocument(handle, bytes, before) {
+export async function writeDocument(handle, bytes, before) {
   let writer;
   try {
     try { writer = await handle.createWritable({ mode: 'exclusive' }); }

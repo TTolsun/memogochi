@@ -16,6 +16,8 @@ const caseless = process.platform === 'win32' || process.platform === 'darwin';
 
 let grants;
 let grantsFile;
+// Independent file access belongs to the picking window, never grants.json.
+const editorFiles = new WeakMap();
 
 function key(target) {
   const resolved = path.resolve(target);
@@ -69,10 +71,11 @@ function inside(root, target) {
   return relative === '' || (!relative.startsWith('..') && !path.isAbsolute(relative));
 }
 
-async function allowed(target) {
+async function allowed(target, window) {
   if (typeof target !== 'string' || !path.isAbsolute(target)) return false;
   const real = await realTarget(target).catch(() => null);
   if (!real) return false;
+  if (editorFiles.get(window)?.has(key(real))) return true;
   return loadGrants().some(entry => entry.kind === 'directory' ? inside(entry.path, real) : key(entry.path) === key(real));
 }
 
@@ -91,8 +94,8 @@ function domName(error) {
   }
 }
 
-async function guard(target) {
-  if (!await allowed(target)) throw new Refusal('NotAllowedError', '이 위치에 접근할 권한이 없습니다. 폴더를 다시 선택해 주세요.');
+async function guard(target, window) {
+  if (!await allowed(target, window)) throw new Refusal('NotAllowedError', '이 위치에 접근할 권한이 없습니다. 폴더를 다시 선택해 주세요.');
 }
 
 function describe(stats) {
@@ -126,14 +129,19 @@ const operations = {
     return { path: real, name: path.basename(real) || real };
   },
 
-  async pickFiles(window, { multiple = false, types } = {}) {
+  async pickFiles(window, { multiple = false, types, external = false } = {}) {
     const properties = ['openFile'];
     if (multiple) properties.push('multiSelections');
+    if (external && process.platform === 'win32') properties.push('dontAddToRecent');
     const result = await dialog.showOpenDialog(window, { properties, filters: toFilters(types) });
     if (result.canceled) return [];
     const picked = [];
     for (const file of result.filePaths) {
-      const real = await grant(file, 'file');
+      const real = external ? await fs.promises.realpath(file) : await grant(file, 'file');
+      if (external && !window.isDestroyed()) {
+        if (!editorFiles.has(window)) editorFiles.set(window, new Set());
+        editorFiles.get(window).add(key(real));
+      }
       picked.push({ path: real, name: path.basename(real) });
     }
     return picked;
@@ -161,20 +169,25 @@ const operations = {
   },
 
   async query(window, target) {
-    return await allowed(target) ? 'granted' : 'denied';
+    return await allowed(target, window) ? 'granted' : 'denied';
   },
 
   async stat(window, target) {
-    await guard(target);
+    await guard(target, window);
     return describe(await fs.promises.stat(target));
   },
 
-  async read(window, target) {
-    await guard(target);
+  async read(window, target, limit = Infinity) {
+    await guard(target, window);
+    if (Number.isFinite(limit) && !(await fs.promises.stat(target)).isFile()) {
+      throw new Refusal('TypeMismatchError', '일반 파일이 아닙니다.');
+    }
     const handle = await fs.promises.open(target, 'r');
     try {
       const stats = await handle.stat();
       if (stats.isDirectory()) throw Object.assign(new Error(target), { code: 'EISDIR' });
+      if (!stats.isFile()) throw new Refusal('TypeMismatchError', '일반 파일이 아닙니다.');
+      if (stats.size > limit) throw new Refusal('QuotaExceededError', '파일 크기 제한을 초과했습니다.');
       const bytes = await handle.readFile();
       return { ...describe(stats), bytes };
     } finally { await handle.close(); }
@@ -227,13 +240,16 @@ const operations = {
   // `expected` is the size and time this window last read; if another program wrote the file
   // since, the write is refused instead of silently discarding that program's change.
   async write(window, target, bytes, expected) {
-    await guard(target);
+    await guard(target, window);
     // Write through symlinks: renaming over the link itself would replace it with a plain file.
     target = await realTarget(target);
     if (!(bytes instanceof Uint8Array)) throw new Refusal('TypeMismatchError', '저장할 내용이 올바르지 않습니다.');
     const directory = path.dirname(target);
     const temporary = path.join(directory, '.' + path.basename(target) + '.' + crypto.randomUUID().slice(0, 8) + '.memogochi-tmp');
-    const handle = await fs.promises.open(temporary, 'wx');
+    // Keep execute and privacy bits on independently opened scripts and config files.
+    const mode = process.platform !== 'win32' && editorFiles.get(window)?.has(key(target))
+      ? (await fs.promises.stat(target)).mode & 0o777 : undefined;
+    const handle = await fs.promises.open(temporary, 'wx', mode);
     try {
       await handle.writeFile(bytes);
       await handle.sync();
