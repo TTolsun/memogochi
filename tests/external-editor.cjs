@@ -33,9 +33,15 @@ async function checkExternalEditor() {
     await memo.press('Control+o');
     await field.waitFor();
     assert.equal(await tabs.count(), 2);
+    assert.equal(await page.locator('#memo-tabs [aria-current]').count(), 1);
+    assert.equal(await page.locator('#open-external, #external-create, dialog[open]').count(), 0);
+    await page.keyboard.press('Control+Alt+ArrowLeft');
+    assert.equal(await memo.inputValue(), '원래 초안');
+    assert.equal(await page.isVisible('#desk-body'), true);
+    await page.keyboard.press('Control+Alt+ArrowRight');
     assert.equal(await field.inputValue(), 'const a = 1;\n');
-    await page.locator('#external-dialog .cm-content .tok-keyword').waitFor();
-    await page.locator('#external-dialog .cm-lineNumbers > .cm-gutterElement:not([style*="visibility: hidden"])').first().waitFor();
+    await page.locator('#external-workspace .cm-content .tok-keyword').waitFor();
+    await page.locator('#external-workspace .cm-lineNumbers > .cm-gutterElement:not([style*="visibility: hidden"])').first().waitFor();
     assert.match(await page.innerText('#external-format'), /UTF-8.*CRLF/);
     await field.press('Control+g');
     await page.fill('#line-number', '2');
@@ -45,7 +51,7 @@ async function checkExternalEditor() {
     await field.evaluate(node => node.setSelectionRange(6, 7));
     await tabs.last().locator('button').first().click();
     assert.equal(await field.inputValue(), '{"a":1}');
-    await page.click('#external-open');
+    await page.keyboard.press('Control+o');
     await page.waitForFunction(() => document.querySelector('#external-input').value === 'const a = 2;\n');
     assert.equal(await tabs.count(), 2);
     assert.deepEqual(await field.evaluate(node => [node.selectionStart, node.selectionEnd]), [6, 7]);
@@ -60,12 +66,12 @@ async function checkExternalEditor() {
     assert.equal(await field.inputValue(), 'const a = 3;\n');
     await page.keyboard.press('Escape');
     assert.equal(await read(), 'const a = 1;\r\n');
-    await page.click('#external-back');
+    await page.click('#memo-tabs > [data-token] button:first-child');
     assert.equal(await memo.inputValue(), '원래 초안');
     assert.equal(await page.locator('.archive-entry').count(), 0);
     assert.deepEqual(await memo.evaluate(node => [node.selectionStart, node.selectionEnd]), [1, 3]);
     assert.equal(await page.evaluate(() => !window.dispatchEvent(new Event('beforeunload', { cancelable: true }))), true);
-    await page.click('#open-external');
+    await page.click('#external-tabs > div:first-child button:first-child');
     assert.equal(await field.inputValue(), 'const a = 3;\n');
     await field.press('Control+s');
     await page.waitForFunction(() => !document.querySelector('#external-tabs [data-dirty]'));
@@ -80,7 +86,7 @@ async function checkExternalEditor() {
     assert.equal(await read(), 'const a = 3;\r\n');
     assert.equal(await field.inputValue(), '{"a":1}');
     await tabs.first().locator('button').last().click();
-    await page.locator('#external-dialog').waitFor({ state: 'hidden' });
+    await page.locator('#external-workspace').waitFor({ state: 'hidden' });
     await page.locator('.code-surface:has(#memo-input) .cm-content:focus').waitFor();
     assert.equal(await memo.inputValue(), '원래 초안');
     await page.evaluate(async () => {
@@ -96,7 +102,7 @@ async function checkExternalEditor() {
       }
       window.showOpenFilePicker = async () => files;
     });
-    await page.click('#open-external');
+    await page.keyboard.press('Control+o');
     await field.waitFor();
     assert.deepEqual(await page.locator('#external-tabs div button:first-child').allTextContents(),
       ['settings.js', '(2) settings.js']);

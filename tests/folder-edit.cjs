@@ -44,13 +44,13 @@ async function checkFolderEdit() {
     await preview('test.js');
     assert.ok(await memo.isHidden());
     await edit.click();
-    await page.locator('#external-dialog .cm-content:focus').waitFor();
+    await page.locator('#external-workspace .cm-content:focus').waitFor();
     assert.equal(await page.inputValue('#external-input'), 'const a = 1;\n');
     await page.keyboard.press('Control+End');
     await page.keyboard.insertText('// 수정');
     await page.keyboard.press('Control+s');
     await page.waitForFunction(async () => await readSource() === 'const a = 1;\r\n// 수정');
-    await page.click('#external-back');
+    await page.click('#memo-tabs > [data-token] button:first-child');
     // A deleted memo's old binding suppresses automatic reimport. The file
     // must still have an independent edit route without reviving that memo.
     await page.evaluate(async () => {
@@ -65,7 +65,7 @@ async function checkFolderEdit() {
     await preview('memo.md');
     assert.ok(await memo.isHidden());
     await edit.click();
-    await page.locator('#external-dialog .cm-content:focus').waitFor();
+    await page.locator('#external-workspace .cm-content:focus').waitFor();
     await page.keyboard.press('Control+End');
     await page.keyboard.insertText(' updated');
     await page.click('#external-save');

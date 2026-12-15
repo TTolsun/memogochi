@@ -68,8 +68,8 @@ async function checkEditorAutomation() {
     page.on('pageerror', error => errors.push(error.message));
     await page.locator('#memo-form .cm-content:focus').waitFor();
     await exercise(page, false);
-    await page.click('#external-create');
-    await page.locator('#external-dialog .cm-content:focus').waitFor();
+    await require('./file-tab.cjs').openTestFile(page);
+    await page.locator('#external-workspace .cm-content:focus').waitFor();
     await exercise(page, true);
     assert.deepEqual(errors, []);
     assert.deepEqual(session.external, []);

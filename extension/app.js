@@ -357,6 +357,9 @@ function renderStorageLabels() {
     ? t('.txt, .md 파일을 고르거나 이 화면에 끌어다 놓으면 그 파일을 그대로 메모로 엽니다. 수정하면 원래 파일에 저장합니다.')
     : t('.txt, .md 파일을 고르거나 이 화면에 끌어다 놓으면 저장 폴더로 복사해 메모로 엽니다.');
   if (desk) {
+    element('file-import-hint').textContent = linking
+      ? t('선택한 파일을 메모로 연결합니다. 끌어 놓은 파일은 탭에서 직접 편집합니다.')
+      : t('선택한 파일을 저장 폴더에 복사합니다. 끌어 놓은 파일은 탭에서 직접 편집합니다.');
     element('file-import').title = element('file-import-hint').textContent;
     element('capture-drop').textContent = t('파일이나 문장을 여기에 놓으세요');
     element('copy-memo').textContent = t('본문 복사');
@@ -641,7 +644,7 @@ function textSaveError(error) {
 function newMemo(text, date) {
   validateNewMemo(text);
   const now = Date.now();
-  return { id: crypto.randomUUID(), text, documentFormat: detectFormat(text), createdOn: date, createdAt: now, updatedAt: now, replies: [] };
+  return { id: crypto.randomUUID(), text, documentFormat: desk ? 'markdown' : detectFormat(text), createdOn: date, createdAt: now, updatedAt: now, replies: [] };
 }
 
 function validateNewMemo(text) {
@@ -1147,7 +1150,7 @@ element('import-files').addEventListener('click', () => importFiles(async () => 
 // Chrome opens a dropped file in place of the page, which would discard unsaved drafts,
 // so every file drop is intercepted even when the workspace cannot import it.
 const draggingFiles = event => event.dataTransfer?.types.includes('Files');
-const canDropFiles = () => !quickMemo && workspaceReady && !lockPending && mode === 'plain' && !importing && !document.querySelector('dialog[open]');
+const canDropFiles = () => !quickMemo && workspaceReady && !lockPending && (desk || mode === 'plain') && !importing && !document.querySelector('dialog[open]');
 document.addEventListener('dragover', event => {
   if (!draggingFiles(event)) return;
   event.preventDefault();
@@ -1164,6 +1167,12 @@ document.addEventListener('drop', event => {
   if (!canDropFiles()) return;
   const files = Array.from(event.dataTransfer.files);
   // Handles must be requested during the drop event; the transfer is emptied afterwards.
+  if (desk) {
+    const items = Array.from(event.dataTransfer.items).filter(item => item.kind === 'file');
+    desk.openFiles(Promise.all(items.map(item => item.getAsFileSystemHandle?.({ external: true })))
+      .then(handles => handles.filter(handle => handle?.kind === 'file')));
+    return;
+  }
   const linking = folderConnection()?.directory.fileSet;
   const handles = linking ? Array.from(event.dataTransfer.items, item => item.getAsFileSystemHandle?.() ?? null) : [];
   importFiles(async () => {
@@ -1685,6 +1694,7 @@ function openDetail(id, replyId, source) {
 }
 
 function openArchiveDetail(id, replyId, source) {
+  desk?.showMemo();
   // In the journal a path-only search also opens the selected note on the
   // first click. Only a second click should collapse it.
   const journalQuery = !desk && source?.matches('.archive-entry') ? element('archive-search').value.trim() : '';

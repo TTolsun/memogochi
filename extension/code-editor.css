@@ -17,7 +17,7 @@
   font: 1rem/var(--row) var(--display);
 }
 /* Keep a form control for serialization and programmatic draft operations. */
-#desk .code-surface textarea, #external-dialog .code-surface textarea {
+#desk .code-surface textarea, #external-workspace .code-surface textarea {
   position: absolute;
   inset: 0;
   opacity: 0;
@@ -58,4 +58,4 @@
 .tok-invalid { text-decoration: wavy underline var(--danger); }
 
 /* Avoid laying out a second full copy of large documents behind CodeMirror. */
-#external-dialog .code-surface[data-large] textarea { content-visibility: hidden; }
+#external-workspace .code-surface[data-large] textarea { content-visibility: hidden; }

@@ -40,7 +40,7 @@ async function sample(extension, size) {
     const result = { browser, size };
     await page.keyboard.press('Control+o');
     await page.waitForFunction(() => document.querySelector('#external-error').textContent ||
-      document.querySelector('#external-dialog .cm-content:focus .cm-line'));
+      document.querySelector(':is(#external-workspace, #external-dialog) .cm-content:focus .cm-line'));
     result.openMs = await page.evaluate(() => window.elapsed());
     const error = await page.textContent('#external-error');
     if (error) {
@@ -100,7 +100,7 @@ async function sample(extension, size) {
       });
       await page.keyboard.press('Control+o');
       await page.waitForFunction(() => document.querySelector('#external-error').textContent ||
-        document.querySelector('#external-dialog .cm-content:focus .cm-line'));
+        document.querySelector(':is(#external-workspace, #external-dialog) .cm-content:focus .cm-line'));
       assert.equal(await page.textContent('#external-error'), '');
       result.verified = await page.evaluate(bytes => {
         const text = document.querySelector('#external-input').value;

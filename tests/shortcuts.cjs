@@ -24,11 +24,11 @@ async function checkShortcuts() {
     await press('Escape');
     await page.locator('#settings-dialog[open]').waitFor();
     await page.click('#settings-close');
-    await page.click('#external-create');
+    await require('./file-tab.cjs').openTestFile(page);
     await press('F1');
     await page.locator('#shortcut-query:focus').waitFor();
     await press('Escape');
-    await page.locator('#external-dialog .cm-content:focus').waitFor();
+    await page.locator('#external-workspace .cm-content:focus').waitFor();
     assert.deepEqual(session.external, []);
     console.log('PASS  shortcut lookup from settings, memo and external editor with focus restoration');
   } finally {

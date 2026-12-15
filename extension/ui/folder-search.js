@@ -28,9 +28,9 @@ function matches(text, query) {
 }
 
 export function bindFolderSearch(active, tabs, checkDisk) {
-  const editor = document.getElementById('external-dialog');
+  const editor = document.getElementById('external-workspace');
   const trigger = node(document.getElementById('external-tools'), 'button', 'launch');
-  document.getElementById('external-back').before(trigger);
+  const memoTrigger = node(document.getElementById('desk-tools'), 'button', 'memo-launch');
   const dialog = node(document.body, 'dialog', 'search');
   const title = node(dialog, 'h2', 'heading');
   dialog.setAttribute('aria-labelledby', title.id);
@@ -61,7 +61,7 @@ export function bindFolderSearch(active, tabs, checkDisk) {
   // Focus and tab changes are handled by the editor. Also notice edits by
   // background tools while the user stays in the same visible window.
   setInterval(async () => {
-    if (checking || !editor.open || document.hidden || !active() || !tabs().some(tab => tab.file.handle)) return;
+    if (checking || editor.hidden || document.hidden || !active() || !tabs().some(tab => tab.file.handle)) return;
     checking = true;
     try { await checkDisk(); }
     finally { checking = false; }
@@ -81,7 +81,7 @@ export function bindFolderSearch(active, tabs, checkDisk) {
   }
 
   onLanguage(() => {
-    trigger.textContent = title.textContent = label('폴더 검색', 'Find in folder');
+    memoTrigger.textContent = trigger.textContent = title.textContent = label('폴더 검색', 'Find in folder');
     choose.textContent = label('폴더 선택', 'Choose folder');
     query.placeholder = label('찾을 문구', 'Find text');
     replacement.placeholder = label('바꿀 문구 (비우면 삭제)', 'Replace with (empty deletes)');
@@ -248,10 +248,9 @@ export function bindFolderSearch(active, tabs, checkDisk) {
     }
   };
   large.onchange = query.oninput = replacement.oninput = clear;
-  trigger.onclick = () => dialog.showModal();
+  memoTrigger.onclick = trigger.onclick = () => dialog.showModal();
   close.onclick = () => dialog.close();
   dialog.oncancel = event => { if (writing) event.preventDefault(); };
-  editor.addEventListener('close', () => dialog.close());
   dialog.onclose = () => {
     controller?.abort();
     controller = root = undefined;

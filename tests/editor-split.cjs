@@ -23,7 +23,7 @@ async function checkEditorSplit() {
       window.showOpenFilePicker = async () => handles;
       window.readSplit = async () => Promise.all(handles.map(async handle => (await handle.getFile()).text()));
     });
-    await page.click('#open-external');
+    await page.keyboard.press('Control+o');
     await click('split');
     await click('compare');
     const change = page.locator('#external-panes .compare-change');
@@ -59,11 +59,11 @@ async function checkEditorSplit() {
     await page.locator('#external-tabs > div').first().locator('button').last().click();
     await page.locator('#external-compare-bar').waitFor({ state: 'hidden' });
     assert.equal(await page.inputValue('#external-input'), 'abydef\nsame\nnew!');
-    await click('split');
-    assert.equal(await page.inputValue('#external-secondary'), '');
-    await click('back');
-    await page.click('#open-external');
-    await page.locator('#external-dialog .cm-content:focus').waitFor();
+    assert.equal(await page.isVisible('#external-split'), false);
+    await press('Control+n');
+    await page.locator('#memo-input').waitFor();
+    await page.click('#external-tabs button:first-child');
+    await page.locator('#external-workspace .cm-content:focus').waitFor();
     assert.deepEqual(errors, []);
     assert.deepEqual(session.external, []);
     console.log('PASS  editable split, live character and line differences, navigation, independent saves, undo and collapse');

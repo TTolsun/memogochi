@@ -30,7 +30,7 @@ async function checkFolderSearch() {
       window.showOpenFilePicker = async () => [file];
       window.showDirectoryPicker = async () => folder;
     });
-    await page.click('#open-external');
+    await page.keyboard.press('Control+o');
     await page.click('#folder-launch');
     await page.click('#folder-choose');
     await page.fill('#folder-query', 'find');

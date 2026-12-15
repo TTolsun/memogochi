@@ -5,7 +5,7 @@ const groups = [
   ['문서', 'Documents', [
     ['F1', '단축키', 'Shortcuts'],
     ['Ctrl+Alt+M', '새 메모', 'New memo'],
-    ['Ctrl+O', '외부 파일', 'External files'],
+    ['Ctrl+O', '파일 탭 열기', 'Open file in a tab'],
     ['Ctrl+S', '저장', 'Save'],
     ['Ctrl+Enter', '메모 저장', 'Save memo'],
     ['Ctrl+Shift+S', '외부 파일 다른 이름으로 저장', 'Save external file as'],

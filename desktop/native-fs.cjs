@@ -221,11 +221,15 @@ const operations = {
   },
 
   // A file dropped on the window: the user chose it, so it is granted like a picked file.
-  async grantDropped(window, target) {
+  async grantDropped(window, target, external = false) {
     if (typeof target !== 'string' || !path.isAbsolute(target)) return null;
     const stats = await fs.promises.stat(target);
     if (!stats.isFile()) return null;
-    const real = await grant(target, 'file');
+    const real = external ? await fs.promises.realpath(target) : await grant(target, 'file');
+    if (external) {
+      if (!editorFiles.has(window)) editorFiles.set(window, new Set());
+      editorFiles.get(window).add(key(real));
+    }
     return { path: real, name: path.basename(real) };
   },
 

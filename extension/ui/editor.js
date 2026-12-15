@@ -70,8 +70,14 @@ export function bindEditor({ model, activate, activateNew, startNew, dropNew, di
   const position = bindEditorPosition();
   const documents = new Map();
   const engines = new Map([compose, edit].map(field => [field, bindCodeEditor(field, documents)]));
-  const external = bindExternalEditor(() => !element('storage-start').hidden ||
-    (model().ready && !desk.closest('[hidden]')));
+  const external = bindExternalEditor(() => model().ready && !desk.closest('[hidden]'), visible => {
+    desk.classList.toggle('file-active', visible);
+    if (visible) {
+      finder.close();
+      if (small.matches) showList(false);
+    } else if (model().ready) input()?.focus({ preventScroll: true });
+    if (model().ready) renderTabs();
+  });
   const language = element('editor-language');
   language.add(new Option('', 'auto'));
   for (const [mode, label] of Object.entries(languageNames)) language.add(new Option(label, mode));
@@ -165,7 +171,7 @@ export function bindEditor({ model, activate, activateNew, startNew, dropNew, di
     button.type = 'button';
     button.textContent = name;
     button.title = name;
-    if (item === token) button.setAttribute('aria-current', 'page');
+    if (item === token && !external.visible) button.setAttribute('aria-current', 'page');
     if (dirty) button.dataset.dirty = '';
     button.addEventListener('click', () => select(item));
     const close = document.createElement('button');
@@ -195,7 +201,7 @@ export function bindEditor({ model, activate, activateNew, startNew, dropNew, di
     const { memos, drafts, buffers } = model();
     const texts = new Map(memos.map(memo => [memoToken(memo.id), drafts.get(memo.id)?.text ?? memo.text]));
     for (const buffer of buffers) texts.set(newToken(buffer.key), buffer.text);
-    return Array.from(tabs.children, box => {
+    return Array.from(tabs.querySelectorAll(':scope > [data-token]'), box => {
       const item = box.dataset.token;
       return {
         label: box.firstElementChild.textContent,
@@ -230,7 +236,7 @@ export function bindEditor({ model, activate, activateNew, startNew, dropNew, di
       const title = memoExcerpt(byId.get(id), 70).trim().split(/[\r\n]/, 1)[0] || t('빈 문서');
       return tab(item, title, id === current ? dirty : drafts.has(id));
     });
-    tabs.replaceChildren(...items);
+    tabs.replaceChildren(...items, external.tabs);
     revealTab();
     for (const row of element('archive-list').children) {
       const id = row.dataset.memoId;
@@ -324,6 +330,7 @@ export function bindEditor({ model, activate, activateNew, startNew, dropNew, di
 
   function select(item) {
     if (!model().ready) return;
+    external.hide();
     rememberScroll();
     if (small.matches) showList(false);
     previewing = false;
@@ -339,6 +346,7 @@ export function bindEditor({ model, activate, activateNew, startNew, dropNew, di
   function newMemo() {
     const {ready, encrypted} = model();
     if (!ready || encrypted) return;
+    external.hide();
     rememberScroll();
     search.value = '';
     search.dispatchEvent(new Event('input'));
@@ -415,7 +423,7 @@ export function bindEditor({ model, activate, activateNew, startNew, dropNew, di
     cancelScrollRestore();
     finder.refresh();
     const dirty = stats();
-    tabs.querySelector('[aria-current]')?.toggleAttribute('data-dirty', dirty);
+    tabs.querySelector('[data-token] [aria-current]')?.toggleAttribute('data-dirty', dirty);
     sidebar.querySelector('.archive-entry[aria-current]')?.toggleAttribute('data-dirty', dirty);
   });
   element('new-memo').addEventListener('click', newMemo);
@@ -452,7 +460,8 @@ export function bindEditor({ model, activate, activateNew, startNew, dropNew, di
   });
   element('focus-mode').addEventListener('click', () => {
     focusMode(!document.body.classList.contains('focused-editor'));
-    input()?.focus({preventScroll: true});
+    if (external.visible) external.focus();
+    else input()?.focus({preventScroll: true});
   });
   small.addEventListener('change', () => showList(!small.matches));
   showList(!small.matches);
@@ -502,10 +511,14 @@ export function bindEditor({ model, activate, activateNew, startNew, dropNew, di
       event.preventDefault();
       reopenTab();
     } else if (key === 'tab' || (event.altKey && ['arrowleft', 'arrowright'].includes(key))) {
-      if (order.length < 2 || !order.includes(token)) return;
+      const count = order.length + external.count;
+      const index = external.visible ? order.length + external.index : order.indexOf(token);
+      if (count < 2 || index < 0) return;
       event.preventDefault();
       const delta = event.shiftKey || key === 'arrowleft' ? -1 : 1;
-      select(order[(order.indexOf(token) + delta + order.length) % order.length]);
+      const next = (index + delta + count) % count;
+      if (next < order.length) select(order[next]);
+      else external.select(next - order.length);
     }
   });
   return {
@@ -519,7 +532,8 @@ export function bindEditor({ model, activate, activateNew, startNew, dropNew, di
       order[index] = memoToken(id);
       order = order.filter((item, at) => at === index || item !== memoToken(id));
     },
-    showEditor() { previewing = false; render(); },
-    showResult() { previewing = true; setThread(true); render(); }
+    openFiles: external.openFiles, showMemo: external.hide,
+    showEditor() { external.hide(); previewing = false; render(); },
+    showResult() { external.hide(); previewing = true; setThread(true); render(); }
   };
 }

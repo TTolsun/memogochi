@@ -255,12 +255,12 @@ if (bridge) {
     return handle;
   };
   // Dropped files carry their path in the desktop app; dropping one grants access to that file.
-  DataTransferItem.prototype.getAsFileSystemHandle = async function () {
+  DataTransferItem.prototype.getAsFileSystemHandle = async function ({ external = false } = {}) {
     if (this.kind !== 'file') return null;
     const file = this.getAsFile();
     const path = file && bridge.pathForFile(file);
     if (!path) return null;
-    const picked = await call('grantDropped', path);
+    const picked = await call('grantDropped', path, external);
     return picked ? handleFrom(picked, 'file') : null;
   };
 }

@@ -77,22 +77,22 @@ async function checkEditorSearch() {
       }
       window.showOpenFilePicker = async () => handles;
     });
-    await page.click('#open-external');
+    await page.keyboard.press('Control+o');
     const field = page.locator('#external-input');
     await field.fill('ID:234');
     await page.locator('#external-tabs').getByText('b.txt').click();
     await page.click('#external-open-find');
     await page.fill('#external-find-text', 'ID');
-    const externalHits = page.locator('#external-dialog .cm-content .find-hit');
+    const externalHits = page.locator('#external-workspace .cm-content .find-hit');
     await externalHits.waitFor();
-    await page.locator('#external-dialog .cm-content').focus();
+    await page.locator('#external-workspace .cm-content').focus();
     await page.keyboard.press('Control+End');
     await page.keyboard.insertText(' ID');
     assert.deepEqual(await externalHits.allTextContents(), ['ID', 'ID']);
     await page.keyboard.press('Control+z');
     assert.deepEqual(await externalHits.allTextContents(), ['ID']);
     await page.click('#external-close-find');
-    assert.equal(await page.locator('#external-dialog .find-hit').count(), 0);
+    assert.equal(await page.locator('#external-workspace .find-hit').count(), 0);
     await page.click('#external-open-find');
     await page.fill('#external-find-text', 'ID:234');
     await page.click('#external-find-tabs');

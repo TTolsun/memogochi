@@ -16,7 +16,7 @@ async function point(view, row, column) {
 
 async function exercise(page, external) {
   const field = page.locator(external ? '#external-input' : '#memo-input');
-  const view = page.locator(external ? '#external-dialog .cm-content' : '#memo-form .cm-content');
+  const view = page.locator(external ? '#external-workspace .cm-content' : '#memo-form .cm-content');
   const press = key => page.keyboard.press(key);
   const cursors = () => field.evaluate(node => Number(node.closest('.code-surface').dataset.cursors));
   const source = 'abcd\nefgh\nijkl';
@@ -55,7 +55,8 @@ async function exercise(page, external) {
 
   await press('Control+a');
   await press('Control+Shift+l');
-  await press(external ? 'Control+n' : 'Control+Alt+m');
+  if (external) await require('./file-tab.cjs').openTestFile(page, 'second.txt');
+  else await press('Control+Alt+m');
   assert.equal(await field.inputValue(), '');
   assert.equal(await cursors(), 1);
   await press(external ? 'Control+Shift+Tab' : 'Control+Alt+ArrowLeft');
@@ -124,7 +125,7 @@ async function checkEditorMulti() {
     await page.locator('#edit-form .cm-content:focus').waitFor();
     await page.keyboard.press('w');
     assert.equal(await page.inputValue('#edit-input'), 'w\nw\nw');
-    await page.click('#external-create');
+    await require('./file-tab.cjs').openTestFile(page);
     await exercise(page, true);
     assert.deepEqual(errors, []);
     assert.deepEqual(session.external, []);

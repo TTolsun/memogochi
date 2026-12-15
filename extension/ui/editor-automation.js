@@ -141,7 +141,7 @@ const automation = ViewPlugin.fromClass(class {
     this.steps = [];
     this.recording = false;
     this.size = 0;
-    const toolbar = document.getElementById(view.dom.closest('#external-dialog') ? 'external-tools' : 'desk-tools');
+    const toolbar = document.getElementById(view.dom.closest('#external-workspace') ? 'external-tools' : 'desk-tools');
     this.menu = menuFor(toolbar);
     this.menu.editors.add(this);
     if (!this.menu.active || view.hasFocus) this.activate();
@@ -200,7 +200,7 @@ const automation = ViewPlugin.fromClass(class {
       this.size = 0;
       this.recording = true;
     } else {
-      const spec = command === 'play' ? replay(state, this.steps, view.dom.closest('#external-dialog')) : lineEdit(state, command);
+      const spec = command === 'play' ? replay(state, this.steps, view.dom.closest('#external-workspace')) : lineEdit(state, command);
       if (!spec) alert(label('현재 위치나 문서 크기로는 매크로를 실행할 수 없습니다.',
         'Cannot replay at this position or document size.'));
       else {

@@ -127,7 +127,7 @@ function readDisk(folder) {
 function memoOnDisk(folder, text) {
   const record = readDisk(folder);
   return Object.values(record.payload.documents ?? {}).some(binding =>
-    fs.readFileSync(path.join(folder, ...binding.path.split('/')), 'utf8') === text);
+    binding.path.endsWith('.md') && fs.readFileSync(path.join(folder, ...binding.path.split('/')), 'utf8') === text);
 }
 
 async function checkVaultAndSync(app, page, folder) {
@@ -311,9 +311,16 @@ async function checkFileMode(temporary) {
   let { app, page, external } = await launch(profile);
   try {
     await page.locator('#create-vault-file').waitFor();
+    await app.evaluate(({ dialog }, vault) => {
+      dialog.showSaveDialog = async () => ({ canceled: false, filePath: vault });
+    }, vault);
+    await page.locator('#create-vault-file').click();
+    await page.locator('.workspace:visible').waitFor();
+    assert.equal(await page.evaluate(async () => (await import('./vault.js')).folderConnection().directory.fileSet), true);
+    assert.equal(JSON.parse(fs.readFileSync(vault, 'utf8')).format, 2);
     await stubDialog(app, independent);
-    await page.click('#start-external');
-    await page.locator('#external-dialog .tok-keyword').waitFor();
+    await page.keyboard.press('Control+o');
+    await page.locator('#external-workspace .tok-keyword').waitFor();
     await page.click('#external-open-find');
     await page.click('#external-find-regex');
     await page.fill('#external-find-text', 'n = [0-9]+');
@@ -324,15 +331,14 @@ async function checkFileMode(temporary) {
       node.value.slice(node.selectionStart, node.selectionEnd)), 'n = 1');
     assert.equal(await page.inputValue('#external-input'), 'let n = 1;\n');
     await page.click('#external-tabs button:last-child');
-    assert.equal(await page.isVisible('#storage-start'), true);
-    assert.deepEqual(fs.readdirSync(saved), []);
-    console.log('PASS  desktop edits standalone source files before choosing a vault');
+    assert.equal(await page.isVisible('#desk-body'), true);
+    assert.deepEqual(fs.readdirSync(saved), ['메모고치.json']);
     const copy = path.join(elsewhere, 'standalone.txt');
     fs.writeFileSync(copy, 'before');
     await app.evaluate(({ dialog }, filePath) => {
       dialog.showSaveDialog = async () => ({ canceled: false, filePath });
     }, copy);
-    await page.click('#external-start-new');
+    await page.keyboard.press('Control+o');
     await page.fill('#external-input', 'new contents');
     await page.evaluate(async () => {
       const handle = await showSaveFilePicker({ id: 'external-editor' });
@@ -343,13 +349,6 @@ async function checkFileMode(temporary) {
     assert.equal(fs.readFileSync(copy, 'utf8'), 'new contents');
     await page.click('#external-tabs button:last-child');
     console.log('PASS  desktop Save As leaves the target intact until commit');
-    await app.evaluate(({ dialog }, vault) => {
-      dialog.showSaveDialog = async () => ({ canceled: false, filePath: vault });
-    }, vault);
-    await page.locator('#create-vault-file').click();
-    await page.locator('.workspace:visible').waitFor();
-    assert.equal(await page.evaluate(async () => (await import('./vault.js')).folderConnection().directory.fileSet), true);
-    assert.equal(JSON.parse(fs.readFileSync(vault, 'utf8')).format, 2);
     // A new memo stays inside the vault file; file mode never creates files on its own.
     await page.locator('#memo-input').fill('저장 파일 안의 메모');
     await page.locator('#memo-save').click();
@@ -469,21 +468,14 @@ async function checkFileMode(temporary) {
 
     await page.locator('#home-status').evaluate(node => { node.textContent = ''; });
     assert.equal(await dropFiles(page, [path.join(elsewhere, '끌어온 메모.md')]), true);
-    await page.locator('#home-status').filter({ hasText: '파일 1개를 연결해' }).waitFor();
-    current = await memos(page);
-    assert.equal(current.find(memo => memo.documentPath === '끌어온 메모.md').text, '끌어다 놓은 메모\n');
-    assert.equal(current.length, 4);
-    console.log('PASS  a file dropped from disk is linked in place in file mode');
-
-    // A linked file is written back where it lives, not copied next to the vault.
-    await page.evaluate(async () => {
-      const { folderConnection } = await import('./vault.js');
-      const handle = await folderConnection().directory.getFileHandle('끌어온 메모.md');
-      await handle.getFile();
-      const writer = await handle.createWritable();
-      await writer.write('제자리에서 고친 메모\n');
-      await writer.close();
-    });
+    await page.locator('#desk #external-workspace .cm-content:focus').waitFor();
+    assert.equal(await page.locator('dialog[open]').count(), 0);
+    assert.equal(await page.isVisible('#desk-body'), false);
+    assert.equal(await page.inputValue('#external-input'), '끌어다 놓은 메모\n');
+    assert.equal((await memos(page)).length, 3);
+    await page.fill('#external-input', '제자리에서 고친 메모\n');
+    await page.keyboard.press('Control+s');
+    await page.locator('#external-tabs [data-dirty]').waitFor({ state: 'detached' });
     assert.equal(fs.readFileSync(path.join(elsewhere, '끌어온 메모.md'), 'utf8'), '제자리에서 고친 메모\n');
     assert.deepEqual(fs.readdirSync(saved), ['메모고치.json']);
     assert.deepEqual(external, []);
@@ -496,16 +488,18 @@ async function checkFileMode(temporary) {
     const reopened = await memos(page);
     assert.equal(await page.evaluate(async file => (await memogochiNative.query(file)).value, independent), 'denied');
     assert.equal(reopened.find(memo => memo.documentPath === '계획 (2).md').text, '# 다른 계획\n');
-    assert.equal(reopened.find(memo => memo.documentPath === '끌어온 메모.md').text, '제자리에서 고친 메모\n');
+    assert.ok(!reopened.some(memo => memo.documentPath === '끌어온 메모.md'));
+    assert.equal(await page.evaluate(async file => (await memogochiNative.query(file)).value,
+      path.join(elsewhere, '끌어온 메모.md')), 'denied');
     console.log('PASS  restart reopens the file mode vault and its linked files without asking again');
   } finally { await app.close(); }
 }
 
 async function checkUnload(app, page, outside) {
   await stubDialog(app, outside);
-  await page.click('#open-external');
+  await page.keyboard.press('Control+o');
   await page.fill('#external-input', '외부 파일의 저장하지 않은 내용');
-  await page.click('#external-back');
+  await page.click('#memo-tabs > [data-token] button:first-child');
   // Chromium also reports a beforeunload event to Playwright. Electron answers
   // it synchronously, so Playwright must not try to auto-accept it again.
   const handledByElectron = () => {};
@@ -527,7 +521,7 @@ async function checkUnload(app, page, outside) {
     });
     win.close();
   }));
-  await page.click('#open-external');
+  await page.click('#external-tabs button:first-child');
   assert.equal(await page.inputValue('#external-input'), '외부 파일의 저장하지 않은 내용');
   const loaded = page.waitForEvent('load');
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.reload());
