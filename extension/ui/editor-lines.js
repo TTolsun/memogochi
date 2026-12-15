@@ -1,0 +1,51 @@
+import { MAX_DOCUMENT_BYTES } from '../documents.js';
+
+function lineStart(text, at) {
+  return at ? text.lastIndexOf('\n', at - 1) + 1 : 0;
+}
+
+function lineEnd(text, at) {
+  const end = text.indexOf('\n', at);
+  return end < 0 ? text.length : end;
+}
+
+export function handleLineCommand(event, input) {
+  if (event.defaultPrevented || event.isComposing || event.keyCode === 229 || event.shiftKey ||
+      input.readOnly || input.disabled || input !== document.activeElement) return false;
+  const duplicate = (event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === 'd';
+  const move = event.altKey && !event.ctrlKey && !event.metaKey && ['ArrowUp', 'ArrowDown'].includes(event.key);
+  if (!duplicate && !move) return false;
+  event.preventDefault();
+
+  const { value, selectionStart: start, selectionEnd: end, selectionDirection } = input;
+  const first = lineStart(value, start);
+  // A selection ending at column one excludes that line.
+  const last = lineEnd(value, end > start ? end - 1 : end);
+  const block = value.slice(first, last);
+  let from, to, replacement, shift;
+  if (duplicate) {
+    from = to = last;
+    replacement = '\n' + block;
+    shift = replacement.length;
+    if (input.maxLength >= 0 && value.length + shift > input.maxLength) return true;
+    const encoder = new TextEncoder();
+    if (encoder.encode(value).length + encoder.encode(replacement).length > MAX_DOCUMENT_BYTES) return true;
+  } else if (event.key === 'ArrowUp') {
+    if (!first) return true;
+    from = lineStart(value, first - 1);
+    to = last;
+    replacement = block + '\n' + value.slice(from, first - 1);
+    shift = from - first;
+  } else {
+    if (last === value.length) return true;
+    from = first;
+    to = lineEnd(value, last + 1);
+    replacement = value.slice(last + 1, to) + '\n' + block;
+    shift = to - last;
+  }
+  // One native edit keeps Ctrl+Z and the existing draft/input listeners working.
+  input.setSelectionRange(from, to);
+  if (!document.execCommand('insertText', false, replacement)) shift = 0;
+  input.setSelectionRange(start + shift, end + shift, selectionDirection);
+  return true;
+}

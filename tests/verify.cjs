@@ -456,6 +456,9 @@ async function run() {
   await require('./language.cjs').checkLanguage();
   await require('./workspace.cjs').checkWorkspace();
   await require('./workspace.cjs').checkEditorTabs();
+  await require('./editor-lines.cjs').checkEditorLines();
+  await require('./editor-position.cjs').checkEditorPosition();
+  await require('./editor-find-options.cjs').checkEditorFindOptions();
   await require('./vault-copy.cjs').checkVaultCopy();
   await require('./undo.cjs').checkPlainJournal();
   await require('./undo.cjs').checkLegacyFieldOrder();

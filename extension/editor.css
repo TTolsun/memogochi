@@ -186,6 +186,9 @@ body:not(.editor-layout) .desk-only { display: none !important; }
 #desk-footer :is(#memo-save,#edit-save,#memo-return) { min-height: 33px; padding: 6px 12px; border-radius: 7px; font-weight: 550; }
 #desk-footer #edit-save::after { content: 'Ctrl S'; font-size: .7rem; margin-left: 9px; }
 #desk-footer #memo-save span { font-size: .7rem; }
+#cursor-position { font-variant-numeric: tabular-nums; }
+#line-dialog { width: min(330px, 92vw); }
+#line-number { width: 100%; padding: 8px; margin-bottom: 16px; border: 1px solid var(--line); border-radius: 6px; }
 #desk > .status { flex: none; margin: 0; padding: 3px 18px; min-height: auto; overflow-wrap: anywhere; max-height: 12vh; overflow: auto; }
 #desk > .status:empty { display: none; }
 #editor-find { gap: 4px; padding-block: 4px; flex-wrap: wrap; position: sticky; top: 0; background: var(--surface); z-index: 1; }

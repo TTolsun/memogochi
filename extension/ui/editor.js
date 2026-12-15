@@ -1,6 +1,8 @@
 import { t } from '../language.js';
 import { element, formatDate, memoExcerpt } from './dom.js';
 import { bindEditorFind } from './editor-find.js';
+import { handleLineCommand } from './editor-lines.js';
+import { bindEditorPosition } from './editor-position.js';
 
 export function editorLayout() {
   const choice = element('workspace-layout');
@@ -59,6 +61,7 @@ export function bindEditor({ model, activate, activateNew, startNew, dropNew, di
   footer.before(element('home-status'), element('detail-status'));
   element('save-state').after(element('draft-status'));
   const finder = bindEditorFind(input);
+  const position = bindEditorPosition();
   const toolbarReturn = !element('memo-return').hidden;
 
   function input() {
@@ -99,6 +102,7 @@ export function bindEditor({ model, activate, activateNew, startNew, dropNew, di
     numbers.clear();
     closed.length = 0;
     pins.clear();
+    position.reset();
     previewing = false;
     tabs.replaceChildren();
     for (const id of ['desk-date', 'save-state', 'text-stats', 'toggle-replies']) element(id).textContent = '';
@@ -199,9 +203,7 @@ export function bindEditor({ model, activate, activateNew, startNew, dropNew, di
     const {dirty, memo, encrypted} = model();
     element('desk-footer').hidden = encrypted && !memo;
     const text = input()?.value ?? memo?.text ?? '';
-    let lines = 1;
-    for (let i = text.indexOf('\n'); i !== -1; i = text.indexOf('\n', i + 1)) lines++;
-    element('text-stats').textContent = t`${text.length.toLocaleString()}자 · ${lines.toLocaleString()}줄`;
+    position.update(previewing ? null : input(), text);
     const status = dirty ? t('수정 중') : current ? t('저장 완료') : t('새 메모');
     if (element('save-state').textContent !== status) element('save-state').textContent = status;
     element('save-state').classList.toggle('modified', dirty);
@@ -213,6 +215,7 @@ export function bindEditor({ model, activate, activateNew, startNew, dropNew, di
     const next = memo ? memoToken(memo.id) : encrypted ? undefined : newToken(composeKey);
     const changed = token !== next;
     if (changed) {
+      position.reset();
       token = next;
       current = memo?.id;
       if (current && !order.includes(token)) order.push(token);
@@ -383,9 +386,11 @@ export function bindEditor({ model, activate, activateNew, startNew, dropNew, di
     }
   });
   document.addEventListener('keydown', event => {
-    if (event.key !== 'Escape' && !event.ctrlKey && !event.metaKey) return;
+    if (event.key !== 'Escape' && !event.ctrlKey && !event.metaKey && !event.altKey) return;
     if (event.defaultPrevented || event.isComposing || event.keyCode === 229 || !model().ready ||
         document.querySelector('dialog[open], #pet-popover:not([hidden])')) return;
+    if (event.target === input() && handleLineCommand(event, event.target)) return;
+    if (!event.ctrlKey && !event.metaKey && event.key !== 'Escape') return;
     if (event.key === 'Escape') {
       if (finder.visible) { finder.close(); input()?.focus(); }
       else if (document.body.classList.contains('focused-editor')) focusMode(false);
@@ -393,7 +398,10 @@ export function bindEditor({ model, activate, activateNew, startNew, dropNew, di
       return;
     }
     const key = event.key.toLowerCase();
-    if (key === 's' && !event.shiftKey && !event.altKey) {
+    if (key === 'g' && !event.shiftKey && !event.altKey && event.target === input()) {
+      event.preventDefault();
+      position.open();
+    } else if (key === 's' && !event.shiftKey && !event.altKey) {
       event.preventDefault();
       const target = event.target === element('reply-input') ? event.target : input();
       if (target && !target.readOnly && (target !== edit || element('edit-conflict').hidden)) target.form.requestSubmit();

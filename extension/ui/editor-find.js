@@ -11,6 +11,23 @@ export function bindEditorFind(activeInput) {
   const count = element('find-count');
   let index = -1;
   let hits = [];
+  const matchCase = element('find-case');
+  const wholeWord = element('find-word');
+  for (const button of [matchCase, wholeWord]) {
+    button.addEventListener('click', () => {
+      button.setAttribute('aria-pressed', String(button.getAttribute('aria-pressed') !== 'true'));
+      scan();
+    });
+  }
+
+  function searchPattern() {
+    // JS \b misses Hangul. Treat combining marks and identifier characters as part of a word.
+    const word = '[\\p{L}\\p{M}\\p{N}\\p{Pc}]';
+    const literal = RegExp.escape(query.value);
+    const source = wholeWord.getAttribute('aria-pressed') === 'true'
+      ? '(?<!' + word + ')' + literal + '(?!' + word + ')' : literal;
+    return new RegExp(source, matchCase.getAttribute('aria-pressed') === 'true' ? 'gu' : 'giu');
+  }
 
   function scan() {
     index = -1;
@@ -20,7 +37,7 @@ export function bindEditorFind(activeInput) {
       count.textContent = '';
       return;
     }
-    const pattern = new RegExp(RegExp.escape(query.value), 'giu');
+    const pattern = searchPattern();
     for (const match of input.value.matchAll(pattern)) hits.push(match.index);
     count.textContent = hits.length ? t`${hits.length}곳` : t('일치 없음');
   }
@@ -48,7 +65,7 @@ export function bindEditorFind(activeInput) {
       return;
     }
     if (!all && (hits[index] !== input.selectionStart || input.selectionEnd !== input.selectionStart + query.value.length)) step(1);
-    const value = all ? input.value.replace(new RegExp(RegExp.escape(query.value), 'giu'), () => replacement.value)
+    const value = all ? input.value.replace(searchPattern(), () => replacement.value)
       : replacement.value;
     input.focus();
     if (all) input.select();
