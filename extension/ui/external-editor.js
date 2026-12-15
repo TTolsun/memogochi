@@ -1,6 +1,7 @@
 import { standaloneHandle } from '../native-fs.js';
 import { bindFolderSearch } from './folder-search.js';
-import { t, onLanguage } from '../language.js';
+import { bindComparison } from './compare.js';
+import { t, onLanguage, language as locale } from '../language.js';
 import { blankFile, readExternalFile, saveExternalFile, saveFileAs } from '../external-file.js';
 import { createRecovery } from '../external-session.js';
 import { element } from './dom.js';
@@ -36,15 +37,43 @@ export function bindExternalEditor(ready) {
   const recover = add(tools, 'button', 'recover');
   const search = add(tools, 'button', 'open-find');
   search.setAttribute('aria-expanded', 'false');
+  const split = add(tools, 'button', 'split');
   const back = add(tools, 'button', 'back');
   const tabs = add(dialog, 'div', 'tabs');
   const panel = element('editor-find').cloneNode(true);
   panel.id = 'external-editor-find';
   for (const node of panel.querySelectorAll('[id]')) node.id = 'external-' + node.id;
   dialog.append(panel);
-  const field = add(dialog, 'textarea', 'input');
-  field.spellcheck = false;
-  const engine = bindCodeEditor(field);
+  const documents = new Map();
+  const bar = add(dialog, 'div', 'compare-bar');
+  const first = add(bar, 'button', 'left-name');
+  add(bar, 'button', 'compare');
+  const prev = add(bar, 'button', 'previous');
+  add(bar, 'output', 'difference');
+  const next = add(bar, 'button', 'next');
+  prev.className = next.className = 'compare-step';
+  prev.textContent = '↑';
+  next.textContent = '↓';
+  const second = add(bar, 'button', 'right-name');
+  bar.hidden = true;
+  const panes = add(dialog, 'div', 'panes');
+  function pane(id, name) {
+    const input = add(panes, 'textarea', id);
+    input.spellcheck = false;
+    const editor = bindCodeEditor(input, documents);
+    const item = { input, editor, name, surface: input.parentElement };
+    name.onclick = () => input.focus();
+    item.surface.addEventListener('focusin', () => {
+      if (item !== current && item.tab) activatePane(item);
+    });
+    return item;
+  }
+  const left = pane('input', first);
+  const right = pane('secondary', second);
+  right.surface.remove();
+  const comparison = bindComparison(bar, left.editor.view, right.editor.view);
+  let current = left, field = left.input, engine = left.editor;
+  const other = () => current === left ? right : left;
   const finder = bindEditorFind(() => active ? field : null, 'external-', () => files.map(tab => ({
     label: tab.label, text: tab.text, activate: () => select(tab)
   })));
@@ -53,6 +82,7 @@ export function bindExternalEditor(ready) {
   const footer = add(dialog, 'div', 'footer');
   const status = add(footer, 'span', 'status');
   status.setAttribute('role', 'status');
+  const path = add(footer, 'span', 'path');
   const cursor = add(footer, 'button', 'position');
   cursor.hidden = true;
   const position = bindEditorPosition(cursor, null);
@@ -112,7 +142,11 @@ export function bindExternalEditor(ready) {
     saveAs.title = saveAs.textContent + ' (Ctrl+Shift+S)';
     back.textContent = t('메모로 돌아가기');
     search.textContent = t('찾기 및 바꾸기');
-    field.setAttribute('aria-label', t('파일 본문'));
+    split.title = locale === 'ko' ? '두 파일 나란히 편집 · 비교' : 'Edit and compare two files';
+    split.textContent = locale === 'ko' ? '분할' : 'Split';
+    split.setAttribute('aria-pressed', String(!bar.hidden));
+    left.input.setAttribute('aria-label', t('파일 본문'));
+    right.input.setAttribute('aria-label', locale === 'ko' ? '오른쪽 파일 본문' : 'Right file contents');
     language.setAttribute('aria-label', t('구문 강조'));
     cursor.title = t('줄로 이동 (Ctrl+G)');
     saveButton.textContent = t('원본에 저장');
@@ -136,6 +170,14 @@ export function bindExternalEditor(ready) {
     reload.disabled = !active?.file.handle || active.saving || opening || choosing;
     saveAs.disabled = !active || active.saving || opening || choosing;
     open.disabled = newButton.disabled = opening || choosing;
+    split.disabled = !active || opening || choosing;
+    for (const side of [left, right]) {
+      const tab = side.tab;
+      side.name.textContent = tab ? (dirty(tab) ? '● ' : '') + tab.label : '';
+      side.name.title = tab?.file.handle?.nativePath ?? tab?.label ?? '';
+      side.name.setAttribute('aria-pressed', String(side === current));
+      side.surface.toggleAttribute('data-active', side === current);
+    }
     if (!dialog.open || !active) return;
     saveButton.disabled = active.saving || choosing || (!dirty(active) && Boolean(active.file.handle));
     saveButton.textContent = active.file.handle ? t('원본에 저장') : t('저장');
@@ -143,6 +185,9 @@ export function bindExternalEditor(ready) {
       : active.file.handle ? t('원본에 저장') : t('새 파일');
     if (active.recovered) status.textContent = t('복구한 사본입니다. 다른 이름으로 저장하세요.');
     else if (active.changed) status.textContent = t('원본이 바뀌었거나 접근할 수 없습니다. 다시 읽거나 다른 이름으로 저장하세요.');
+    path.textContent = active.file.handle?.nativePath || (active.file.handle ? active.file.name
+      : locale === 'ko' ? '저장 위치 미지정' : 'No save location');
+    path.title = path.textContent;
     format.textContent = active.file.encoding + ' · ' + active.file.eol;
     for (const [index, tab] of files.entries()) {
       tabs.children[index]?.toggleAttribute('data-dirty', dirty(tab));
@@ -155,14 +200,73 @@ export function bindExternalEditor(ready) {
     active.scroll = [field.scrollLeft, field.scrollTop];
   }
 
+  function pointTo(side) {
+    current = side;
+    field = side.input;
+    engine = side.editor;
+    active = side.tab;
+  }
+
+  function activatePane(side) {
+    remember();
+    finder.close();
+    pointTo(side);
+    error.textContent = active.error ?? '';
+    for (const [index, tab] of files.entries()) {
+      const button = tabs.children[index]?.firstElementChild;
+      if (tab === active) button?.setAttribute('aria-current', 'page');
+      else button?.removeAttribute('aria-current');
+    }
+    syncFooter();
+    update();
+  }
+
+  function collapse(keep = active) {
+    if (bar.hidden) return;
+    remember();
+    finder.close();
+    comparison.close();
+    bar.hidden = true;
+    split.setAttribute('aria-pressed', 'false');
+    right.editor.clear();
+    right.input.value = '';
+    right.surface.remove();
+    right.tab = undefined;
+    pointTo(left);
+    if (keep && keep !== active) select(keep);
+    else update();
+  }
+
+  split.onclick = () => {
+    if (!bar.hidden) {
+      collapse();
+      field.focus();
+      return;
+    }
+    remember();
+    finder.close();
+    bar.hidden = false;
+    split.setAttribute('aria-pressed', 'true');
+    panes.append(right.surface);
+    const target = files[(files.indexOf(active) + 1) % files.length];
+    pointTo(right);
+    if (files.length === 1) newTab();
+    else select(target);
+  };
+
   function select(tab) {
+    if (tab === other().tab) {
+      activatePane(other());
+      field.focus();
+      return;
+    }
     remember();
     finder.close();
     error.textContent = tab.error ?? '';
     // Restore from the tab's EditorState after populating the single-range
     // form, even when reselecting the same file after Save As.
     engine.clear();
-    active = tab;
+    active = current.tab = tab;
     field.disabled = false;
     if (!dialog.open) dialog.showModal();
     tabs.replaceChildren();
@@ -185,10 +289,8 @@ export function bindExternalEditor(ready) {
     field.value = tab.text;
     field.setSelectionRange(...tab.range);
     engine.show(tab.key, tab.file.name);
-    position.update(field, tab.text, engine.doc);
-    language.replaceChildren(new Option(t`자동 · ${engine.detected}`, 'auto'));
-    for (const [mode, label] of Object.entries(languageNames)) language.add(new Option(label, mode));
-    language.value = engine.mode;
+    syncFooter();
+    comparison.refresh(true);
     field.focus({ preventScroll: true });
     field.scrollTo(...tab.scroll);
     update();
@@ -196,7 +298,15 @@ export function bindExternalEditor(ready) {
     checkDisk();
   }
 
+  function syncFooter() {
+    position.update(field, active.text, engine.doc);
+    language.replaceChildren(new Option(t`자동 · ${engine.detected}`, 'auto'));
+    for (const [mode, label] of Object.entries(languageNames)) language.add(new Option(label, mode));
+    language.value = engine.mode;
+  }
+
   function hide() {
+    collapse();
     generation++;
     remember();
     recovery.save(files, active, true);
@@ -222,7 +332,7 @@ export function bindExternalEditor(ready) {
     confirm.close();
     target.textContent = '';
     hide();
-    status.textContent = format.textContent = '';
+    status.textContent = path.textContent = path.title = format.textContent = '';
   }
 
   function uniqueLabel(name, pending = [], except) {
@@ -335,14 +445,17 @@ export function bindExternalEditor(ready) {
         if (dirty(tab) || revision !== generation || opening) return;
       }
     }
+    if (!bar.hidden && (tab === active || tab === other().tab)) {
+      collapse(tab === active ? other().tab : active);
+    }
     const index = files.indexOf(tab);
     files.splice(index, 1);
     engine.forget(tab.key);
-    if (active === tab) active = undefined;
+    if (active === tab) active = left.tab = undefined;
     if (files.length) select(active ?? files[index] ?? files.at(-1));
     else {
       hide();
-      status.textContent = format.textContent = '';
+      status.textContent = path.textContent = path.title = format.textContent = '';
     }
     recovery.save(files, active, true);
     update();
@@ -369,12 +482,16 @@ export function bindExternalEditor(ready) {
   // Never discard edits automatically, even when a change arrives while the
   // reader is waiting for IO. Recheck the captured tab and text on completion.
   async function checkDisk(replace = false) {
-    const tab = active;
+    if (!replace && !bar.hidden) await Promise.all([inspectTab(left.tab, false), inspectTab(right.tab, false)]);
+    else await inspectTab(active, replace);
+  }
+
+  async function inspectTab(tab, replace) {
     if (!dialog.open || !tab?.file.handle || tab.saving || choosing || opening) return;
     if (replace && dirty(tab) && !window.confirm(t('작성 중인 내용을 버리고 원본을 다시 읽을까요?'))) return;
     const { file, text } = tab;
     const revision = generation;
-    const valid = () => revision === generation && active === tab && file === tab.file && !tab.saving;
+    const valid = () => revision === generation && (active === tab || (!replace && other().tab === tab)) && file === tab.file && !tab.saving;
     try {
       if (!replace && file.text.length > 1024 * 1024) {
         const info = await (file.handle.getMetadata?.() ?? file.handle.getFile());
@@ -427,7 +544,8 @@ export function bindExternalEditor(ready) {
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) checkpoint();
   });
-  field.addEventListener('selectionchange', () => {
+  for (const item of [left, right]) item.input.addEventListener('selectionchange', () => {
+    if (item !== current) return;
     if (!dialog.open || !recovery.enabled) return;
     remember();
     recovery.save(files, active);
@@ -446,8 +564,15 @@ export function bindExternalEditor(ready) {
   back.addEventListener('click', hide);
   saveButton.addEventListener('click', () => save(active));
   language.addEventListener('change', () => engine.setLanguage(language.value));
-  field.addEventListener('input', () => {
-    active.text = field.value;
+  for (const item of [left, right]) item.input.addEventListener('input', () => {
+    if (!item.tab) return;
+    item.tab.text = item.input.value;
+    comparison.refresh();
+    if (item !== current) {
+      recovery.save(files, active);
+      update();
+      return;
+    }
     remember();
     recovery.save(files, active);
     position.update(field, active.text, engine.doc);

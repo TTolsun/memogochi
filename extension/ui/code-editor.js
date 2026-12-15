@@ -243,7 +243,7 @@ export function bindCodeEditor(field, documents = new Map()) {
     delete surface.dataset.cursors;
   }
   return {
-    show, setLanguage, clear,
+    show, setLanguage, clear, view,
     get doc() { return active?.state.doc; },
     get mode() { return active?.mode ?? 'auto'; },
     get language() { return languageNames[active?.id ?? 'text']; },
