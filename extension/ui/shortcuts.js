@@ -15,6 +15,7 @@ const groups = [
   ['찾기', 'Search', [
     ['Ctrl+K', '메모와 답장 검색', 'Search memos and replies'],
     ['Ctrl+F', '찾기', 'Find'],
+    ['F7', '검색 결과로 이동', 'Focus search results'],
     ['Ctrl+H', '바꾸기', 'Replace'],
     ['Ctrl+G', '줄로 이동', 'Go to line'],
     ['Ctrl+F2', '줄 북마크 전환', 'Toggle bookmark'],

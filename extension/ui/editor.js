@@ -2,6 +2,7 @@ import { editorTab } from './editor-tab.js';
 import { t } from '../language.js';
 import { element, formatDate, memoExcerpt } from './dom.js';
 import { bindEditorFind } from './editor-find.js';
+import { bindResultDock } from './result-dock.js';
 import { handleLineCommand } from './editor-lines.js';
 import { bindEditorPosition } from './editor-position.js';
 import { bindCodeEditor, languageNames } from './code-editor.js';
@@ -67,10 +68,25 @@ export function bindEditor({ model, resolveMemo, parkMemo, activate, activateNew
   }
   footer.before(element('home-status'), element('detail-status'));
   element('save-state').after(element('draft-status'));
-  const finder = bindEditorFind(input, '', searchTabs);
+  const dock = bindResultDock(key => {
+    if (key !== token || previewing) {
+      const target = external.files.find(item => item.key === key);
+      if (target) external.select(target);
+      else if (order.includes(key) || model().memos.some(memo => memoToken(memo.id) === key)) select(key);
+      else return;
+    }
+    if (token !== key || !input()) return;
+    cancelScrollRestore();
+    return engines.get(input()).view;
+  });
+  const finder = bindEditorFind(input, '', searchTabs, (query, hits, offset) => {
+    const label = file?.label ?? model().memo?.documentPath ??
+      Array.from(tabs.children).find(box => box.dataset.token === token)?.firstElementChild.textContent;
+    dock.add(token, label, engines.get(input()).doc, query, hits, offset);
+  });
   const position = bindEditorPosition();
   const documents = new Map();
-  const engines = new Map([compose, edit].map(field => [field, bindCodeEditor(field, documents)]));
+  const engines = new Map([compose, edit].map(field => [field, bindCodeEditor(field, documents, dock.change)]));
   const fileTabs = document.createElement('div');
   fileTabs.id = 'external-tabs';
   const options = element('file-options');
@@ -259,6 +275,7 @@ export function bindEditor({ model, resolveMemo, parkMemo, activate, activateNew
     tabs.replaceChildren();
     for (const id of ['desk-date', 'save-state', 'text-stats', 'toggle-replies']) element(id).textContent = '';
     finder.close();
+    dock.clear();
     setThread(false);
     showList(!small.matches);
     focusMode(false);
@@ -679,6 +696,7 @@ export function bindEditor({ model, resolveMemo, parkMemo, activate, activateNew
   return {
     pins, restore, reset, render, setThread, refreshFind: finder.refresh,
     replaceNew(key, id) {
+      dock.rename(newToken(key), memoToken(id));
       const index = order.indexOf(newToken(key));
       if (index < 0) return;
       rememberScroll();

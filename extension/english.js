@@ -1,5 +1,14 @@
 // Only application strings are translated. Placeholders are filled after lookup.
 export const english = {
+  '연결한 파일은 원본에 저장됩니다.': 'Changes are saved to the linked file.',
+  '불러온 파일은 저장 폴더에 복사됩니다.': 'Imported files are copied to the memo folder.',
+  '모두 찾기': 'Find all',
+  '전체 지우기': 'Clear all',
+  '이 검색 결과 지우기': 'Clear these results',
+  '문서가 닫혔습니다.': 'Document closed.',
+  '문서가 변경되었습니다.': 'Document changed.',
+  '일치한 내용이 변경되었습니다.': 'Match changed.',
+  '저장 폴더의 문서는 메모로 열립니다. 저장 파일을 쓰면 직접 연결한 문서만 열립니다.': 'A folder opens its documents as memos. A vault file opens only linked documents.',
   '같은 단어 강조': 'Highlight matches',
   '이 단어 강조 지우기': 'Clear this highlight',
   '모든 강조 지우기': 'Clear all highlights',

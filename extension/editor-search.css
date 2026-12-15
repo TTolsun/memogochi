@@ -1,3 +1,58 @@
+#editor-find { padding-right: 32px; }
+#editor-find input { flex-basis: 96px; }
+#desk #editor-find > button { padding-inline: 7px; }
+#desk #close-find { position: absolute; right: 0; top: 4px; font-size: 1rem; }
+#desk #find-all { color: var(--blue-ink); background: var(--tint); font-weight: 650; }
+#desk #find-all:disabled { opacity: .55; }
+#search-dock { flex: none; border-top: 1px solid var(--line); background: var(--surface); font-size: .8rem; }
+#search-dock header, #result-groups summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 10px;
+}
+#desk #toggle-results { font-weight: 650; color: var(--ink); padding-inline: 4px; }
+#toggle-results::before, #result-groups summary::before { content: '▸'; margin-right: 6px; color: var(--muted); }
+#toggle-results[aria-expanded=true]::before, #result-groups details[open] summary::before { content: '▾'; }
+#result-total { color: var(--blue-ink); background: var(--tint); padding: 1px 6px; border-radius: 8px; }
+#result-notice { flex: 1; color: var(--muted); }
+#result-groups { max-height: min(26vh, 290px); overflow: auto; scrollbar-width: thin; overflow-anchor: none; }
+#result-groups summary {
+  cursor: pointer;
+  background: var(--canvas);
+  color: var(--muted);
+  padding-left: 15px;
+  border-block: 1px solid var(--line);
+}
+#result-groups summary strong { color: var(--ink); max-width: 48%; }
+#result-groups summary span:first-of-type { flex: 1; border-left: 1px solid var(--line); padding-left: 10px; }
+#result-groups summary strong, #result-groups span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#desk #result-groups summary button { padding: 2px 8px; font-size: 1rem; }
+#result-groups details > div { position: relative; }
+#desk #result-groups [data-hit] {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  height: 28px;
+  padding: 0 12px;
+  gap: 12px;
+  border-radius: 0;
+  color: var(--ink);
+  font: 13px/1.45 Consolas, monospace;
+}
+#desk #result-groups [aria-current] { background: var(--tint); box-shadow: inset 3px 0 var(--action); }
+#result-groups [data-hit]:focus-visible { outline-offset: -2px; }
+#result-groups [data-hit] span:first-child {
+  flex: none;
+  width: 8ch;
+  text-align: right;
+  padding-right: 10px;
+  border-right: 1px solid var(--line);
+  color: var(--muted);
+}
+#result-groups mark { background: #ffe496; color: #392b00; border-radius: 2px; }
+
 #find-results {
   flex: 1 0 100%;
   min-width: 0;

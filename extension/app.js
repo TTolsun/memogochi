@@ -364,8 +364,8 @@ function renderStorageLabels() {
   element('open-profile').hidden = !active?.profileDirectory || active.profile;
   element('import-files').textContent = linking ? t('파일 연결') : t('파일 불러오기');
   element('file-import-hint').textContent = linking
-    ? t('.txt, .md 파일을 고르거나 이 화면에 끌어다 놓으면 그 파일을 그대로 메모로 엽니다. 수정하면 원래 파일에 저장합니다.')
-    : t('.txt, .md 파일을 고르거나 이 화면에 끌어다 놓으면 저장 폴더로 복사해 메모로 엽니다.');
+    ? t('연결한 파일은 원본에 저장됩니다.')
+    : t('불러온 파일은 저장 폴더에 복사됩니다.');
   if (desk) {
     element('file-import-hint').textContent = linking
       ? t('선택한 파일을 메모로 연결합니다. 끌어 놓은 파일은 탭에서 직접 편집합니다.')

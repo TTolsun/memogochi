@@ -4,7 +4,7 @@ import { MAX_DOCUMENT_BYTES } from '../documents.js';
 import { patternFor, ranges, substitute } from './editor-search.js';
 import { highlightMatches } from './editor-highlights.js';
 
-export function bindEditorFind(activeInput, prefix = '', openTabs) {
+export function bindEditorFind(activeInput, prefix = '', openTabs, saveResults) {
   const element = id => byId(prefix + id);
   const panel = element('editor-find');
   const toggle = element('open-find');
@@ -17,7 +17,7 @@ export function bindEditorFind(activeInput, prefix = '', openTabs) {
   const regex = element('find-regex');
   const selection = element('find-selection');
   const tabs = element('find-tabs');
-  const actions = ['find-next', 'find-prev', 'replace-one', 'replace-all'].map(element);
+  const actions = ['find-next', 'find-prev', 'find-all', 'replace-one', 'replace-all'].map(element);
   const pressed = button => button.getAttribute('aria-pressed') === 'true';
   let scope;
   let index = -2;
@@ -237,6 +237,9 @@ export function bindEditorFind(activeInput, prefix = '', openTabs) {
   element('close-find').addEventListener('click', () => { close(); activeInput()?.focus(); });
   element('find-next').addEventListener('click', () => step(1));
   element('find-prev').addEventListener('click', () => step(-1));
+  element('find-all').addEventListener('click', () => {
+    if (hits.length) saveResults(query.value, hits, scope?.[0] ?? 0);
+  });
   element('replace-one').addEventListener('click', () => replace(false));
   element('replace-all').addEventListener('click', () => replace(true));
   tabs.addEventListener('click', findTabs);

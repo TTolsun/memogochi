@@ -41,7 +41,7 @@ function difference(before, after) {
   return { from, to, insert: after.slice(from, end) };
 }
 
-export function bindCodeEditor(field, documents = new Map()) {
+export function bindCodeEditor(field, documents = new Map(), onChange) {
   const surface = document.createElement('div');
   surface.className = 'code-surface';
   field.before(surface);
@@ -92,6 +92,7 @@ export function bindCodeEditor(field, documents = new Map()) {
     if (!active) return;
     active.state = change.state;
     if (change.docChanged) {
+      onChange?.(change);
       active.text = change.state.doc.toString();
       surface.toggleAttribute('data-large', active.text.length >= 1024 * 1024);
       if (field.value !== active.text) field.value = active.text;
