@@ -6,6 +6,7 @@
   <title>메모고치</title>
   <link rel="stylesheet" href="styles.css">
   <link rel="stylesheet" href="editor.css">
+  <link rel="stylesheet" href="editor-search.css">
   <link rel="stylesheet" href="external-editor.css">
   <link rel="stylesheet" href="code-editor.css">
   <script type="module" src="app.js"></script>
@@ -49,13 +50,17 @@
             <input type="search" id="find-text" aria-label="찾을 문구" placeholder="찾을 문구">
             <button type="button" id="find-case" aria-label="대소문자 구분" title="대소문자 구분" aria-pressed="false">Aa</button>
             <button type="button" id="find-word" aria-label="단어 단위로 찾기" title="단어 단위로 찾기" aria-pressed="false">[ab]</button>
+            <button type="button" id="find-regex" aria-label="정규식" title="정규식" aria-pressed="false">.*</button>
+            <button type="button" id="find-selection" aria-pressed="false">선택 영역</button>
             <button type="button" id="find-prev">이전</button>
             <button type="button" id="find-next">다음</button>
             <input id="replace-text" aria-label="바꿀 문구" placeholder="바꿀 문구">
             <button type="button" id="replace-one">바꾸기</button>
             <button type="button" id="replace-all">모두 바꾸기</button>
+            <button type="button" id="find-tabs">열린 탭 검색</button>
             <span id="find-count" role="status"></span>
             <button type="button" id="close-find" aria-label="찾기 닫기">×</button>
+            <div class="search-results" id="find-results" hidden></div>
           </div>
           <div id="desk-page"></div>
           <div id="desk-thread" hidden>

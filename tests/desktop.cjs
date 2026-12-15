@@ -311,6 +311,14 @@ async function checkFileMode(temporary) {
     await stubDialog(app, independent);
     await page.click('#start-external');
     await page.locator('#external-dialog .tok-keyword').waitFor();
+    await page.click('#external-open-find');
+    await page.click('#external-find-regex');
+    await page.fill('#external-find-text', 'n = [0-9]+');
+    await page.locator('#external-find-results').waitFor({ state: 'hidden' });
+    await page.click('#external-find-tabs');
+    await page.locator('#external-find-results button').click({ timeout: 5000 });
+    assert.equal(await page.locator('#external-input').evaluate(node =>
+      node.value.slice(node.selectionStart, node.selectionEnd)), 'n = 1');
     assert.equal(await page.inputValue('#external-input'), 'let n = 1;\n');
     await page.click('#external-tabs button:last-child');
     assert.equal(await page.isVisible('#storage-start'), true);

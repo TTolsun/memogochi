@@ -64,7 +64,7 @@ export function bindEditor({ model, activate, activateNew, startNew, dropNew, di
   }
   footer.before(element('home-status'), element('detail-status'));
   element('save-state').after(element('draft-status'));
-  const finder = bindEditorFind(input);
+  const finder = bindEditorFind(input, '', searchTabs);
   const position = bindEditorPosition();
   const documents = new Map();
   const engines = new Map([compose, edit].map(field => [field, bindCodeEditor(field, documents)]));
@@ -186,6 +186,25 @@ export function bindEditor({ model, activate, activateNew, startNew, dropNew, di
     let number = 1;
     while (used.has(number)) number++;
     return number;
+  }
+
+  function searchTabs() {
+    const { memos, drafts, buffers } = model();
+    const texts = new Map(memos.map(memo => [memoToken(memo.id), drafts.get(memo.id)?.text ?? memo.text]));
+    for (const buffer of buffers) texts.set(newToken(buffer.key), buffer.text);
+    return Array.from(tabs.children, box => {
+      const item = box.dataset.token;
+      return {
+        label: box.firstElementChild.textContent,
+        text: item === token ? input().value : (texts.get(item) ?? '').replace(/\r\n?/g, '\n'),
+        activate() {
+          if (item !== token && order.includes(item)) {
+            select(item);
+            cancelScrollRestore();
+          }
+        }
+      };
+    });
   }
 
   function renderTabs() {
@@ -361,6 +380,8 @@ export function bindEditor({ model, activate, activateNew, startNew, dropNew, di
       } else if (target.startsWith('new:')) dropNew(target.slice(4));
       else discardEdit(target.slice(3));
     }
+    // Cancel any worker that still holds a snapshot of the closed tab.
+    if (finder.visible) finder.close();
     const index = order.indexOf(target);
     if (index < 0) return render();
     order.splice(index, 1);
@@ -445,7 +466,8 @@ export function bindEditor({ model, activate, activateNew, startNew, dropNew, di
     if (event.key !== 'Escape' && !event.ctrlKey && !event.metaKey && !event.altKey) return;
     if (event.defaultPrevented || event.isComposing || event.keyCode === 229 || !model().ready ||
         document.querySelector('dialog[open], #pet-popover:not([hidden])')) return;
-    if (event.target === input() && handleLineCommand(event, event.target)) return;
+    const inEditor = input() && input().parentElement.contains(event.target);
+    if (inEditor && handleLineCommand(event, input())) return;
     if (!event.ctrlKey && !event.metaKey && event.key !== 'Escape') return;
     if (event.key === 'Escape') {
       if (finder.visible) { finder.close(); input()?.focus(); }
@@ -454,7 +476,7 @@ export function bindEditor({ model, activate, activateNew, startNew, dropNew, di
       return;
     }
     const key = event.key.toLowerCase();
-    if (key === 'g' && !event.shiftKey && !event.altKey && event.target === input()) {
+    if (key === 'g' && !event.shiftKey && !event.altKey && inEditor) {
       event.preventDefault();
       position.open();
     } else if (key === 's' && !event.shiftKey && !event.altKey) {
