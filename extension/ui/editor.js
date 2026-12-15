@@ -3,6 +3,8 @@ import { element, formatDate, memoExcerpt } from './dom.js';
 import { bindEditorFind } from './editor-find.js';
 import { handleLineCommand } from './editor-lines.js';
 import { bindEditorPosition } from './editor-position.js';
+import { bindCodeEditor, languageNames } from './code-editor.js';
+import { bindExternalEditor } from './external-editor.js';
 
 export function editorLayout() {
   const choice = element('workspace-layout');
@@ -64,6 +66,17 @@ export function bindEditor({ model, activate, activateNew, startNew, dropNew, di
   element('save-state').after(element('draft-status'));
   const finder = bindEditorFind(input);
   const position = bindEditorPosition();
+  const documents = new Map();
+  const engines = new Map([compose, edit].map(field => [field, bindCodeEditor(field, documents)]));
+  const external = bindExternalEditor(() => !element('storage-start').hidden ||
+    (model().ready && !desk.closest('[hidden]')));
+  const language = element('editor-language');
+  language.add(new Option('', 'auto'));
+  for (const [mode, label] of Object.entries(languageNames)) language.add(new Option(label, mode));
+  language.addEventListener('change', () => {
+    engines.get(input())?.setLanguage(language.value);
+    input()?.focus({ preventScroll: true });
+  });
   const toolbarReturn = !element('memo-return').hidden;
 
   function input() {
@@ -109,6 +122,10 @@ export function bindEditor({ model, activate, activateNew, startNew, dropNew, di
     numbers.clear();
     cancelScrollRestore();
     scrollOffsets.clear();
+    for (const engine of engines.values()) engine.reset();
+    language.value = 'auto';
+    language.options[0].textContent = '';
+    external.reset();
     closed.length = 0;
     pins.clear();
     position.reset();
@@ -178,6 +195,7 @@ export function bindEditor({ model, activate, activateNew, startNew, dropNew, di
     order = order.filter(item => item.startsWith('id:') ? byId.has(item.slice(3)) : unsaved.has(item.slice(4)));
     for (const key of unsaved.keys()) if (!order.includes(newToken(key))) order.push(newToken(key));
     for (const item of scrollOffsets.keys()) if (!order.includes(item)) scrollOffsets.delete(item);
+    for (const item of documents.keys()) if (!order.includes(item)) documents.delete(item);
     for (const key of numbers.keys()) if (!unsaved.has(key)) numbers.delete(key);
     for (const key of unsaved.keys()) if (!numbers.has(key)) numbers.set(key, newNumber());
     const items = order.map(item => {
@@ -213,7 +231,7 @@ export function bindEditor({ model, activate, activateNew, startNew, dropNew, di
     const {dirty, memo, encrypted} = model();
     element('desk-footer').hidden = encrypted && !memo;
     const text = input()?.value ?? memo?.text ?? '';
-    position.update(previewing ? null : input(), text);
+    position.update(previewing ? null : input(), text, engines.get(input())?.doc);
     const status = dirty ? t('수정 중') : current ? t('저장 완료') : t('새 메모');
     if (element('save-state').textContent !== status) element('save-state').textContent = status;
     element('save-state').classList.toggle('modified', dirty);
@@ -225,6 +243,7 @@ export function bindEditor({ model, activate, activateNew, startNew, dropNew, di
     const next = memo ? memoToken(memo.id) : encrypted ? undefined : newToken(composeKey);
     const changed = token !== next;
     if (changed) {
+      for (const engine of engines.values()) engine.clear();
       cancelScrollRestore();
       position.reset();
       token = next;
@@ -256,6 +275,13 @@ export function bindEditor({ model, activate, activateNew, startNew, dropNew, di
     element('show-preview').setAttribute('aria-pressed', String(reading));
     element('open-find').disabled = !input() && !current || Boolean(memo?.documentMissing);
     if (reading && input()) preview();
+    const engine = engines.get(input());
+    language.hidden = reading || !engine;
+    if (engine && token) {
+      engine.show(token, memo?.documentPath ?? 'memo.md');
+      language.options[0].textContent = t`자동 · ${engine.detected}`;
+      language.value = engine.mode;
+    }
     renderTabs();
     stats();
     if (changed && !reading && scrollOffsets.has(token)) {
@@ -463,6 +489,7 @@ export function bindEditor({ model, activate, activateNew, startNew, dropNew, di
       if (index < 0) return;
       rememberScroll();
       if (scrollOffsets.has(newToken(key))) scrollOffsets.set(memoToken(id), scrollOffsets.get(newToken(key)));
+      if (documents.has(newToken(key))) documents.set(memoToken(id), documents.get(newToken(key)));
       order[index] = memoToken(id);
       order = order.filter((item, at) => at === index || item !== memoToken(id));
     },

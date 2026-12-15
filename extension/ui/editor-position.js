@@ -1,9 +1,6 @@
 import { t } from '../language.js';
 import { element } from './dom.js';
 
-// Keep a sparse index so cursor moves only scan a small group of lines.
-const STRIDE = 128;
-
 function characters(text) {
   let count = text.length;
   const pairs = /[\uD800-\uDBFF][\uDC00-\uDFFF]/g;
@@ -11,65 +8,57 @@ function characters(text) {
   return count;
 }
 
-export function bindEditorPosition() {
-  const button = element('cursor-position');
+export function bindEditorPosition(button = element('cursor-position'), stats = element('text-stats')) {
   const dialog = element('line-dialog');
   const number = element('line-number');
   let field;
-  let starts = [];
+  let doc;
   let line = 1;
   let total = 1;
 
   function refresh() {
-    if (!field) return;
+    if (!field || !doc) return;
     const { value, selectionStart, selectionEnd, selectionDirection } = field;
     const caret = selectionDirection === 'backward' ? selectionStart : selectionEnd;
-    const group = starts.findLastIndex(offset => offset <= caret);
-    line = group * STRIDE + 1;
-    let start = starts[group];
-    while (start < caret) {
-      const next = value.indexOf('\n', start);
-      if (next < 0 || next >= caret) break;
-      start = next + 1;
-      line++;
-    }
-    const column = characters(value.slice(start, caret)) + 1;
+    const row = doc.lineAt(Math.min(caret, doc.length));
+    line = row.number;
+    const column = characters(value.slice(row.from, caret)) + 1;
     const selected = characters(value.slice(selectionStart, selectionEnd));
     button.textContent = t`${line.toLocaleString()}행 ${column.toLocaleString()}열`
       + (selected ? t` · ${selected.toLocaleString()}자 선택` : '');
   }
 
-  function update(input, text) {
+  function update(input, text, documentText) {
     if (field !== input) {
       reset();
       field = input;
       field?.addEventListener('selectionchange', refresh);
     }
-    starts = [0];
-    total = 1;
-    for (let i = text.indexOf('\n'); i !== -1; i = text.indexOf('\n', i + 1)) {
-      if (total % STRIDE === 0) starts.push(i + 1);
-      total++;
-    }
-    element('text-stats').textContent = t`${characters(text).toLocaleString()}자 · ${total.toLocaleString()}줄`;
-    button.hidden = !field;
+    doc = documentText;
+    total = doc?.lines ?? (text.match(/\n/g)?.length ?? 0) + 1;
+    if (stats) stats.textContent = t`${characters(text).toLocaleString()}자 · ${total.toLocaleString()}줄`;
+    button.hidden = !field || !doc;
     refresh();
   }
 
   function reset() {
     field?.removeEventListener('selectionchange', refresh);
     field = null;
-    starts = [];
+    doc = undefined;
     button.hidden = true;
     button.textContent = '';
+    if (!ownsDialog) return;
+    ownsDialog = false;
     dialog.close();
     number.value = '';
     number.removeAttribute('max');
     element('line-range').textContent = '';
   }
 
+  let ownsDialog = false;
   function open() {
-    if (!field || dialog.open) return;
+    if (!field || !doc || dialog.open) return;
+    ownsDialog = true;
     refresh();
     number.max = total;
     number.value = line;
@@ -79,14 +68,13 @@ export function bindEditorPosition() {
   }
 
   button.addEventListener('click', open);
-  element('line-cancel').addEventListener('click', () => dialog.close());
+  dialog.addEventListener('close', () => { ownsDialog = false; });
+  element('line-cancel').addEventListener('click', () => { if (ownsDialog) dialog.close(); });
   number.form.addEventListener('submit', event => {
+    if (!ownsDialog) return;
     event.preventDefault();
-    const target = number.valueAsNumber - 1;
-    const group = Math.floor(target / STRIDE);
-    let offset = starts[group];
-    const text = field.value;
-    for (let i = group * STRIDE; i < target; i++) offset = text.indexOf('\n', offset) + 1;
+    if (!doc || number.valueAsNumber > doc.lines) return dialog.close();
+    const offset = doc.line(number.valueAsNumber).from;
     dialog.close();
     field.focus();
     field.setSelectionRange(offset, offset);

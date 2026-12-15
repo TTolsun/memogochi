@@ -1,0 +1,55 @@
+#external-dialog {
+  width: calc(100% - 32px);
+  max-width: none;
+  height: calc(100% - 32px);
+  max-height: none;
+  padding: 0;
+  background: var(--surface);
+}
+#external-dialog[open] { display: flex; flex-direction: column; }
+#external-tools, #external-footer, #external-editor-find, #external-tabs, #external-tabs > div {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+#external-tools, #external-footer, #external-editor-find { padding: 10px 15px; flex-wrap: wrap; }
+#external-title { margin-right: auto; font-size: 1rem; }
+#external-dialog button, #external-dialog select, #external-editor-find input {
+  padding: 6px 9px;
+  font-size: .82rem;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--ink);
+}
+#external-dialog button:not(:disabled):hover { background: var(--raised); }
+#external-dialog button[aria-pressed=true], #external-dialog button[aria-expanded=true] {
+  background: var(--tint);
+  color: var(--blue-ink);
+}
+#external-tabs {
+  overflow-x: auto;
+  flex: none;
+  background: var(--canvas);
+  border-block: 1px solid var(--line);
+  padding: 5px 12px;
+}
+#external-tabs > div { gap: 0; padding: 2px; border-radius: 6px; }
+#external-tabs > div:has([aria-current]) { background: var(--surface); box-shadow: 0 1px 3px #25242118; }
+#external-tabs button { border: 0; background: transparent; white-space: nowrap; }
+#external-tabs button:first-child { max-width: min(55vw, 255px); overflow: hidden; text-overflow: ellipsis; }
+#external-tabs button[aria-current] { color: var(--blue-ink); font-weight: 650; }
+#external-tabs [data-dirty] button:first-child::before, #open-external[data-dirty]::before, #start-external[data-dirty]::before { content: '● '; color: var(--action); }
+#external-editor-find input { flex: 1 1 120px; min-width: 0; }
+#external-editor-find, #external-tabs:empty { border-bottom: 1px solid var(--line); }
+#external-footer { border-top: 1px solid var(--line); color: var(--muted); font-size: .78rem; }
+#external-status { flex: 1 1 185px; }
+#external-format { font-variant-numeric: tabular-nums; }
+#external-dialog #external-save:not(:disabled) { color: white; background: var(--action); }
+#external-error:not(:empty) { max-height: 25vh; overflow: auto; white-space: pre-line; padding: 9px 15px; color: var(--danger); }
+#external-target, #external-error { overflow-wrap: anywhere; }
+@media (max-width: 600px) {
+  #external-dialog { width: 100%; height: 100%; border: 0; border-radius: 0; }
+  #external-tools, #external-footer, #external-editor-find { padding: 7px; }
+  #external-title { width: 100%; }
+}

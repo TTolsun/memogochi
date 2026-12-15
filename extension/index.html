@@ -6,6 +6,8 @@
   <title>메모고치</title>
   <link rel="stylesheet" href="styles.css">
   <link rel="stylesheet" href="editor.css">
+  <link rel="stylesheet" href="external-editor.css">
+  <link rel="stylesheet" href="code-editor.css">
   <script type="module" src="app.js"></script>
 </head>
 <body>
@@ -36,6 +38,7 @@
         <div id="desk-body">
           <div id="desk-tools">
             <span id="desk-date"></span>
+            <button id="open-external" type="button" title="파일 열기 (Ctrl+O)" aria-keyshortcuts="Control+o">외부 파일</button>
             <button id="pin-memo" type="button" aria-pressed="false" title="메모 고정" aria-label="메모 고정">
               <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m10 2 8 8-1 1-2-1-4 4v3l-8-8h3l4-4-1-2zM7 13l-5 5"/></svg>
             </button>
@@ -62,6 +65,7 @@
         </div>
         <div id="desk-footer">
           <span id="save-state" role="status"></span>
+          <select id="editor-language" aria-label="구문 강조" title="구문 강조"></select>
           <button id="cursor-position" type="button" title="줄로 이동 (Ctrl+G)" aria-keyshortcuts="Control+g" hidden></button>
           <span id="text-stats"></span>
         </div>
@@ -389,6 +393,7 @@
     <button id="choose-new-folder" type="button" hidden>새 저장 폴더 선택</button>
     <button id="create-vault-file" type="button">폴더 없이 저장 파일 만들기</button>
     <button id="open-vault-file" type="button">기존 저장 파일 열기</button>
+    <button id="start-external" type="button" class="desk-only">저장소 없이 외부 파일 편집</button>
     <p id="folder-start-status" class="status" role="status"></p>
   </main>
   <div id="storage-recovery" hidden>

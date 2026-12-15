@@ -149,27 +149,7 @@ body:not(.editor-layout) .desk-only { display: none !important; }
 #desk-tools #delete-memo, #desk .detail-actions [data-action="delete"] { color: var(--danger); }
 #desk-date { color: var(--muted); font-size: .78rem; margin-right: auto; }
 #desk #detail-path { font-size: .73rem; margin: 0 0 10px; }
-#desk :is(#memo-input, #edit-input) {
-  width: 100%;
-  field-sizing: fixed;
-  min-height: 210px;
-  max-height: none;
-  height: 210px;
-  resize: none;
-  flex: 1 0 210px;
-  padding: 8px 3px;
-  margin: 0;
-  font-size: 1.05rem;
-  line-height: 1.85;
-  letter-spacing: -.012em;
-  border: 0;
-  border-radius: 0;
-  outline-offset: 0;
-  scrollbar-width: thin;
-  tab-size: 4;
-}
 #desk :is(#memo-input,#edit-input):focus-visible { outline: none; box-shadow: inset 0 -1px var(--tint); }
-#desk :is(#memo-input,#edit-input)::first-line { font-size: 1.5em; font-weight: 700; letter-spacing: -.04em; }
 #desk #memo-input::placeholder { font-size: 1.25rem; font-weight: 550; color: #86878a; }
 #desk #match-tools { top: 0; }
 #desk #edit-conflict { margin-bottom: 18px; }

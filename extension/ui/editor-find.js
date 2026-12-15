@@ -1,9 +1,10 @@
 import { t } from '../language.js';
-import { element } from './dom.js';
+import { element as byId } from './dom.js';
 import { MAX_DOCUMENT_BYTES } from '../documents.js';
 
 // Work only on the visible textarea. No automatic writes or cross-file replacements.
-export function bindEditorFind(activeInput) {
+export function bindEditorFind(activeInput, prefix = '') {
+  const element = id => byId(prefix + id);
   const panel = element('editor-find');
   const toggle = element('open-find');
   const query = element('find-text');
@@ -90,7 +91,7 @@ export function bindEditorFind(activeInput) {
     if (selected && !selected.includes('\n') && selected.length < 500) query.value = selected;
     panel.hidden = false;
     toggle.setAttribute('aria-expanded', 'true');
-    element('desk-body').scrollTop = 0;
+    if (!prefix) element('desk-body').scrollTop = 0;
     scan();
     (withReplacement && query.value ? replacement : query).select();
   }
