@@ -2,8 +2,8 @@ const assert = require('node:assert/strict');
 const { launch } = require('./browser.cjs');
 
 async function exercise(page, external) {
-  const menu = page.locator((external ? '#external-tools' : '#desk-tools') + ' .editor-automation');
-  const input = page.locator(external ? '#external-input' : '#memo-input');
+  const menu = page.locator('#desk-tools .editor-automation');
+  const input = page.locator(external ? '#edit-input' : '#memo-input');
   const run = value => menu.selectOption(value);
   const key = value => page.keyboard.press(value);
   const value = async expected => assert.equal(await input.inputValue(), expected);
@@ -69,7 +69,7 @@ async function checkEditorAutomation() {
     await page.locator('#memo-form .cm-content:focus').waitFor();
     await exercise(page, false);
     await require('./file-tab.cjs').openTestFile(page);
-    await page.locator('#external-workspace .cm-content:focus').waitFor();
+    await page.locator('#edit-form .cm-content:focus').waitFor();
     await exercise(page, true);
     assert.deepEqual(errors, []);
     assert.deepEqual(session.external, []);

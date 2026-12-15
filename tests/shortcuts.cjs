@@ -28,7 +28,7 @@ async function checkShortcuts() {
     await press('F1');
     await page.locator('#shortcut-query:focus').waitFor();
     await press('Escape');
-    await page.locator('#external-workspace .cm-content:focus').waitFor();
+    await page.locator('#edit-form .cm-content:focus').waitFor();
     assert.deepEqual(session.external, []);
     console.log('PASS  shortcut lookup from settings, memo and external editor with focus restoration');
   } finally {

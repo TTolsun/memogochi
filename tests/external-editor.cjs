@@ -24,7 +24,7 @@ async function checkExternalEditor() {
       }
       window.showOpenFilePicker = async options => options.id === 'external-editor' ? files : [];
     });
-    const field = page.locator('#external-input');
+    const field = page.locator('#edit-input');
     const tabs = page.locator('#external-tabs > div');
     const read = () => page.evaluate(async () => {
       const folder = await (await navigator.storage.getDirectory()).getDirectoryHandle('external');
@@ -40,9 +40,9 @@ async function checkExternalEditor() {
     assert.equal(await page.isVisible('#desk-body'), true);
     await page.keyboard.press('Control+Alt+ArrowRight');
     assert.equal(await field.inputValue(), 'const a = 1;\n');
-    await page.locator('#external-workspace .cm-content .tok-keyword').waitFor();
-    await page.locator('#external-workspace .cm-lineNumbers > .cm-gutterElement:not([style*="visibility: hidden"])').first().waitFor();
-    assert.match(await page.innerText('#external-format'), /UTF-8.*CRLF/);
+    await page.locator('#edit-form .cm-content .tok-keyword').waitFor();
+    await page.locator('#edit-form .cm-lineNumbers > .cm-gutterElement:not([style*="visibility: hidden"])').first().waitFor();
+    assert.match(await page.textContent('#external-format'), /UTF-8.*CRLF/);
     await field.press('Control+g');
     await page.fill('#line-number', '2');
     await page.press('#line-number', 'Enter');
@@ -52,7 +52,7 @@ async function checkExternalEditor() {
     await tabs.last().locator('button').first().click();
     assert.equal(await field.inputValue(), '{"a":1}');
     await page.keyboard.press('Control+o');
-    await page.waitForFunction(() => document.querySelector('#external-input').value === 'const a = 2;\n');
+    await page.waitForFunction(() => document.querySelector('#edit-input').value === 'const a = 2;\n');
     assert.equal(await tabs.count(), 2);
     assert.deepEqual(await field.evaluate(node => [node.selectionStart, node.selectionEnd]), [6, 7]);
     await field.press('Control+z');
@@ -60,9 +60,9 @@ async function checkExternalEditor() {
     await field.press('Control+y');
     assert.equal(await field.inputValue(), 'const a = 2;\n');
     await field.press('Control+h');
-    await page.fill('#external-find-text', '2');
-    await page.fill('#external-replace-text', '3');
-    await page.click('#external-replace-all');
+    await page.fill('#find-text', '2');
+    await page.fill('#replace-text', '3');
+    await page.click('#replace-all');
     assert.equal(await field.inputValue(), 'const a = 3;\n');
     await page.keyboard.press('Escape');
     assert.equal(await read(), 'const a = 1;\r\n');
@@ -86,7 +86,7 @@ async function checkExternalEditor() {
     assert.equal(await read(), 'const a = 3;\r\n');
     assert.equal(await field.inputValue(), '{"a":1}');
     await tabs.first().locator('button').last().click();
-    await page.locator('#external-workspace').waitFor({ state: 'hidden' });
+    await page.locator('#edit-form').waitFor({ state: 'hidden' });
     await page.locator('.code-surface:has(#memo-input) .cm-content:focus').waitFor();
     assert.equal(await memo.inputValue(), '원래 초안');
     await page.evaluate(async () => {
@@ -108,7 +108,7 @@ async function checkExternalEditor() {
       ['settings.js', '(2) settings.js']);
     await field.evaluate(node => { node.scrollLeft = 1000; });
     await tabs.last().locator('button').first().click();
-    await page.selectOption('#external-language', 'markdown');
+    await page.selectOption('#editor-language', 'markdown');
     await field.fill('다른 설정');
     await tabs.first().locator('button').first().click();
     assert.equal(await field.evaluate(node => node.scrollLeft), 1000);

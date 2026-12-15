@@ -31,6 +31,7 @@ async function checkFolderSearch() {
       window.showDirectoryPicker = async () => folder;
     });
     await page.keyboard.press('Control+o');
+    await page.locator('#external-tabs [aria-current]').waitFor();
     await page.click('#folder-launch');
     await page.click('#folder-choose');
     await page.fill('#folder-query', 'find');
@@ -55,7 +56,7 @@ async function checkFolderSearch() {
     await page.click('#folder-close');
     await page.evaluate(() => seed('already-open.txt', 'other').then(() => {}));
     await page.waitForFunction(() => document.querySelector('#external-status').textContent.includes('원본이 바뀌'));
-    assert.equal(await page.inputValue('#external-input'), 'find');
+    assert.equal(await page.inputValue('#edit-input'), 'find');
     await page.click('#folder-launch');
     await page.click('#folder-choose');
     await page.check('#folder-large');
@@ -68,7 +69,7 @@ async function checkFolderSearch() {
     await page.click('#folder-apply');
     await row.getByText('저장됨').waitFor();
     await row.locator('button').click();
-    await page.waitForFunction(() => document.querySelector('#external-input').value.endsWith('done'));
+    await page.waitForFunction(() => document.querySelector('#edit-input').value.endsWith('done'));
     assert.equal(await page.locator('#external-tabs > div').count(), 2);
     assert.deepEqual(errors, []);
     assert.deepEqual(session.external, []);

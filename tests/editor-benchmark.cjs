@@ -38,9 +38,13 @@ async function sample(extension, size) {
       return navigator.userAgent.match(/Chrome\/[\d.]+/)[0];
     }, size * MiB);
     const result = { browser, size };
+    // Keep historical MEMO_BENCH_REF runs comparable across editor layouts.
+    const legacy = await page.locator('#external-input').count() > 0;
+    const inputSelector = legacy ? '#external-input' : '#edit-input';
+    const find = legacy ? '#external-' : '#';
     await page.keyboard.press('Control+o');
     await page.waitForFunction(() => document.querySelector('#external-error').textContent ||
-      document.querySelector(':is(#external-workspace, #external-dialog) .cm-content:focus .cm-line'));
+      document.querySelector(':is(#edit-form, #external-workspace, #external-dialog) .cm-content:focus .cm-line'));
     result.openMs = await page.evaluate(() => window.elapsed());
     const error = await page.textContent('#external-error');
     if (error) {
@@ -49,7 +53,7 @@ async function sample(extension, size) {
     } else {
       const input = [];
       // Replace the first three characters to stay at exactly the original byte size.
-      await page.locator('#external-input').evaluate(field => field.setSelectionRange(0, 3));
+      await page.locator(inputSelector).evaluate(field => field.setSelectionRange(0, 3));
       for (const letter of 'xyz') {
         await page.evaluate(() => {
           window.start = NaN;
@@ -62,26 +66,25 @@ async function sample(extension, size) {
         input.push(ms);
       }
       result.inputMs = input;
-      assert.ok(await page.evaluate(bytes => {
-        const text = document.querySelector('#external-input').value;
+      assert.ok(await page.locator(inputSelector).evaluate((field, bytes) => {
+        const text = field.value;
         return text.length === bytes && text.startsWith('xyz') && text.endsWith('needle\n');
       }, size * MiB));
       await page.keyboard.press('Control+f');
-      await page.locator('#external-find-text:focus').waitFor();
-      await page.evaluate(() => {
-        document.querySelector('#external-find-text').addEventListener('input',
+      await page.locator(find + 'find-text:focus').evaluate(node => {
+        node.addEventListener('input',
           () => { window.start = performance.now(); }, { once: true, capture: true });
       });
       await page.keyboard.insertText('needle');
-      await page.waitForFunction(() => {
-        const count = document.querySelector('#external-find-count').textContent;
+      await page.waitForFunction(selector => {
+        const count = document.querySelector(selector).textContent;
         return count && !count.includes('검색 중');
-      });
+      }, find + 'find-count');
       result.searchMs = await page.evaluate(() => window.elapsed());
-      result.matches = await page.textContent('#external-find-count');
+      result.matches = await page.textContent(find + 'find-count');
       assert.equal(result.matches, '1곳');
-      await page.click('#external-close-find');
-      await page.locator('#external-input').evaluate(field => field.focus());
+      await page.click(find + 'close-find');
+      await page.locator(inputSelector).evaluate(field => field.focus());
       await page.locator('#external-tabs [data-dirty]').waitFor({ state: 'attached' });
       await page.evaluate(() => {
         document.addEventListener('keydown', () => { window.start = performance.now(); }, { capture: true, once: true });
@@ -100,10 +103,10 @@ async function sample(extension, size) {
       });
       await page.keyboard.press('Control+o');
       await page.waitForFunction(() => document.querySelector('#external-error').textContent ||
-        document.querySelector(':is(#external-workspace, #external-dialog) .cm-content:focus .cm-line'));
+        document.querySelector(':is(#edit-form, #external-workspace, #external-dialog) .cm-content:focus .cm-line'));
       assert.equal(await page.textContent('#external-error'), '');
-      result.verified = await page.evaluate(bytes => {
-        const text = document.querySelector('#external-input').value;
+      result.verified = await page.locator(inputSelector).evaluate((field, bytes) => {
+        const text = field.value;
         if (text.length !== bytes) return false;
         const chunk = ('example data '.padEnd(511, 'a') + '\n').repeat(2048);
         for (let n = 0; n < bytes; n += chunk.length) {

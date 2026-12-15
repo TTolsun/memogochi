@@ -11,7 +11,7 @@ import { bindReplyDialog, findOriginalReply } from './ui/reply-dialog.js';
 import { DocumentConflictError, DocumentWriteError, folderConnection, copyVaultToFolder, importIntoFolder, inspectFolder, useFolder, reconnectFolder, relinkDocument, restoreStorage, moveProfileToFolder } from './vault.js';
 import { FolderAccessError, readVaultFile } from './folder.js';
 import { FileSet } from './file-set.js';
-import { checkMemoSize, detectFormat, documentChanged, memoIdForHandle, unreadableDocuments, unreadableReasons } from './documents.js';
+import { checkMemoSize, detectFormat, documentChanged, documentFormat, memoIdForHandle, unreadableDocuments, unreadableReasons } from './documents.js';
 import { bindFolderFiles } from './ui/folder-files.js';
 import { applyMemoCare, petHatched, petSubject, petView, PET_FORM_DETAILS } from './pet.js';
 import { bindPet } from './ui/pet.js';
@@ -103,6 +103,7 @@ const replyDialog = bindReplyDialog(change);
 const editorReturn = bindEditorReturn(id => {
   if (!workspaceReady || lockPending) return undefined;
   if (id === 'memo-input') return viewGeneration;
+  if (id === 'edit-input' && desk?.fileActive) return desk.fileKey;
   const memo = currentMemo();
   if (!memo) return undefined;
   if (id === 'edit-input') return editSession;
@@ -155,6 +156,7 @@ const desk = editorLayout() && !quickMemo ? bindEditor({
       return folderConnection()?.directory === directory ? state.memos : [];
     });
   },
+  parkMemo() { closeDetail(false); },
   activate(id) {
     if (id) openArchiveDetail(id);
     else closeDetail(false);
@@ -166,9 +168,9 @@ const desk = editorLayout() && !quickMemo ? bindEditor({
   save: saveCurrent,
   refreshArchive,
   clearMatches() { detailSearch.reset(); },
-  preview() {
-    const memo = currentMemo();
-    const text = detailSearch.active ? memo.text : element('edit-input').value;
+  preview(file) {
+    const memo = file ? { id: file.key, documentFormat: documentFormat(file.file.name) ?? 'text' } : currentMemo();
+    const text = !file && detailSearch.active ? memo.text : element('edit-input').value;
     const original = element('detail-original');
     if (original.textContent !== text) original.textContent = text;
     documentPreview.update({ ...memo, text });
@@ -681,7 +683,11 @@ bindTextForm('memo-form', 'memo-input', 'memo-save', 'home-status', async (text,
   });
   savedFolderMemos.delete(key);
   creationIds.delete(key);
-  if (!returnAfterSave && detailId === previousId && composeKey === key) {
+  if (desk?.fileActive && composeKey === key) {
+    // The first save can finish after the user has moved into another file.
+    // Keep the saved tab in the strip without taking over the shared form.
+    desk.replaceNew(key, saved.id);
+  } else if (!returnAfterSave && detailId === previousId && composeKey === key) {
     const input = element('memo-input');
     const focus = editorField();
     const keepWriting = [input, element('memo-save'), document.body].includes(focus)
@@ -1039,6 +1045,7 @@ async function copyText(text) {
 }
 
 element('copy-memo').addEventListener('click', () => {
+  if (desk?.fileActive) return copyText(element('edit-input').value);
   const memo = currentMemo();
   if (!memo) return;
   if (!desk) return copyText(memo.text);
@@ -1314,7 +1321,8 @@ function unsavedDrafts() {
 function newMemoBuffers() {
   if (mode === 'encrypted') return [];
   const text = element('memo-input').value;
-  const buffers = !detailId || text ? [{ key: composeKey, text }] : [];
+  const showCompose = desk?.fileActive ? desk.keepCompose : !detailId;
+  const buffers = showCompose || text ? [{ key: composeKey, text }] : [];
   for (const [key, parked] of parkedMemos) buffers.push({ key, text: parked });
   return buffers;
 }
@@ -1646,6 +1654,7 @@ function selectionFilteredOut() {
 }
 
 function openDetail(id, replyId, source) {
+  desk?.showMemo();
   pendingArchiveChoice = undefined;
   const memo = state.memos.find(record => record.id === id);
   if (!memo) return;
@@ -1704,7 +1713,6 @@ function openDetail(id, replyId, source) {
 
 function openArchiveDetail(id, replyId, source) {
   if (!replyId && desk?.selectLinked(id, source?.dataset.hit)) return;
-  desk?.showMemo();
   // In the journal a path-only search also opens the selected note on the
   // first click. Only a second click should collapse it.
   const journalQuery = !desk && source?.matches('.archive-entry') ? element('archive-search').value.trim() : '';

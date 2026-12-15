@@ -201,3 +201,32 @@ body:not(.editor-layout) .desk-only { display: none !important; }
   #desk-footer :is(#memo-save,#edit-save,#memo-return) { padding: 6px 8px; }
   #desk-footer #edit-save::after, #desk-footer #memo-save span { display: none; }
 }
+
+#external-tabs { display: contents; }
+#external-tabs [data-dirty] button:first-child::before { content: '● '; color: var(--action); }
+#external-error { color: var(--danger); white-space: pre-line; }
+#external-target, #external-error { overflow-wrap: anywhere; }
+#desk #detail-path { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#file-options { position: relative; }
+#file-options summary { list-style: none; cursor: pointer; padding: 5px 9px; border-radius: 6px; }
+#file-options summary:hover, #file-options[open] summary { background: var(--raised); }
+#file-options > div {
+  position: absolute;
+  z-index: 5;
+  right: 0;
+  display: grid;
+  gap: 4px;
+  width: min(255px, 78vw);
+  padding: 10px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  border-radius: 9px;
+  box-shadow: 0 5px 18px #0002;
+}
+#file-options span { overflow-wrap: anywhere; font-size: .8rem; color: var(--muted); }
+#file-options span:empty { display: none; }
+#file-options button { text-align: left; }
+#file-options [aria-pressed=true]::after { content: ' ✓'; }
+@media (max-width: 900px) {
+  #file-options > div { right: auto; left: 0; }
+}

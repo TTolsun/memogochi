@@ -44,7 +44,7 @@ async function checkFolderEdit() {
     await page.click('#file-close');
 
     const memoEditor = page.locator('#edit-form .cm-content:focus');
-    const fileEditor = page.locator('#external-workspace .cm-content:focus');
+    const fileEditor = page.locator('#external-tabs [aria-current]');
     await row('memo.md').dblclick();
     await memoEditor.waitFor();
     assert.equal(await page.locator('dialog[open]').count(), 0);
@@ -54,13 +54,14 @@ async function checkFolderEdit() {
     await row('test.js').dblclick();
     await fileEditor.waitFor();
     assert.equal(await page.locator('dialog[open]').count(), 0);
-    assert.equal(await page.inputValue('#external-input'), 'const a = 1;\n');
+    assert.equal(await page.inputValue('#edit-input'), 'const a = 1;\n');
     await page.keyboard.press('Control+End');
     await page.keyboard.insertText('// 수정');
     // Open the same memo through the picker while both tabs have unsaved edits.
     const tabs = page.locator('#memo-tabs .memo-tab');
     const count = await tabs.count();
     await page.keyboard.press('Control+o');
+    await page.locator('#memo-tabs > [data-token] [aria-current]').waitFor();
     await memoEditor.waitFor();
     assert.equal(await tabs.count(), count);
     assert.equal(await page.inputValue('#edit-input'), '# memo draft');
@@ -70,7 +71,7 @@ async function checkFolderEdit() {
     await row('test.js').press('Enter');
     await fileEditor.waitFor();
     assert.equal(await tabs.count(), count);
-    assert.equal(await page.inputValue('#external-input'), 'const a = 1;\n// 수정');
+    assert.equal(await page.inputValue('#edit-input'), 'const a = 1;\n// 수정');
     await page.keyboard.press('Control+s');
     await page.waitForFunction(async () => await readSource() === 'const a = 1;\r\n// 수정');
     await page.keyboard.press('Control+n');
@@ -90,7 +91,7 @@ async function checkFolderEdit() {
     await fileEditor.waitFor();
     await page.keyboard.press('Control+End');
     await page.keyboard.insertText(' updated');
-    await page.click('#external-save');
+    await page.click('#edit-save');
     await page.locator('#external-tabs [data-dirty]').waitFor({ state: 'detached' });
     assert.equal(await page.evaluate(async () => {
       const { folderConnection } = await import('./vault.js');
@@ -109,6 +110,7 @@ async function checkFolderEdit() {
     });
     await page.click('#scan-files');
     await row('late.md').dblclick();
+    await page.locator('#memo-tabs > [data-token] [aria-current]').waitFor();
     await memoEditor.waitFor();
     assert.equal(await page.inputValue('#edit-input'), '# discovered');
     assert.equal(await page.locator('#external-tabs .memo-tab').count(), 1);

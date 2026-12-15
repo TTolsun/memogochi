@@ -2,6 +2,7 @@
 export const english = {
   '외부 파일': 'External files',
   '파일 열기 (Ctrl+O)': 'Open files (Ctrl+O)',
+  '파일 옵션': 'File options',
   '파일 열기': 'Open files',
   '메모로 돌아가기': 'Back to memos',
   '원본에 저장': 'Save to original',

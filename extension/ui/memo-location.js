@@ -82,5 +82,11 @@ export function bindMemoLocation(footer) {
     }
   }
 
-  return { show, reset() { revision++; display(''); } };
+  function showFile(file) {
+    revision++;
+    const path = file.handle?.nativePath || file.name;
+    display(path, path, file.handle?.nativePath ? label('전체 경로 복사', 'Copy full path') : label('파일 이름 복사', 'Copy file name'));
+  }
+
+  return { show, showFile, reset() { revision++; display(''); } };
 }

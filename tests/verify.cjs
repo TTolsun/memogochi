@@ -467,7 +467,7 @@ async function run() {
   await require('./folder-search.cjs').checkFolderSearch();
   await require('./memo-markdown.cjs').checkMemoMarkdown();
   await require('./memo-location.cjs').checkMemoLocation();
-  await require('./editor-split.cjs').checkEditorSplit();
+  await require('./shared-editor.cjs').checkSharedEditor();
   await require('./shortcuts.cjs').checkShortcuts();
   await require('./editor-markers.cjs').checkEditorMarkers();
   await require('./external-io.cjs').checkExternalIO();

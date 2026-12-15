@@ -284,7 +284,7 @@ async function dropFiles(page, files) {
     const transfer = new DataTransfer();
     for (const file of input.files) transfer.items.add(file);
     input.remove();
-    const target = document.querySelector('#memo-form .cm-content');
+    const target = [...document.querySelectorAll('#desk .cm-content')].find(node => node.getClientRects().length);
     const over = new DragEvent('dragover', { dataTransfer: transfer, bubbles: true, cancelable: true });
     target.dispatchEvent(over);
     const drop = new DragEvent('drop', { dataTransfer: transfer, bubbles: true, cancelable: true });
@@ -320,16 +320,17 @@ async function checkFileMode(temporary) {
     assert.equal(JSON.parse(fs.readFileSync(vault, 'utf8')).format, 2);
     await stubDialog(app, independent);
     await page.keyboard.press('Control+o');
-    await page.locator('#external-workspace .tok-keyword').waitFor();
-    await page.click('#external-open-find');
-    await page.click('#external-find-regex');
-    await page.fill('#external-find-text', 'n = [0-9]+');
-    await page.locator('#external-find-results').waitFor({ state: 'hidden' });
-    await page.click('#external-find-tabs');
-    await page.locator('#external-find-results button').click({ timeout: 5000 });
-    assert.equal(await page.locator('#external-input').evaluate(node =>
+    await page.locator('#external-tabs [aria-current]').waitFor();
+    await page.locator('#edit-form .tok-keyword').waitFor();
+    await page.click('#open-find');
+    await page.click('#find-regex');
+    await page.fill('#find-text', 'n = [0-9]+');
+    await page.locator('#find-results').waitFor({ state: 'hidden' });
+    await page.click('#find-tabs');
+    await page.locator('#find-results button').click({ timeout: 5000 });
+    assert.equal(await page.locator('#edit-input').evaluate(node =>
       node.value.slice(node.selectionStart, node.selectionEnd)), 'n = 1');
-    assert.equal(await page.inputValue('#external-input'), 'let n = 1;\n');
+    assert.equal(await page.inputValue('#edit-input'), 'let n = 1;\n');
     await page.click('#external-tabs button:last-child');
     assert.equal(await page.isVisible('#desk-body'), true);
     assert.deepEqual(fs.readdirSync(saved), ['메모고치.json']);
@@ -339,11 +340,13 @@ async function checkFileMode(temporary) {
       dialog.showSaveDialog = async () => ({ canceled: false, filePath });
     }, copy);
     await page.keyboard.press('Control+o');
-    await page.fill('#external-input', 'new contents');
+    await page.locator('#external-tabs [aria-current]').waitFor();
+    await page.fill('#edit-input', 'new contents');
     await page.evaluate(async () => {
       const handle = await showSaveFilePicker({ id: 'external-editor' });
       if (await (await handle.getFile()).text() !== 'before') throw new Error('Picker truncated the target');
     });
+    await page.click('#file-options > summary');
     await page.click('#external-save-as');
     await page.locator('#external-tabs [aria-current]', { hasText: 'standalone.txt' }).waitFor();
     assert.equal(fs.readFileSync(copy, 'utf8'), 'new contents');
@@ -456,7 +459,8 @@ async function checkFileMode(temporary) {
 
     await stubDialog(app, path.join(documents, '계획.md'));
     await page.keyboard.press('Control+o');
-    await page.fill('#external-input', '연결 전 작성본');
+    await page.locator('#external-tabs [aria-current]').waitFor();
+    await page.fill('#edit-input', '연결 전 작성본');
     await page.locator('#memo-tabs > [data-token] button:first-child').first().click();
     await app.evaluate(({ dialog }, files) => {
       dialog.showOpenDialog = async () => ({ canceled: false, filePaths: files });
@@ -469,17 +473,17 @@ async function checkFileMode(temporary) {
     assert.ok(!current.some(memo => memo.text.includes('고르지 않았습니다')));
     const firstId = current.find(memo => memo.documentPath === '계획.md').id;
     await page.locator('.archive-entry[data-memo-id="' + firstId + '"]').click();
-    await page.locator('#external-workspace .cm-content:focus').waitFor();
-    assert.equal(await page.inputValue('#external-input'), '연결 전 작성본');
+    await page.locator('#edit-form .cm-content:focus').waitFor();
+    assert.equal(await page.inputValue('#edit-input'), '연결 전 작성본');
     await page.fill('#archive-search', '첫 계획');
     await page.locator('.archive-entry[data-hit="첫 계획"]').click();
-    await page.locator('#external-workspace .cm-content:focus').waitFor();
-    assert.equal(await page.inputValue('#external-input'), '연결 전 작성본');
+    await page.locator('#edit-form .cm-content:focus').waitFor();
+    assert.equal(await page.inputValue('#edit-input'), '연결 전 작성본');
     assert.equal(await page.locator('#memo-tabs [data-token="id:' + firstId + '"]').count(), 0);
     await page.fill('#archive-search', '');
     await page.click('#external-tabs button:last-child');
     await page.click('#external-discard');
-    await page.locator('#desk-body').waitFor();
+    await page.locator('#external-tabs .memo-tab').waitFor({ state: 'detached' });
     // Picking a file grants that file only, not its folder.
     const sibling = await page.evaluate(async file => (await memogochiNative.read(file)).error?.name, path.join(documents, '연결 안 함.md'));
     assert.equal(sibling, 'NotAllowedError');
@@ -495,13 +499,17 @@ async function checkFileMode(temporary) {
     await page.locator('#edit-form .cm-content:focus').waitFor();
     assert.equal(await page.locator('#external-tabs .memo-tab').count(), 1);
     assert.equal(await page.locator('#memo-tabs [aria-current]').count(), 1);
+    const editor = await page.locator('#edit-form .cm-editor').elementHandle();
     assert.equal(await dropFiles(page, [unlinked]), true);
-    await page.locator('#desk #external-workspace .cm-content:focus').waitFor();
+    await page.locator('#external-tabs [aria-current]').waitFor();
+    assert.ok(await editor.evaluate(node => node === document.querySelector('#edit-form .cm-editor')));
+    assert.equal(await page.locator('#external-workspace, #external-input').count(), 0);
+    await page.locator('#desk #edit-form .cm-content:focus').waitFor();
     assert.equal(await page.locator('dialog[open]').count(), 0);
-    assert.equal(await page.isVisible('#desk-body'), false);
-    assert.equal(await page.inputValue('#external-input'), '끌어다 놓은 메모\n');
+    assert.equal(await page.isVisible('#desk-body'), true);
+    assert.equal(await page.inputValue('#edit-input'), '끌어다 놓은 메모\n');
     assert.equal((await memos(page)).length, 3);
-    await page.fill('#external-input', '제자리에서 고친 메모\n');
+    await page.fill('#edit-input', '제자리에서 고친 메모\n');
     await page.keyboard.press('Control+s');
     await page.locator('#external-tabs [data-dirty]').waitFor({ state: 'detached' });
     assert.equal(fs.readFileSync(path.join(elsewhere, '끌어온 메모.md'), 'utf8'), '제자리에서 고친 메모\n');
@@ -532,8 +540,9 @@ async function checkFileMode(temporary) {
 async function checkUnload(app, page, outside) {
   await stubDialog(app, outside);
   await page.keyboard.press('Control+o');
-  await page.fill('#external-input', '외부 파일의 저장하지 않은 내용');
-  await page.click('#memo-tabs > [data-token] button:first-child');
+  await page.locator('#external-tabs [aria-current]').waitFor();
+  await page.fill('#edit-input', '외부 파일의 저장하지 않은 내용');
+  await page.locator('#memo-tabs > [data-token] button:first-child').first().click();
   // Chromium also reports a beforeunload event to Playwright. Electron answers
   // it synchronously, so Playwright must not try to auto-accept it again.
   const handledByElectron = () => {};
@@ -556,7 +565,7 @@ async function checkUnload(app, page, outside) {
     win.close();
   }));
   await page.click('#external-tabs button:first-child');
-  assert.equal(await page.inputValue('#external-input'), '외부 파일의 저장하지 않은 내용');
+  assert.equal(await page.inputValue('#edit-input'), '외부 파일의 저장하지 않은 내용');
   const loaded = page.waitForEvent('load');
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.reload());
   await loaded;
@@ -617,4 +626,4 @@ async function editSharedMemo(profile, folder, original, updated) {
   } finally { await app.close(); }
 }
 
-module.exports = { run, editSharedMemo };
+module.exports = { run, editSharedMemo, launch, stubDialog };

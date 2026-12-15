@@ -49,28 +49,28 @@ async function checkEditorMarkers() {
 
     await require('./file-tab.cjs').openTestFile(page);
     await page.keyboard.insertText(source);
-    await page.selectOption('#external-language', 'javascript');
-    await page.locator('#external-workspace .cm-content').click();
+    await page.selectOption('#editor-language', 'javascript');
+    await page.locator('#edit-form .cm-content').click();
     await press('Control+Home');
     await press('Control+F2');
     await press('Control+Alt+[');
-    await page.locator('#external-workspace .cm-foldPlaceholder').waitFor();
-    assert.equal(await page.locator('#external-workspace .cm-bookmark').count(), 1);
+    await page.locator('#edit-form .cm-foldPlaceholder').waitFor();
+    assert.equal(await page.locator('#edit-form .cm-bookmark').count(), 1);
     await press('Control+Alt+]');
-    assert.equal(await page.locator('#external-workspace .cm-foldPlaceholder').count(), 0);
-    assert.equal(await page.inputValue('#external-input'), source);
-    await page.locator('#external-workspace .cm-bookmarks .cm-gutterElement').nth(1).click();
-    await page.locator('#external-workspace .cm-bookmarks .cm-gutterElement').nth(3).click();
+    assert.equal(await page.locator('#edit-form .cm-foldPlaceholder').count(), 0);
+    assert.equal(await page.inputValue('#edit-input'), source);
+    await page.locator('#edit-form .cm-bookmarks .cm-gutterElement').nth(1).click();
+    await page.locator('#edit-form .cm-bookmarks .cm-gutterElement').nth(3).click();
     await press('Control+h');
-    await page.fill('#external-find-text', 't');
-    await page.fill('#external-replace-text', 'tt');
-    await page.click('#external-replace-all');
+    await page.fill('#find-text', 't');
+    await page.fill('#replace-text', 'tt');
+    await page.click('#replace-all');
     await press('Escape');
-    assert.equal(await page.inputValue('#external-input'), source.replaceAll('t', 'tt'));
-    assert.equal(await page.locator('#external-workspace .cm-bookmark').count(), 3);
+    assert.equal(await page.inputValue('#edit-input'), source.replaceAll('t', 'tt'));
+    assert.equal(await page.locator('#edit-form .cm-bookmark').count(), 3);
     await press('Control+Home');
     await press('F2');
-    assert.equal(await page.locator('#external-input').evaluate(node => node.selectionStart),
+    assert.equal(await page.locator('#edit-input').evaluate(node => node.selectionStart),
       source.replaceAll('t', 'tt').indexOf('  rett'));
     assert.deepEqual(errors, []);
     assert.deepEqual(session.external, []);

@@ -15,12 +15,12 @@ async function point(view, row, column) {
 }
 
 async function exercise(page, external) {
-  const field = page.locator(external ? '#external-input' : '#memo-input');
-  const view = page.locator(external ? '#external-workspace .cm-content' : '#memo-form .cm-content');
+  const field = page.locator(external ? '#edit-input' : '#memo-input');
+  const view = page.locator(external ? '#edit-form .cm-content' : '#memo-form .cm-content');
   const press = key => page.keyboard.press(key);
   const cursors = () => field.evaluate(node => Number(node.closest('.code-surface').dataset.cursors));
   const source = 'abcd\nefgh\nijkl';
-  await page.selectOption(external ? '#external-language' : '#editor-language', 'javascript');
+  await page.selectOption('#editor-language', 'javascript');
   await view.focus();
   await page.keyboard.insertText(source);
   await page.mouse.click(...await point(view, 0, 1));

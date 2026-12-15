@@ -7,7 +7,6 @@
   <link rel="stylesheet" href="styles.css">
   <link rel="stylesheet" href="editor.css">
   <link rel="stylesheet" href="editor-search.css">
-  <link rel="stylesheet" href="external-editor.css">
   <link rel="stylesheet" href="code-editor.css">
   <link rel="stylesheet" href="editor-markers.css">
   <link rel="stylesheet" href="editor-automation.css">
@@ -45,6 +44,17 @@
         <div id="desk-body">
           <div id="desk-tools">
             <span id="desk-date"></span>
+            <details id="file-options">
+              <summary aria-label="파일 옵션" title="파일 옵션">⋯</summary>
+              <div>
+                <span id="external-path"></span>
+                <span id="external-format"></span>
+                <span id="external-status"></span>
+                <button type="button" id="external-reload">다시 읽기</button>
+                <button type="button" id="external-save-as">다른 이름으로 저장</button>
+                <button type="button" id="external-recover" aria-pressed="false">복구 사본</button>
+              </div>
+            </details>
             <button id="pin-memo" type="button" aria-pressed="false" title="메모 고정" aria-label="메모 고정">
               <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m10 2 8 8-1 1-2-1-4 4v3l-8-8h3l4-4-1-2zM7 13l-5 5"/></svg>
             </button>
@@ -73,6 +83,7 @@
             <div id="thread-content" hidden></div>
           </div>
         </div>
+        <div id="external-error" class="status" role="alert"></div>
         <div id="desk-footer">
           <span id="save-state" role="status"></span>
           <select id="editor-language" aria-label="구문 강조" title="구문 강조"></select>

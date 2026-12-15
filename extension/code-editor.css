@@ -9,15 +9,12 @@
   overflow: hidden;
   color: var(--ink);
   background: var(--surface);
-  font: 15px/var(--row) Consolas, 'D2Coding', 'Malgun Gothic', monospace;
+  font: 1rem/var(--row) var(--display);
   font-variant-ligatures: none;
 }
 #desk .code-surface { flex: 1 0 210px; min-height: 210px; }
-#desk .code-surface:is([data-language="markdown"], [data-language="text"]) {
-  font: 1rem/var(--row) var(--display);
-}
 /* Keep a form control for serialization and programmatic draft operations. */
-#desk .code-surface textarea, #external-workspace .code-surface textarea {
+#desk .code-surface textarea {
   position: absolute;
   inset: 0;
   opacity: 0;
@@ -58,4 +55,4 @@
 .tok-invalid { text-decoration: wavy underline var(--danger); }
 
 /* Avoid laying out a second full copy of large documents behind CodeMirror. */
-#external-workspace .code-surface[data-large] textarea { content-visibility: hidden; }
+#desk .code-surface[data-large] textarea { content-visibility: hidden; }

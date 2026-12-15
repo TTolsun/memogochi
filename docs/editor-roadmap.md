@@ -2,9 +2,9 @@
 
 ## 구현 현황
 
-기본 편집기와 외부 파일 창에서 CodeMirror 6의 문서 상태, 변경 트랜잭션, 탭별 실행 취소와 Lezer 구문 분석을 사용한다. [빌드와 검증 절차](../tools/editor/README.md)에 따라 오프라인 번들을 재현할 수 있다. [입력과 표시](../extension/ui/code-editor.js)는 CodeMirror EditorView가 담당한다. 기존 폼 입력란에는 본문과 선택 영역을 동기화해 초안 복구와 저장 동작을 유지한다.
+메모와 파일을 편집하는 하나의 화면에서 CodeMirror 6의 문서 상태, 변경 트랜잭션, 탭별 실행 취소와 Lezer 구문 분석을 사용한다. [빌드와 검증 절차](../tools/editor/README.md)에 따라 오프라인 번들을 재현할 수 있다. [입력과 표시](../extension/ui/code-editor.js)는 CodeMirror EditorView가 담당한다. 기존 폼 입력란에는 본문과 선택 영역을 동기화해 초안 복구와 저장 동작을 유지한다.
 
-[외부 파일 창](../extension/ui/external-editor.js)은 원본에 직접 저장한다. 새 파일과 다른 이름으로 저장을 지원한다. 외부 파일은 메모에 추가하지 않으며, 사용자가 복구 사본을 켜면 경로와 권한을 제외한 편집 상태를 별도 IndexedDB에 평문으로 보관한다. 파일당 4 MiB 한도와 혼합 줄바꿈 제한이 있다. 아래의 엔진 간 성능 비교, 대용량 범위 읽기 등은 후속 과제다.
+[파일 탭](../extension/ui/file-tabs.js)은 [메인 편집기](../extension/ui/editor.js)를 함께 사용한다. 원본 저장과 다른 이름으로 저장을 지원한다. 복구 사본을 켜면 경로와 권한을 제외한 편집 상태를 별도 IndexedDB에 평문으로 보관한다.
 
 ## 설계 기준
 
