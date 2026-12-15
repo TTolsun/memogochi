@@ -126,7 +126,7 @@ export class NativeFileHandle extends NativeHandle {
       let offset = 0, expected;
       do {
         const { bytes, size, mtimeMs } = await call('read', this.nativePath, Infinity, {
-          offset, length: IPC_CHUNK, expected
+          offset, length: IPC_CHUNK, expected, batch: external.batch
         });
         expected = { size, mtimeMs };
         parts.push(new Blob([bytes]));
@@ -149,10 +149,10 @@ export class NativeFileHandle extends NativeHandle {
 
 // Folder operations keep their own limits and write guards. Opening a result in
 // an independent tab creates a dedicated handle even when the path is shared.
-export function standaloneHandle(handle) {
+export function standaloneHandle(handle, batch = false) {
   if (!(handle instanceof NativeFileHandle)) return handle;
   const copy = new NativeFileHandle(handle.nativePath, handle.name);
-  externalFiles.set(copy, { standalone: true });
+  externalFiles.set(copy, { standalone: true, batch });
   return copy;
 }
 

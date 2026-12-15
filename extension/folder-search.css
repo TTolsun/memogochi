@@ -40,3 +40,7 @@
 #folder-results code { display: block; white-space: pre-wrap; }
 #folder-results ins { background: var(--tint); color: var(--blue-ink); }
 #folder-results small { color: var(--blue-ink); }
+#folder-large-label { display: flex; align-items: center; gap: 6px; font-size: .86rem; }
+#folder-results > div { display: flex; align-items: center; gap: 6px; }
+#folder-results label { flex: 1; min-width: 0; }
+#folder-results button { flex: none; }

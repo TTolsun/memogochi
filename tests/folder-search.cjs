@@ -20,6 +20,7 @@ async function checkFolderSearch() {
       const file = await seed('already-open.txt', 'find');
       await seed('conflict.md', 'find');
       await seed('unchanged.txt', 'FIND');
+      await seed('large.txt', 'a'.repeat(4 * 1024 * 1024) + 'find');
       await seed('binary.txt', 'find\0');
       await seed('jjokmun-vault.json', 'find');
       await seed('renamed.json', JSON.stringify({ format: 2, mode: 'plain', epoch: 0, revision: 1, note: 'find' }));
@@ -55,6 +56,20 @@ async function checkFolderSearch() {
     await page.evaluate(() => seed('already-open.txt', 'other').then(() => {}));
     await page.waitForFunction(() => document.querySelector('#external-status').textContent.includes('원본이 바뀌'));
     assert.equal(await page.inputValue('#external-input'), 'find');
+    await page.click('#folder-launch');
+    await page.click('#folder-choose');
+    await page.check('#folder-large');
+    await page.fill('#folder-query', 'find');
+    await page.fill('#folder-replacement', 'done');
+    await page.click('#folder-find');
+    const row = page.locator('#folder-results > div').filter({ hasText: 'large.txt' });
+    await row.locator('input').check();
+    page.once('dialog', prompt => prompt.accept());
+    await page.click('#folder-apply');
+    await row.getByText('저장됨').waitFor();
+    await row.locator('button').click();
+    await page.waitForFunction(() => document.querySelector('#external-input').value.endsWith('done'));
+    assert.equal(await page.locator('#external-tabs > div').count(), 2);
     assert.deepEqual(errors, []);
     assert.deepEqual(session.external, []);
     console.log('PASS  folder preview, conflicts, vault exclusions, literal replacements, BOM, CRLF and external change detection');

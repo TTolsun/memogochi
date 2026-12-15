@@ -1,3 +1,4 @@
+import { standaloneHandle } from '../native-fs.js';
 import { language, onLanguage } from '../language.js';
 import { readExternalFile, saveExternalFile } from '../external-file.js';
 import { MAX_DOCUMENT_BYTES } from '../documents.js';
@@ -39,6 +40,10 @@ export function bindFolderSearch(active, tabs, checkDisk) {
   const query = node(controls, 'input', 'query');
   const replacement = node(controls, 'input', 'replacement');
   const find = node(controls, 'button', 'find');
+  const largeLabel = node(dialog, 'label', 'large-label');
+  const large = node(largeLabel, 'input', 'large');
+  large.type = 'checkbox';
+  const largeText = node(largeLabel, 'span');
   const hint = node(dialog, 'p', 'hint');
   const status = node(dialog, 'p', 'summary');
   status.setAttribute('role', 'status');
@@ -64,7 +69,8 @@ export function bindFolderSearch(active, tabs, checkDisk) {
 
   function refresh() {
     const busy = Boolean(controller) || writing;
-    choose.disabled = query.disabled = replacement.disabled = busy;
+    for (const row of rows) row.open.disabled = busy;
+    large.disabled = choose.disabled = query.disabled = replacement.disabled = busy;
     find.disabled = busy || !root || !query.value;
     close.disabled = writing;
     all.disabled = busy || !rows.some(row => !row.box.disabled);
@@ -85,9 +91,10 @@ export function bindFolderSearch(active, tabs, checkDisk) {
     }
     find.textContent = label('미리보기', 'Preview');
     close.textContent = label('닫기', 'Close');
+    largeText.textContent = label('4 MiB 초과 파일 포함', 'Include files over 4 MiB');
     hint.textContent = label(
-      '하위 폴더 포함 · 대소문자 구분 · 4 MiB 이하 텍스트 및 코드 파일. 첫 일치 줄을 표시하며 파일마다 일치하는 모든 곳을 바꿉니다. 열린 외부 파일은 읽기만 합니다.',
-      'Includes subfolders. Case-sensitive text and code files up to 4 MiB. Shows the first matching line. Replaces all matches per file. Open external files are read-only here.');
+      '하위 폴더 포함 · 대소문자 구분 · 첫 일치 줄 미리보기 · 열린 파일은 치환 제외',
+      'Subfolders included · Case sensitive · First match shown · Open files excluded from replacement');
     refresh();
   });
 
@@ -106,7 +113,9 @@ export function bindFolderSearch(active, tabs, checkDisk) {
   }
 
   function preview(path, file, sample, locked) {
-    const item = node(results, 'label');
+    const handle = file.handle;
+    const row = node(results, 'div');
+    const item = node(row, 'label');
     const box = node(item, 'input');
     box.type = 'checkbox';
     box.disabled = locked;
@@ -125,7 +134,14 @@ export function bindFolderSearch(active, tabs, checkDisk) {
     }
     const outcome = node(body, 'small');
     if (locked) outcome.textContent = label('열린 파일', 'Open file');
-    rows.push({ box, outcome, handle: file.handle, original: file.original, count: sample.count });
+    const open = node(row, 'button');
+    open.textContent = label('열기', 'Open');
+    open.disabled = true;
+    open.onclick = () => {
+      dialog.close();
+      document.dispatchEvent(new CustomEvent('edit-folder-file', { detail: handle }));
+    };
+    rows.push({ box, open, outcome, handle: file.handle, original: file.original, count: sample.count });
   }
 
   controls.onsubmit = async event => {
@@ -150,7 +166,8 @@ export function bindFolderSearch(active, tabs, checkDisk) {
             }
             if (!supported.test(name) || name.toLowerCase() === VAULT_FILE) { skipped++; continue; }
             try {
-              const file = await readExternalFile(handle, MAX_DOCUMENT_BYTES);
+              const file = large.checked ? await readExternalFile(standaloneHandle(handle, true))
+                : await readExternalFile(handle, MAX_DOCUMENT_BYTES);
               if (signal.aborted) return;
               const sample = matches(file.text, query.value);
               if (sample) {
@@ -189,16 +206,17 @@ export function bindFolderSearch(active, tabs, checkDisk) {
     try {
       for (const { handle, original, count, outcome } of selected) {
         try {
-          const file = await readExternalFile(handle, MAX_DOCUMENT_BYTES);
+          const limit = large.checked ? Infinity : MAX_DOCUMENT_BYTES;
+          const file = await readExternalFile(handle, limit);
           if (file.original.hash !== original.hash || file.original.time !== original.time || await isOpen(handle)) {
             throw new Error(label('파일이 변경되었거나 열려 있습니다.', 'File changed or open.'));
           }
           // Bound expansion before allocating the replacement string.
-          if (file.text.length + count * (to.length - from.length) > MAX_DOCUMENT_BYTES) {
+          if (file.text.length + count * (to.length - from.length) > Math.min(limit, file.text.length + 32 * 1024 * 1024)) {
             throw new Error(label('결과가 너무 큽니다.', 'Result too large.'));
           }
           if (!dialog.open) return;
-          await saveExternalFile(file, file.text.replaceAll(from, () => to), MAX_DOCUMENT_BYTES);
+          await saveExternalFile(file, file.text.replaceAll(from, () => to), limit);
           outcome.textContent = label('저장됨', 'Saved');
           saved++;
         } catch (error) {
@@ -229,7 +247,7 @@ export function bindFolderSearch(active, tabs, checkDisk) {
       if (error.name !== 'AbortError') status.textContent = error.message;
     }
   };
-  query.oninput = replacement.oninput = clear;
+  large.onchange = query.oninput = replacement.oninput = clear;
   trigger.onclick = () => dialog.showModal();
   close.onclick = () => dialog.close();
   dialog.oncancel = event => { if (writing) event.preventDefault(); };
@@ -237,6 +255,7 @@ export function bindFolderSearch(active, tabs, checkDisk) {
   dialog.onclose = () => {
     controller?.abort();
     controller = root = undefined;
+    large.checked = false;
     query.value = replacement.value = '';
     choose.textContent = label('폴더 선택', 'Choose folder');
     clear();

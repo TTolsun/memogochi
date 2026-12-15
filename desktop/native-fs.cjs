@@ -269,7 +269,7 @@ const operations = {
         }
         // A tab opened from a folder result keeps its own window-scoped
         // file grant, even after the next search changes the selected root.
-        if (!offset && inSearch(window, target) && !window.isDestroyed()) {
+        if (!offset && !range.batch && inSearch(window, target) && !window.isDestroyed()) {
           const real = await fs.promises.realpath(target);
           if (inSearch(window, real)) {
             if (!editorFiles.has(window)) editorFiles.set(window, new Set());

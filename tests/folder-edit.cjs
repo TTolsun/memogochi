@@ -50,6 +50,31 @@ async function checkFolderEdit() {
     await page.keyboard.insertText('// 수정');
     await page.keyboard.press('Control+s');
     await page.waitForFunction(async () => await readSource() === 'const a = 1;\r\n// 수정');
+    await page.click('#external-back');
+    // A deleted memo's old binding suppresses automatic reimport. The file
+    // must still have an independent edit route without reviving that memo.
+    await page.evaluate(async () => {
+      const { transact } = await import('./vault.js');
+      await transact(state => {
+        state.memos = state.memos.filter(memo => memo.documentPath !== 'src/memo.md');
+      });
+    });
+    await page.reload();
+    await page.locator('#memo-form .cm-content').waitFor();
+    await openSection(page, 'folder-files');
+    await preview('memo.md');
+    assert.ok(await memo.isHidden());
+    await edit.click();
+    await page.locator('#external-dialog .cm-content:focus').waitFor();
+    await page.keyboard.press('Control+End');
+    await page.keyboard.insertText(' updated');
+    await page.click('#external-save');
+    await page.locator('#external-tabs [data-dirty]').waitFor({ state: 'detached' });
+    assert.equal(await page.evaluate(async () => {
+      const { folderConnection } = await import('./vault.js');
+      const folder = await folderConnection().directory.getDirectoryHandle('src');
+      return (await (await folder.getFileHandle('memo.md')).getFile()).text();
+    }), '# memo updated');
     assert.deepEqual(errors, []);
     assert.deepEqual(session.external, []);
     console.log('PASS  folder source files open and save directly, preserving memo and binary routes');
