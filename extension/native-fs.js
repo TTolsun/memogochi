@@ -248,7 +248,7 @@ if (bridge) {
   };
   window.showSaveFilePicker = async ({ suggestedName, types, id } = {}) => {
     const external = id === 'external-editor';
-    const picked = await call('pickSave', { suggestedName, types, external });
+    const picked = await call('pickSave', { suggestedName, types, external, markdown: id === 'memo-markdown' });
     if (!picked) throw cancelled();
     const handle = handleFrom(picked, 'file');
     if (external) externalFiles.set(handle, { standalone: true });

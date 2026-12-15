@@ -9,7 +9,7 @@ import { deriveKey, seal, unseal } from './crypto.js';
 import { requestFileSetAccess } from './file-set.js';
 import {
   importDocuments, linkDocuments, invalidateDocumentInventory, openDocuments, persistentDocuments, prepareDocuments,
-  relinkInPayload, rememberDocumentRevision, storeDocumentHandles
+  DocumentConflictError, materializeMarkdown, relinkInPayload, rememberDocumentRevision, storeDocumentHandles
 } from './documents.js';
 
 export { DocumentConflictError, DocumentWriteError } from './documents.js';
@@ -368,6 +368,37 @@ export async function relinkDocument(id, path) {
   const record = await access();
   if (record.mode !== 'plain') throw new LockedError();
   return plainPayload(undefined, expected, record, { relink: { id, path } });
+}
+
+export async function saveMemoMarkdown(base, text) {
+  const expected = generation;
+  if (!connection || connection.profile || base.documentPath) throw new LockedError();
+  // Start the picker in the button's user activation, outside the storage lock.
+  const target = connection.directory.fileSet ? await window.showSaveFilePicker({
+    id: 'memo-markdown', suggestedName: t('메모') + '.md',
+    types: [{ description: 'Markdown', accept: { 'text/markdown': ['.md'] } }]
+  }) : undefined;
+  return access(async (current, _put, directory) => {
+    assertGeneration(expected);
+    if (current.mode !== 'plain' || connection.profile || Boolean(directory.fileSet) !== Boolean(target)) throw new LockedError();
+    const { payload } = current;
+    const documents = await openDocuments(directory, payload, true, current.revision);
+    const memo = payload.state.memos.find(entry => entry.id === base.id);
+    if (!memo || memo.documentPath || memo.updatedAt !== base.updatedAt || memo.text !== base.text) {
+      throw new DocumentConflictError();
+    }
+    assertGeneration(expected);
+    await materializeMarkdown(directory, payload, documents, memo, target, text);
+    assertGeneration(expected);
+    const latest = await fileRecord(connection);
+    assertEpoch(latest, current);
+    if (latest.revision !== current.revision) throw new DocumentConflictError();
+    const revision = current.revision + 1;
+    await writeVaultFile(directory, { ...current, revision, payload: persistentDocuments(payload) });
+    await storeDocumentHandles(documents);
+    rememberDocumentRevision(directory, revision);
+    return { payload, revision };
+  });
 }
 
 export async function transact(change) {

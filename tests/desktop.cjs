@@ -357,6 +357,16 @@ async function checkFileMode(temporary) {
     assert.deepEqual(fs.readdirSync(saved), ['메모고치.json']);
     assert.match(fs.readFileSync(vault, 'utf8'), /저장 파일 안의 메모/);
     console.log('PASS  desktop file mode creates the vault file from the save dialog and keeps memos inside it');
+    const occupied = path.join(elsewhere, 'occupied.md');
+    fs.writeFileSync(occupied, 'untouched');
+    await app.evaluate(({ dialog }, filePath) => {
+      dialog.showSaveDialog = async () => ({ canceled: false, filePath });
+    }, occupied);
+    await page.click('#memo-markdown');
+    await page.locator('#detail-status').filter({ hasText: '이미 있습니다' }).waitFor();
+    assert.equal(fs.readFileSync(occupied, 'utf8'), 'untouched');
+    assert.match(fs.readFileSync(vault, 'utf8'), /저장 파일 안의 메모/);
+    console.log('PASS  Markdown picker leaves a nonempty destination and vault body intact');
 
     await app.evaluate(({ dialog }, file) => {
       dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [file] });

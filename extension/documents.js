@@ -1,4 +1,4 @@
-import { t, onLanguage } from './language.js';
+import { language, t, onLanguage } from './language.js';
 import { MAX_VAULT_BYTES } from './crypto.js';
 import { scanFiles } from './folder.js';
 import { readDocumentHandle, rememberDocumentHandles } from './last-folder.js';
@@ -484,6 +484,44 @@ async function createDocument(directory, file, id, documents) {
     throw error;
   }
   documents.handles.push([id, handle]);
+  return handle;
+}
+
+// This conversion differs from creating a new memo: the vault already has a
+// complete body. Keep it intact until the Markdown file has been verified.
+export async function materializeMarkdown(directory, payload, documents, memo, target, text) {
+  const body = await prepareBody(text);
+  const reserved = new Set(Object.values(documents.bindings).map(binding => binding.path));
+  let path, handle;
+  if (directory.fileSet) {
+    if (!target || !/\.md$/i.test(target.name)) {
+      throw new DocumentWriteError(language === 'ko' ? '새 .md 파일을 선택해 주세요.' : 'Choose a new .md file.');
+    }
+    if (await directory.vault.isSameEntry(target)
+        || await directory.resolve(target)) throw new DocumentConflictError(t('같은 이름의 파일이 이미 있습니다. 다시 저장해 주세요.'));
+    const initial = await inspect(target);
+    if (!initial || initial.bytes.length) throw new DocumentConflictError(t('같은 이름의 파일이 이미 있습니다. 다시 저장해 주세요.'));
+    await writeDocument(target, body.bytes, initial);
+    handle = target;
+  } else {
+    path = await availablePath(directory, newDocumentPath(text), reserved);
+    handle = await createDocument(directory, { path, bytes: body.bytes }, memo.id, documents);
+  }
+  invalidateDocumentInventory(directory);
+  const saved = await inspect(handle);
+  if (!saved || saved.hash !== body.hash || saved.text !== text) throw new DocumentConflictError();
+  if (directory.fileSet) {
+    const { added } = await directory.add([target], reserved);
+    if (!added.length) throw new DocumentConflictError();
+    path = added[0].key;
+    documents.handles.push([memo.id, handle]);
+  }
+  const binding = descriptor({ ...saved, path }, false);
+  if (!directory.fileSet) binding.titled = true;
+  documents.bindings[memo.id] = binding;
+  payload.documents = documents.bindings;
+  if (memo.text !== text) memo.updatedAt = Math.min(8640000000000000, Math.max(Date.now(), memo.updatedAt + 1));
+  annotate(memo, binding, saved, payload);
 }
 
 async function availablePath(directory, name, reserved) {

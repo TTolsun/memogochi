@@ -189,7 +189,7 @@ const operations = {
     return picked;
   },
 
-  async pickSave(window, { suggestedName, types, external = false } = {}) {
+  async pickSave(window, { suggestedName, types, external = false, markdown = false } = {}) {
     const properties = ['createDirectory', 'showOverwriteConfirmation'];
     if (external && process.platform === 'win32') properties.push('dontAddToRecent');
     const result = await dialog.showSaveDialog(window, {
@@ -197,7 +197,7 @@ const operations = {
       filters: toFilters(types), properties
     });
     if (result.canceled || !result.filePath) return null;
-    if (external) {
+    if (external || markdown) {
       // Never truncate a destination before the editor checks it. Create only
       // a missing file, so subsequent writes use the usual conflict checks.
       const target = result.filePath;
@@ -205,6 +205,10 @@ const operations = {
         if (error.code !== 'EEXIST') throw error;
       });
       const real = await fs.promises.realpath(target);
+      if (markdown) {
+        await grant(real, 'file');
+        return { path: real, name: path.basename(real) };
+      }
       if (window.isDestroyed()) return null;
       if (!editorFiles.has(window)) editorFiles.set(window, new Set());
       editorFiles.get(window).add(key(real));

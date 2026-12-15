@@ -465,6 +465,7 @@ async function run() {
   await require('./editor-automation.cjs').checkEditorAutomation();
   await require('./folder-edit.cjs').checkFolderEdit();
   await require('./folder-search.cjs').checkFolderSearch();
+  await require('./memo-markdown.cjs').checkMemoMarkdown();
   await require('./memo-location.cjs').checkMemoLocation();
   await require('./editor-split.cjs').checkEditorSplit();
   await require('./shortcuts.cjs').checkShortcuts();

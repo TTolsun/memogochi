@@ -1,9 +1,9 @@
 import { editorField } from './ui/dom.js';
-import { t, onLanguage, bindLanguage } from './language.js';
+import { language, t, onLanguage, bindLanguage } from './language.js';
 // Installs the desktop app's native pickers before any module asks for a folder.
 import './native-fs.js';
 import { localDate, validDate, emptyState, selectDaily, REPLY_LIMIT } from './store.js';
-import { LockedError, ProfileMovedError, readPayload, vaultStatus, dropVaultKey, lockVault, unlockVault, draftCodec } from './vault.js';
+import { LockedError, ProfileMovedError, readPayload, saveMemoMarkdown, vaultStatus, dropVaultKey, lockVault, unlockVault, draftCodec } from './vault.js';
 import { createTime, element, formatDate, longDate, memoExcerpt } from './ui/dom.js';
 import { focusArchiveReturn, newestMemos, renderArchive, resetArchive, setArchiveOpen } from './ui/archive.js';
 import { bindBackupDialogs } from './ui/backup-dialogs.js';
@@ -166,6 +166,66 @@ const desk = editorLayout() && !quickMemo ? bindEditor({
     documentPreview.update({ ...memo, text });
   }
 }) : null;
+const markdownButton = document.createElement('button');
+if (desk) {
+  markdownButton.id = 'memo-markdown';
+  markdownButton.type = 'button';
+  markdownButton.className = 'document-action';
+  markdownButton.hidden = true;
+  element('memo-location').after(markdownButton);
+  onLanguage(() => {
+    markdownButton.textContent = language === 'ko' ? '파일로 저장' : 'Save to file';
+    markdownButton.title = language === 'ko' ? '이 메모의 원문을 새 Markdown 파일로 저장합니다. 이후 편집은 파일에 반영됩니다.'
+      : 'Save this memo as a new Markdown file. Future edits will update that file.';
+  });
+  markdownButton.addEventListener('click', convertMemo);
+}
+
+async function convertMemo() {
+  const base = editBase ?? currentMemo();
+  if (!base || base.id !== detailId || base.documentPath || mode !== 'plain' || !workspaceReady || lockPending ||
+      folderConnection()?.profile || markdownButton.disabled || !element('edit-conflict').hidden) return;
+  if (pendingTextSaves.size) {
+    setStatus('detail-status', t('저장 중…'));
+    return;
+  }
+  const text = editBase ? element('edit-input').value : base.text;
+  if (!text.trim()) {
+    setStatus('detail-status', t('내용을 적어 주세요.'));
+    return;
+  }
+  const expected = viewGeneration;
+  markdownButton.disabled = true;
+  const job = saveMemoMarkdown(base, text);
+  pendingTextSaves.add(job);
+  try {
+    const result = await job;
+    if (expected !== viewGeneration) return;
+    const updated = result.payload.state.memos.find(entry => entry.id === base.id);
+    // Preserve any typing or tab switch that happened during the write.
+    if (editBase === base) {
+      editBase = updated;
+      element('edit-input').required = false;
+    }
+    const parked = editDrafts.get(base.id);
+    if (parked?.base === base) {
+      if (parked.text === text) editDrafts.delete(base.id);
+      else parked.base = updated;
+    }
+    await renderPayload(result, today());
+    announce('changed');
+    writer?.schedule();
+    if (detailId === base.id) setStatus('detail-status', t('원문을 저장했어요.') + ' ' + updated.documentPath);
+  } catch (error) {
+    if (expected === viewGeneration && detailId === base.id && error.name !== 'AbortError') {
+      setStatus('detail-status', textSaveError(error));
+    }
+  } finally {
+    pendingTextSaves.delete(job);
+    markdownButton.disabled = false;
+  }
+}
+
 const detailSearch = bindDetailSearch({
   currentMemo,
   showResults() { desk?.showResult(); },
@@ -1657,6 +1717,7 @@ function openArchiveDetail(id, replyId, source) {
 function renderSelection() {
   const filteredOut = selectionFilteredOut();
   const hasMemo = detailExpanded && Boolean(currentMemo()) && (desk || !filteredOut || detailSearch.active);
+  markdownButton.hidden = !hasMemo || mode !== 'plain' || folderConnection()?.profile || Boolean(currentMemo().documentPath);
   element('detail-dialog').hidden = !hasMemo;
   element('detail-outside-results').hidden = !hasMemo || !filteredOut;
   element('capture-return').hidden = !hasMemo || captureReturn?.target !== detailId;
