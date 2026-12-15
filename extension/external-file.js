@@ -1,4 +1,4 @@
-import { t } from './language.js';
+import { language, t } from './language.js';
 import { BACKUP_FORMAT } from './crypto.js';
 import { COPY_FORMAT, VAULT_FILE } from './folder.js';
 import {
@@ -58,6 +58,11 @@ export async function readExternalFile(handle, limit = Infinity) {
   let source;
   try { source = await examine(handle, undefined, limit); }
   catch (error) {
+    if (error.name === 'NotFoundError') {
+      throw new Error(language === 'ko'
+        ? '원본 파일을 찾을 수 없습니다. 파일이 이동되거나 삭제되었는지 확인해 주세요.'
+        : 'Original file not found. Check whether it was moved or deleted.');
+    }
     throw new Error(error.name === 'QuotaExceededError' ? unreadableReasons.size : unreadableReasons.access);
   }
   if (source.reason) throw new Error(unreadableReasons[source.reason]);

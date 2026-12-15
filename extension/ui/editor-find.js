@@ -1,4 +1,4 @@
-import { t } from '../language.js';
+import { language, onLanguage, t } from '../language.js';
 import { element as byId } from './dom.js';
 import { MAX_DOCUMENT_BYTES } from '../documents.js';
 import { patternFor, ranges, substitute } from './editor-search.js';
@@ -27,7 +27,18 @@ export function bindEditorFind(activeInput, prefix = '', openTabs) {
   let debounce;
   let afterScan;
 
+  function tabLabel() {
+    tabs.textContent = pressed(tabs)
+      ? (language === 'ko' ? '현재 문서로 돌아가기' : 'Back to current document')
+      : t('열린 탭 검색');
+  }
+  onLanguage(tabLabel);
+
   function clear() {
+    if (pressed(tabs)) {
+      tabs.setAttribute('aria-pressed', 'false');
+      tabLabel();
+    }
     if (hits.length) highlightMatches(activeInput());
     clearTimeout(debounce);
     afterScan = undefined;
@@ -157,8 +168,11 @@ export function bindEditorFind(activeInput, prefix = '', openTabs) {
   }
 
   function findTabs() {
+    if (pressed(tabs)) return scan();
     if (!query.value) return query.focus();
     clear();
+    tabs.setAttribute('aria-pressed', 'true');
+    tabLabel();
     const docs = openTabs();
     request({ ...options(), tabs: docs.map(doc => doc.text) }, ({ rows, truncated }) => {
       count.textContent = truncated ? t('처음 300곳 표시') : rows.length ? t`${rows.length}곳` : t('일치 없음');
