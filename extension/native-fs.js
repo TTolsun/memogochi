@@ -17,6 +17,7 @@ const caseless = bridge?.platform === 'win32' || bridge?.platform === 'darwin';
 // replace a file another program changed in between.
 const lastRead = new Map();
 const externalFiles = new WeakMap();
+const IPC_CHUNK = 4 * 1024 * 1024;
 
 function comparable(path) {
   return caseless ? path.toLowerCase() : path;
@@ -79,11 +80,27 @@ class NativeWritable {
   async close() {
     if (this.#closed) throw new TypeError(t('이미 닫힌 파일입니다.'));
     this.#closed = true;
-    const bytes = new Uint8Array(await new Blob(this.#chunks).arrayBuffer());
+    const bytes = this.#chunks.length === 1 ? this.#chunks[0] : new Uint8Array(await new Blob(this.#chunks).arrayBuffer());
+    this.#chunks = [];
     const path = this.#handle.nativePath;
     const external = externalFiles.get(this.#handle);
     const expected = external ? external.expected : lastRead.get(comparable(path));
-    const stats = await call('write', path, bytes, expected ?? null);
+    let stats;
+    if (external?.standalone && bytes.length > IPC_CHUNK) {
+      const id = crypto.randomUUID();
+      try {
+        for (let offset = 0; offset < bytes.length; offset += IPC_CHUNK) {
+          // slice rather than subarray so IPC never clones the entire backing store.
+          const chunk = bytes.slice(offset, offset + IPC_CHUNK);
+          stats = await call('write', path, chunk, expected ?? null, { id, offset, total: bytes.length });
+        }
+      } catch (error) {
+        await call('write', path, new Uint8Array(), null, { id, abort: true }).catch(() => {});
+        throw error;
+      }
+    } else {
+      stats = await call('write', path, bytes, expected ?? null);
+    }
     if (external) external.expected = stats;
     else lastRead.set(comparable(path), { size: stats.size, mtimeMs: stats.mtimeMs });
   }
@@ -97,8 +114,27 @@ class NativeWritable {
 export class NativeFileHandle extends NativeHandle {
   constructor(path, name) { super('file', path, name); }
 
+  async getMetadata() {
+    const { size, mtimeMs } = await call('stat', this.nativePath);
+    return { size, lastModified: Math.floor(mtimeMs) };
+  }
+
   async getFile() {
     const external = externalFiles.get(this);
+    if (external?.standalone) {
+      const parts = [];
+      let offset = 0, expected;
+      do {
+        const { bytes, size, mtimeMs } = await call('read', this.nativePath, Infinity, {
+          offset, length: IPC_CHUNK, expected
+        });
+        expected = { size, mtimeMs };
+        parts.push(new Blob([bytes]));
+        offset += bytes.byteLength;
+      } while (offset < expected.size);
+      external.expected = expected;
+      return new File(parts, this.name, { lastModified: Math.floor(expected.mtimeMs) });
+    }
     const { bytes, size, mtimeMs } = await call('read', this.nativePath, external?.limit);
     if (external) external.expected = { size, mtimeMs };
     else lastRead.set(comparable(this.nativePath), { size, mtimeMs });
@@ -109,6 +145,15 @@ export class NativeFileHandle extends NativeHandle {
     await call('stat', this.nativePath);
     return new NativeWritable(this);
   }
+}
+
+// Folder operations keep their own limits and write guards. Opening a result in
+// an independent tab creates a dedicated handle even when the path is shared.
+export function standaloneHandle(handle) {
+  if (!(handle instanceof NativeFileHandle)) return handle;
+  const copy = new NativeFileHandle(handle.nativePath, handle.name);
+  externalFiles.set(copy, { standalone: true });
+  return copy;
 }
 
 export class NativeDirectoryHandle extends NativeHandle {
@@ -198,10 +243,7 @@ if (bridge) {
     const picked = await call('pickFiles', { multiple, types, external });
     if (!picked.length) throw cancelled();
     const handles = picked.map(file => handleFrom(file, 'file'));
-    if (external) {
-      const { MAX_DOCUMENT_BYTES } = await import('./documents.js');
-      for (const handle of handles) externalFiles.set(handle, { limit: MAX_DOCUMENT_BYTES });
-    }
+    if (external) for (const handle of handles) externalFiles.set(handle, { standalone: true });
     return handles;
   };
   window.showSaveFilePicker = async ({ suggestedName, types, id } = {}) => {
@@ -209,10 +251,7 @@ if (bridge) {
     const picked = await call('pickSave', { suggestedName, types, external });
     if (!picked) throw cancelled();
     const handle = handleFrom(picked, 'file');
-    if (external) {
-      const { MAX_DOCUMENT_BYTES } = await import('./documents.js');
-      externalFiles.set(handle, { limit: MAX_DOCUMENT_BYTES });
-    }
+    if (external) externalFiles.set(handle, { standalone: true });
     return handle;
   };
   // Dropped files carry their path in the desktop app; dropping one grants access to that file.

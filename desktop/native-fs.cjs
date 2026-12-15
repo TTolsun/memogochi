@@ -19,6 +19,32 @@ let grantsFile;
 // Independent file access belongs to the picking window, never grants.json.
 const editorFiles = new WeakMap();
 const searchRoots = new WeakMap();
+const writeBuffers = new WeakMap();
+
+// Transfer large files across the isolated preload bridge in bounded messages.
+// No path on disk changes until all bytes are present and the normal atomic
+// writer can recheck the destination. Keep concurrent saves separate.
+function receive(window, target, bytes, { id, offset, total, abort }) {
+  if (!writeBuffers.has(window)) writeBuffers.set(window, new Map());
+  const pending = writeBuffers.get(window);
+  const current = pending.get(id);
+  pending.delete(id);
+  if (current) clearTimeout(current.timer);
+  if (abort) return null;
+  if (typeof id !== 'string' || !Number.isSafeInteger(total) || total <= 0 || !bytes.byteLength ||
+      offset !== (current?.size ?? 0) || offset + bytes.byteLength > total ||
+      (current && (current.target !== target || current.total !== total))) {
+    throw new Refusal('InvalidModificationError', '파일 전송 순서가 올바르지 않습니다.');
+  }
+  const chunks = current?.chunks ?? [];
+  chunks.push(bytes);
+  const size = offset + bytes.byteLength;
+  if (size === total) return chunks;
+  // Release abandoned transfers after a renderer reload or crash.
+  const timer = setTimeout(() => pending.delete(id), 60000).unref();
+  pending.set(id, { target, chunks, total, size, timer });
+  return null;
+}
 
 function inSearch(window, target) {
   const root = searchRoots.get(window);
@@ -208,9 +234,9 @@ const operations = {
     return describe(await fs.promises.stat(target));
   },
 
-  async read(window, target, limit = Infinity) {
+  async read(window, target, limit = Infinity, range) {
     await guard(target, window);
-    if (Number.isFinite(limit) && !(await fs.promises.stat(target)).isFile()) {
+    if ((range || Number.isFinite(limit)) && !(await fs.promises.stat(target)).isFile()) {
       throw new Refusal('TypeMismatchError', '일반 파일이 아닙니다.');
     }
     const handle = await fs.promises.open(target, 'r');
@@ -219,6 +245,35 @@ const operations = {
       if (stats.isDirectory()) throw Object.assign(new Error(target), { code: 'EISDIR' });
       if (!stats.isFile()) throw new Refusal('TypeMismatchError', '일반 파일이 아닙니다.');
       if (stats.size > limit) throw new Refusal('QuotaExceededError', '파일 크기 제한을 초과했습니다.');
+      if (range) {
+        const { offset, length, expected } = range;
+        if (!Number.isSafeInteger(offset) || offset < 0 || offset > stats.size ||
+            !Number.isSafeInteger(length) || length <= 0 || length > 8 * 1024 * 1024 ||
+            (expected && (stats.size !== expected.size || stats.mtimeMs !== expected.mtimeMs))) {
+          throw new Refusal('InvalidModificationError', '파일을 읽는 중 원본이 변경되었습니다.');
+        }
+        const bytes = Buffer.alloc(Math.min(length, stats.size - offset));
+        let read = 0;
+        while (read < bytes.length) {
+          const { bytesRead } = await handle.read(bytes, read, bytes.length - read, offset + read);
+          if (!bytesRead) throw new Refusal('InvalidModificationError', '파일을 끝까지 읽지 못했습니다.');
+          read += bytesRead;
+        }
+        const latest = await handle.stat();
+        if (stats.size !== latest.size || stats.mtimeMs !== latest.mtimeMs) {
+          throw new Refusal('InvalidModificationError', '파일을 읽는 중 원본이 변경되었습니다.');
+        }
+        // A tab opened from a folder result keeps its own window-scoped
+        // file grant, even after the next search changes the selected root.
+        if (!offset && inSearch(window, target) && !window.isDestroyed()) {
+          const real = await fs.promises.realpath(target);
+          if (inSearch(window, real)) {
+            if (!editorFiles.has(window)) editorFiles.set(window, new Set());
+            editorFiles.get(window).add(key(real));
+          }
+        }
+        return { ...describe(stats), bytes };
+      }
       const bytes = await handle.readFile();
       return { ...describe(stats), bytes };
     } finally { await handle.close(); }
@@ -271,11 +326,13 @@ const operations = {
   // Replaces the file in one rename so a crash or power loss never leaves half a vault.
   // `expected` is the size and time this window last read; if another program wrote the file
   // since, the write is refused instead of silently discarding that program's change.
-  async write(window, target, bytes, expected) {
+  async write(window, target, bytes, expected, transfer) {
     await guard(target, window);
     // Write through symlinks: renaming over the link itself would replace it with a plain file.
     target = await realTarget(target);
     if (!(bytes instanceof Uint8Array)) throw new Refusal('TypeMismatchError', '저장할 내용이 올바르지 않습니다.');
+    const chunks = transfer ? receive(window, target, bytes, transfer) : [bytes];
+    if (!chunks) return null;
     const directory = path.dirname(target);
     const temporary = path.join(directory, '.' + path.basename(target) + '.' + crypto.randomUUID().slice(0, 8) + '.memogochi-tmp');
     // Keep execute and privacy bits on independently opened scripts and config files.
@@ -285,7 +342,7 @@ const operations = {
     const handle = await fs.promises.open(temporary, 'wx', mode === undefined ? undefined : 0o600);
     try {
       try {
-        await handle.writeFile(bytes);
+        for (const chunk of chunks) await handle.writeFile(chunk);
         // open() applies the process umask. Restore the original bits exactly.
         if (mode !== undefined) await handle.chmod(mode);
         await handle.sync();

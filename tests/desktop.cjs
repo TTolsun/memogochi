@@ -411,6 +411,38 @@ async function checkFileMode(temporary) {
     assert.deepEqual(fs.readFileSync(path.join(profile, 'grants.json')), grants);
     console.log('PASS  desktop recursive folder search writes only with a window-scoped grant');
 
+    const large = path.join(searchRoot, 'large.txt');
+    const size = (process.env.MEMOGOCHI_LARGE_TEST ? 101 : 5) * 1024 * 1024;
+    fs.writeFileSync(large, Buffer.alloc(size, 65));
+    await stubDialog(app, large);
+    await app.evaluate(({ dialog }, filePath) => {
+      dialog.showSaveDialog = async () => ({ canceled: false, filePath });
+    }, large);
+    const lengths = await page.evaluate(async () => {
+      const [handle] = await showOpenFilePicker({ id: 'external-editor' });
+      const { readExternalFile, saveExternalFile } = await import('./external-file.js');
+      const file = await readExternalFile(handle);
+      const saved = await saveExternalFile(file, file.text + '끝');
+      const target = await showSaveFilePicker({ id: 'external-editor' });
+      return [file.text.length, saved.text.length, (await target.getFile()).size, (await target.getMetadata()).size];
+    });
+    assert.deepEqual(lengths, [size, size + 1, size + 3, size + 3]);
+    assert.ok(fs.readFileSync(large).equals(Buffer.concat([Buffer.alloc(size, 65), Buffer.from('끝')])));
+    await stubDialog(app, searchRoot);
+    const folderResult = await page.evaluate(async () => {
+      const root = await showDirectoryPicker({ id: 'folder-search', mode: 'readwrite' });
+      const { standaloneHandle } = await import('./native-fs.js');
+      for await (const child of root.values()) {
+        if (child.name !== 'large.txt') continue;
+        const independent = standaloneHandle(child);
+        const result = await child.getFile().then(() => 'unexpected', error => error.name);
+        return [result, (await independent.getFile()).size];
+      }
+    });
+    assert.deepEqual(folderResult, ['QuotaExceededError', size + 3]);
+    assert.deepEqual(fs.readFileSync(path.join(profile, 'grants.json')), grants);
+    console.log('PASS  desktop large standalone files, chunked read and atomic write, bounded folder search');
+
     await app.evaluate(({ dialog }, files) => {
       dialog.showOpenDialog = async () => ({ canceled: false, filePaths: files });
     }, [path.join(documents, '계획.md'), path.join(elsewhere, '계획.md')]);
