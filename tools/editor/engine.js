@@ -11,11 +11,18 @@ import { sql } from '@codemirror/lang-sql';
 import { xml } from '@codemirror/lang-xml';
 import { yaml } from '@codemirror/lang-yaml';
 
-export { EditorState, EditorSelection, ChangeSet, Transaction, Compartment } from '@codemirror/state';
+export { EditorState, EditorSelection, StateEffect, StateField, ChangeSet, Transaction, Compartment } from '@codemirror/state';
 export { history, undo, redo, isolateHistory } from '@codemirror/commands';
-export { EditorView, lineNumbers, placeholder, keymap } from '@codemirror/view';
+export {
+  EditorView, lineNumbers, placeholder, keymap, gutter, GutterMarker, Decoration, ViewPlugin,
+  WidgetType, drawSelection, rectangularSelection, crosshairCursor
+} from '@codemirror/view';
 export { defaultKeymap, historyKeymap } from '@codemirror/commands';
-export { syntaxHighlighting, ensureSyntaxTree, syntaxTree } from '@codemirror/language';
+export { closeBrackets, closeBracketsKeymap } from '@codemirror/autocomplete';
+export {
+  syntaxHighlighting, ensureSyntaxTree, syntaxTree, indentOnInput, bracketMatching,
+  foldGutter, foldKeymap, toggleFold
+} from '@codemirror/language';
 export { highlightTree, classHighlighter } from '@lezer/highlight';
 
 const languages = {
