@@ -34,13 +34,50 @@ const mermaidHeader = new RegExp('^(?:(?:graph|flowchart)\\s+(?:TB|TD|BT|RL|LR)\
   + '|gitGraph|mindmap|timeline|kanban|C4(?:Context|Container|Component|Dynamic|Deployment)'
   + '|(?:sankey|xychart|block|packet|architecture)-beta)\\s*)$');
 
-// Recognize a whole-diagram source by its header so a pasted diagram renders
-// without a code fence. Only unambiguous headers count, so prose stays Markdown.
+// File naming, preview and link indexing must agree on where a diagram ends.
+// The caller supplies lines so the Markdown block rule never splits the entire
+// document again for every paragraph.
+export function diagramBlock(start, limit, lineAt) {
+  const header = lineAt(start).trim();
+  const plant = /^@start([a-z]+)\b/i.exec(header);
+  if (plant) {
+    const end = '@end' + plant[1].toLowerCase();
+    for (let i = start + 1; i < limit; i++) {
+      const line = lineAt(i).trim();
+      if (line.toLowerCase() === end) return { format: 'plantuml', end: i + 1 };
+      if (/^(?:@start[a-z]+\b|\x60{3,}|~{3,})/i.test(line)) break;
+    }
+    return;
+  }
+  if (!mermaidHeader.test(header)) return;
+
+  // Mermaid has no closing marker. A blank line starts a new paragraph,
+  // except when the diagram clearly continues (indented body or another edge).
+  let end = start + 1;
+  let body = false;
+  for (let i = end; i < limit; i++) {
+    const raw = lineAt(i);
+    const line = raw.trim();
+    if (!line) continue;
+    if (/^(?:@start[a-z]+\b|\x60{3,}|~{3,}|#{1,6}\s)/i.test(line) || mermaidHeader.test(line)) break;
+    if (i > end && !/^\s/.test(raw) && !/^(?:%%|subgraph\b|end$|classDef\s|linkStyle\s)/.test(line)
+        && !/^\S.*?(?:-->|---|==>|-\.->|->>|-\))\s*\S/.test(line)) break;
+    if (!line.startsWith('%%')) body = true;
+    end = i + 1;
+  }
+  if (body) return { format: 'mermaid', end };
+}
+
 export function detectFormat(text) {
-  const lines = text.split(/\r?\n/).map(line => line.trim()).filter(line => line && !line.startsWith('%%'));
-  if (/^@start[a-z]+\b/i.test(lines[0] ?? '') && /^@end[a-z]+$/i.test(lines.at(-1))) return 'plantuml';
-  if (lines.length > 1 && mermaidHeader.test(lines[0])) return 'mermaid';
-  return 'markdown';
+  const lines = text.split(/\r?\n/);
+  const start = lines.findIndex(line => !/^\s*(?:%%|$)/.test(line));
+  if (start < 0) return 'markdown';
+  const block = diagramBlock(start, lines.length, i => lines[i]);
+  if (!block) return 'markdown';
+  for (let i = block.end; i < lines.length; i++) {
+    if (lines[i].trim()) return 'markdown';
+  }
+  return block.format;
 }
 
 export function checkMemoSize(text) {

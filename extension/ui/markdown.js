@@ -1,5 +1,5 @@
 import MarkdownIt from '../vendor/markdown-it-15.0.3.mjs';
-import { memoFormat } from '../documents.js';
+import { diagramBlock, memoFormat } from '../documents.js';
 
 export const markdown = MarkdownIt({ html: false });
 
@@ -19,6 +19,21 @@ markdown.inline.ruler.before('link', 'memo_link', (state, silent) => {
   state.pos += match[0].length;
   return true;
 });
+
+// Use the same renderer as explicit Mermaid/PlantUML fences. Markdown-it
+// consumes code examples first, so literal code and the saved source stay intact.
+markdown.block.ruler.after('fence', 'diagram', (state, line, limit, silent) => {
+  if (state.level || state.sCount[line] >= 4) return false;
+  const block = diagramBlock(line, limit, i => state.src.slice(state.bMarks[i], state.eMarks[i]));
+  if (!block) return false;
+  if (silent) return true;
+  const token = state.push('fence', 'code', 0);
+  token.info = block.format;
+  token.map = [line, block.end];
+  token.content = state.getLines(line, block.end, state.blkIndent, false);
+  state.line = block.end;
+  return true;
+}, { alt: ['paragraph'] });
 
 // Run after standard ATX headings and only at Markdown block boundaries.
 markdown.block.ruler.after('heading', 'compact_heading', (state, line, endLine, silent) => {
