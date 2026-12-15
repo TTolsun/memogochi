@@ -1,0 +1,23 @@
+“What if I get off the bus one stop early tomorrow?”
+
+I wrote that on the way home yesterday. Today I left a reply.
+
+“I did. Found a bakery at the end of the street. Taking Mum on Friday.”
+
+Memogochi is an offline notebook where you can reply to your earlier notes. Keep the original thought and what happened next on the same page.
+
+You remember the bakery, but not the title
+
+Press Ctrl+K and type bakery to search notes and replies together. For a long document, press Ctrl+F and choose Find all. Click any result to jump to that line. The list stays open while you switch tabs.
+
+Your notes live in your folder
+
+Choose a regular folder and new notes are saved as Markdown (.md) files. You can open them in other editors, too. Replies and pet history stay in a separate data file in that folder.
+
+Draw a route as you write
+
+Write a Mermaid or PlantUML diagram between paragraphs. Click Preview to see the diagram alongside your text.
+
+A tiny pet lives beside your notes. Every so often it brings back an old entry. What would you tell the person who wrote it?
+
+No sign-up. Writing, search and diagram previews work offline.

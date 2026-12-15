@@ -30,6 +30,7 @@ async function checkFolderSearch() {
       window.showOpenFilePicker = async () => [file];
       window.showDirectoryPicker = async () => folder;
     });
+    await page.locator('#memo-form .cm-content:focus').waitFor();
     await page.keyboard.press('Control+o');
     await page.locator('#external-tabs [aria-current]').waitFor();
     await page.click('#folder-launch');

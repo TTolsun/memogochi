@@ -85,7 +85,7 @@ async function checkWorkspace() {
     await page.click('#focus-mode');
     assert.equal(await page.locator('#memo-archive').isVisible(), false);
     await page.keyboard.press('Escape');
-    assert.ok(await page.locator('#memo-archive').isVisible());
+    await page.locator('#memo-archive:visible').waitFor();
     console.log('PASS  single editor, pinned order, tab switching, close and reopen with an unsaved selection, focus mode');
 
     await page.keyboard.press('Control+h');
