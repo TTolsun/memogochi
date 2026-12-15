@@ -1,0 +1,25 @@
+#open-shortcuts, #shortcut-list section > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+#open-shortcuts { width: 100%; padding: 0; border: 0; background: transparent; }
+#open-shortcuts:hover { color: var(--action); }
+#shortcuts-dialog { width: min(560px, 94vw); max-height: 88dvh; padding: 20px; }
+#shortcuts-dialog[open] { display: flex; flex-direction: column; gap: 14px; }
+#shortcuts-dialog .section-heading { margin: 0; }
+#shortcut-query { width: 100%; flex: none; }
+#shortcut-list { min-height: 0; height: min(54dvh, 510px); overflow: auto; scrollbar-gutter: stable; padding-right: 6px; }
+#shortcut-list h3 { margin: 0 0 5px; font-size: .82rem; color: var(--muted); }
+#shortcut-list section + section { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }
+#shortcut-list section > div { min-height: 34px; font-size: .9rem; }
+#shortcut-list kbd, #open-shortcuts kbd {
+  font: 500 .8rem/1.6 var(--display);
+  white-space: nowrap;
+  padding: 0 7px;
+  border: 1px solid var(--line);
+  border-bottom-width: 2px;
+  border-radius: 5px;
+  background: var(--canvas);
+}

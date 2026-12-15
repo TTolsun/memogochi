@@ -10,6 +10,8 @@
   <link rel="stylesheet" href="external-editor.css">
   <link rel="stylesheet" href="code-editor.css">
   <link rel="stylesheet" href="editor-markers.css">
+  <link rel="stylesheet" href="shortcuts.css">
+  <script type="module" src="ui/shortcuts.js"></script>
   <script type="module" src="app.js"></script>
 </head>
 <body>
@@ -500,6 +502,15 @@
     </div>
   </dialog>
 
+  <dialog id="shortcuts-dialog" aria-labelledby="shortcut-title">
+    <div class="section-heading">
+      <h2 id="shortcut-title"></h2>
+      <button type="button" id="shortcut-close" class="close">×</button>
+    </div>
+    <input type="search" id="shortcut-query" autocomplete="off" autofocus>
+    <div id="shortcut-list" tabindex="0"></div>
+  </dialog>
+
   <dialog id="settings-dialog" aria-labelledby="settings-title">
     <div class="section-heading">
       <h2 id="settings-title">설정</h2>
@@ -517,6 +528,7 @@
         <option value="journal">기존 메모장</option>
       </select>
     </label>
+    <button type="button" id="open-shortcuts" class="settings-section" aria-haspopup="dialog"><span></span><kbd>F1</kbd></button>
     <section id="storage-tools" class="settings-section" aria-labelledby="storage-title">
       <h3 id="storage-title">저장 폴더와 암호화</h3>
       <section>
