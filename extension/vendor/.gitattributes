@@ -1,2 +1,3 @@
 markdown-it-*.mjs -text -diff linguist-vendored
 mermaid-*.js -text -diff linguist-vendored
+editor-engine.mjs -text -diff linguist-vendored

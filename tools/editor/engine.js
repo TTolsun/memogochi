@@ -1,0 +1,42 @@
+import { cpp } from '@codemirror/lang-cpp';
+import { css } from '@codemirror/lang-css';
+import { html } from '@codemirror/lang-html';
+import { java } from '@codemirror/lang-java';
+import { javascript } from '@codemirror/lang-javascript';
+import { json } from '@codemirror/lang-json';
+import { markdown } from '@codemirror/lang-markdown';
+import { python } from '@codemirror/lang-python';
+import { sql } from '@codemirror/lang-sql';
+import { xml } from '@codemirror/lang-xml';
+import { yaml } from '@codemirror/lang-yaml';
+
+export { EditorState, EditorSelection, ChangeSet, Transaction, Compartment } from '@codemirror/state';
+export { history, undo, redo, isolateHistory } from '@codemirror/commands';
+export { ensureSyntaxTree, syntaxTree } from '@codemirror/language';
+export { highlightTree, classHighlighter } from '@lezer/highlight';
+
+const languages = {
+  text: ['Text', () => []],
+  markdown: ['Markdown', markdown],
+  javascript: ['JavaScript', javascript],
+  typescript: ['TypeScript', () => javascript({ typescript: true })],
+  jsx: ['JSX', () => javascript({ jsx: true })],
+  tsx: ['TSX', () => javascript({ typescript: true, jsx: true })],
+  json: ['JSON', json],
+  css: ['CSS', css],
+  html: ['HTML', html],
+  python: ['Python', python],
+  cpp: ['C/C++', cpp],
+  java: ['Java', java],
+  xml: ['XML', xml],
+  yaml: ['YAML', yaml],
+  sql: ['SQL', sql]
+};
+
+export const languageNames = Object.freeze(Object.fromEntries(
+  Object.entries(languages).map(([id, [name]]) => [id, name])
+));
+
+export function languageSupport(id) {
+  return Object.hasOwn(languages, id) ? languages[id][1]() : [];
+}
