@@ -2,6 +2,7 @@ import { t } from '../language.js';
 import { element as byId } from './dom.js';
 import { MAX_DOCUMENT_BYTES } from '../documents.js';
 import { patternFor, ranges, substitute } from './editor-search.js';
+import { highlightMatches } from './editor-highlights.js';
 
 export function bindEditorFind(activeInput, prefix = '', openTabs) {
   const element = id => byId(prefix + id);
@@ -27,6 +28,7 @@ export function bindEditorFind(activeInput, prefix = '', openTabs) {
   let afterScan;
 
   function clear() {
+    if (hits.length) highlightMatches(activeInput());
     clearTimeout(debounce);
     afterScan = undefined;
     job?.cancel();
@@ -82,6 +84,7 @@ export function bindEditorFind(activeInput, prefix = '', openTabs) {
     const text = scope ? input.value.slice(...scope) : input.value;
     function show(data) {
       hits = data.hits;
+      if (hits.length) highlightMatches(input, hits, scope?.[0] ?? 0);
       count.textContent = hits.length ? t`${hits.length / 2}곳` : t('일치 없음');
       for (const button of actions) button.disabled = !hits.length;
       const run = afterScan ?? after;
@@ -116,6 +119,7 @@ export function bindEditorFind(activeInput, prefix = '', openTabs) {
       if (index < 0) index = direction > 0 ? 0 : hits.length - 2;
     } else index = (index + 2 * direction + hits.length) % hits.length;
     jump(input, offset + hits[index], offset + hits[index + 1]);
+    highlightMatches(input, hits, offset, index);
     count.textContent = (index / 2 + 1) + '/' + (hits.length / 2);
   }
 
@@ -165,7 +169,10 @@ export function bindEditorFind(activeInput, prefix = '', openTabs) {
         button.type = 'button';
         const before = doc.text.slice(Math.max(0, from - 36), from).split('\n').at(-1);
         const after = doc.text.slice(from, from + 96).split('\n')[0];
-        button.textContent = doc.label + ' · ' + line + '  ' + before + after;
+        const mark = document.createElement('mark');
+        mark.className = 'find-hit' + (from === to ? ' find-anchor' : '');
+        mark.textContent = after.slice(0, to - from);
+        button.append(doc.label + ' · ' + line + '  ' + before, mark, after.slice(to - from));
         button.addEventListener('click', () => {
           close();
           doc.activate();

@@ -1,0 +1,16 @@
+.code-surface .cm-bookmarks span, .code-surface .cm-foldGutter span {
+  display: inline-block;
+  width: 18px;
+  text-align: center;
+  cursor: pointer;
+}
+.code-surface .cm-foldGutter span { font-size: 15px; }
+.code-surface .cm-bookmark, .code-surface .cm-bookmarks:hover span,
+.code-surface .cm-foldGutter span:hover { color: var(--action); }
+.code-surface .cm-bookmark-empty { opacity: .25; }
+.code-surface .cm-bookmark-empty:hover { opacity: 1; }
+.code-surface .cm-editor .cm-foldPlaceholder {
+  color: var(--blue-ink);
+  background: var(--tint);
+  border-color: var(--line);
+}

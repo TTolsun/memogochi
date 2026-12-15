@@ -16,3 +16,29 @@
   overflow: hidden;
   font: .82rem monospace;
 }
+
+.find-hit {
+  --find-color: #ffeb87;
+  color: #372b08;
+  background-color: var(--find-color);
+  border-radius: 2px;
+}
+
+.find-current {
+  --find-color: #ffb05b;
+  outline: 1px solid #ac5400;
+}
+
+.find-anchor {
+  display: inline-block;
+  width: 3px;
+  margin-right: -3px;
+  height: 1em;
+  vertical-align: text-bottom;
+  position: relative;
+}
+
+@media (forced-colors: active) {
+  .find-hit { outline: 1px dotted Highlight; }
+  .find-current { outline: 2px solid Highlight; }
+}

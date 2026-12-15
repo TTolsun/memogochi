@@ -461,6 +461,7 @@ async function run() {
   await require('./editor-find-options.cjs').checkEditorFindOptions();
   await require('./editor-search.cjs').checkEditorSearch();
   await require('./code-editor.cjs').checkCodeEditor();
+  await require('./editor-markers.cjs').checkEditorMarkers();
   await require('./external-io.cjs').checkExternalIO();
   await require('./external-editor.cjs').checkExternalEditor();
   await require('./external-workspace.cjs').checkExternalWorkspace();

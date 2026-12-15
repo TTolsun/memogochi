@@ -1,3 +1,5 @@
+import { editorMarkers } from './editor-markers.js';
+import { editorHighlights } from './editor-highlights.js';
 import {
   EditorState, EditorSelection, Compartment, history, undo, redo, isolateHistory,
   languageSupport, languageNames, EditorView, lineNumbers, syntaxHighlighting, classHighlighter,
@@ -100,7 +102,8 @@ export function bindCodeEditor(field, documents = new Map()) {
         state: EditorState.create({
           doc: field.value, selection: selection(field),
           extensions: [
-            history(), lineNumbers(), syntaxHighlighting(classHighlighter),
+            history(), lineNumbers(), editorMarkers(), editorHighlights(),
+            syntaxHighlighting(classHighlighter),
             keymap.of([...historyKeymap, ...keys]), syntax.of(language(id)),
             access.of(writable()), hint.of(attributes()), listener.of(EditorView.updateListener.of(update))
           ]

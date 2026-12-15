@@ -5,7 +5,10 @@ async function checkEditorSearch() {
   const session = await launch('');
   try {
     const page = await session.tab(null, null);
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
     const memo = page.locator('#memo-input');
+    const matches = page.locator('#memo-form .cm-content .find-hit');
     const original = 'ID:123 ID:4\nID:56';
     const selected = node => node.value.slice(node.selectionStart, node.selectionEnd);
     await memo.waitFor();
@@ -17,12 +20,20 @@ async function checkEditorSearch() {
     await page.fill('#find-text', '(');
     await page.locator('#find-count').filter({ hasText: '정규식을 확인하세요.' }).waitFor();
     assert.equal(await page.isDisabled('#replace-all'), true);
+    assert.equal(await matches.count(), 0);
+    await page.fill('#find-text', '^');
+    await page.locator('#memo-form .cm-content .find-anchor').waitFor();
     await page.fill('#find-text', 'ID:(\\d+)');
     await page.fill('#replace-text', '[$1]');
     await page.click('#find-next');
     assert.equal(await memo.evaluate(selected), 'ID:123');
+    assert.deepEqual(await matches.allTextContents(), ['ID:123', 'ID:4']);
+    assert.equal(await page.textContent('#memo-form .find-current'), 'ID:123');
+    const colors = await matches.evaluateAll(nodes => nodes.map(node => getComputedStyle(node).backgroundColor));
+    assert.notEqual(colors[0], colors[1]);
     await page.click('#replace-all');
     await page.waitForFunction(() => document.querySelector('#memo-input').value === '[123] [4]\nID:56');
+    assert.equal(await matches.count(), 0);
     await page.keyboard.press('Escape');
     await memo.press('Control+z');
     assert.equal(await memo.inputValue(), original);
@@ -33,6 +44,7 @@ async function checkEditorSearch() {
     await page.fill('#find-text', 'ID:(\\d+)');
     await page.click('#find-tabs');
     await page.locator('#find-results button').nth(3).waitFor();
+    assert.equal(await page.locator('#find-results mark').count(), 4);
     await page.locator('#find-results button').filter({ hasText: 'ID:56' }).click();
     assert.equal(await memo.evaluate(selected), 'ID:56');
     assert.equal(await page.locator('#find-results button').count(), 0);
@@ -62,10 +74,23 @@ async function checkEditorSearch() {
     await field.fill('ID:234');
     await page.locator('#external-tabs').getByText('b.txt').click();
     await page.click('#external-open-find');
+    await page.fill('#external-find-text', 'ID');
+    const externalHits = page.locator('#external-dialog .cm-content .find-hit');
+    await externalHits.waitFor();
+    await page.locator('#external-dialog .cm-content').focus();
+    await page.keyboard.press('Control+End');
+    await page.keyboard.insertText(' ID');
+    assert.deepEqual(await externalHits.allTextContents(), ['ID', 'ID']);
+    await page.keyboard.press('Control+z');
+    assert.deepEqual(await externalHits.allTextContents(), ['ID']);
+    await page.click('#external-close-find');
+    assert.equal(await page.locator('#external-dialog .find-hit').count(), 0);
+    await page.click('#external-open-find');
     await page.fill('#external-find-text', 'ID:234');
     await page.click('#external-find-tabs');
     await page.locator('#external-find-results button').click();
     assert.equal(await field.evaluate(selected), 'ID:234');
+    assert.deepEqual(errors, []);
     assert.deepEqual(session.external, []);
     console.log('PASS  regex captures, selection scope, undo and navigation across unsaved memo and file tabs');
   } finally {
