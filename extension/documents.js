@@ -163,6 +163,29 @@ export function unreadableDocuments(directory) {
   return directory ? inventories.get(directory)?.unreadable ?? [] : [];
 }
 
+// Resolve against the active folder, never the displayed filename. FileSet.resolve
+// compares handles and returns the unique key assigned to a linked file.
+export async function memoIdForHandle(directory, memos, handle, refreshMemos) {
+  if (!directory?.resolve || handle?.kind !== 'file' || !documentFormat(handle.name)) return;
+  const parts = await directory.resolve(handle).catch(() => null);
+  if (!parts?.length) return;
+  const path = parts.join('/');
+  // The file tree can discover a new document before the memo index does.
+  if (refreshMemos && !memos.some(item => item.documentPath === path)) memos = await refreshMemos();
+  const memo = memos.find(item => item.documentPath === path);
+  if (memo) return memo.documentMissing ? undefined : memo.id;
+  // A native picker can return the same path with different casing. Confirm
+  // identity using the scanned handle so case-sensitive volumes stay distinct.
+  if (!handle.nativePath) return;
+  const files = inventories.get(directory)?.files;
+  const folded = path.toLowerCase();
+  for (const item of memos) {
+    if (item.documentMissing || item.documentPath?.toLowerCase() !== folded) continue;
+    const file = files?.get(item.documentPath);
+    if (file && await file.handle.isSameEntry(handle)) return item.id;
+  }
+}
+
 export async function documentChanged(directory, memo) {
   if (!directory || !memo.documentPath) return false;
   const components = memo.documentPath.split('/');

@@ -234,7 +234,7 @@ async function checkRendering(session) {
     await assertDiagrams(page, diagramLabels, '#file-preview');
     await page.locator('#toggle-file-source').click();
     assert.equal(await page.locator('#file-content:visible').textContent(), markdown);
-    await page.locator('#open-file-memo').click();
+    await page.locator('#file-open').click();
     await preview.getByRole('heading', {name: '기록 보관', level: 1}).waitFor();
 
     await openSource(page, '그림/흐름.mmd');

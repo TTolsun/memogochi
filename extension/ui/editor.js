@@ -1,3 +1,4 @@
+import { editorTab } from './editor-tab.js';
 import { t } from '../language.js';
 import { element, formatDate, memoExcerpt } from './dom.js';
 import { bindEditorFind } from './editor-find.js';
@@ -22,7 +23,7 @@ const newToken = key => 'new:' + key;
 // Reuse the journal's real forms, dialogs, draft writer and storage transactions.
 // There is one visible writing surface. Each tab is either a saved memo ('id:' token) or an
 // unsaved new memo ('new:' token) whose text app.js keeps until it is saved or discarded.
-export function bindEditor({ model, activate, activateNew, startNew, dropNew, discardEdit, save,
+export function bindEditor({ model, resolveMemo, activate, activateNew, startNew, dropNew, discardEdit, save,
   refreshArchive, preview, clearMatches }) {
   document.body.classList.add('editor-layout');
   const desk = element('desk');
@@ -70,14 +71,19 @@ export function bindEditor({ model, activate, activateNew, startNew, dropNew, di
   const position = bindEditorPosition();
   const documents = new Map();
   const engines = new Map([compose, edit].map(field => [field, bindCodeEditor(field, documents)]));
-  const external = bindExternalEditor(() => model().ready && !desk.closest('[hidden]'), visible => {
+  const external = bindExternalEditor({
+    ready: () => model().ready && !desk.closest('[hidden]'),
+    resolveMemo, openMemos, searchTabs, switchView,
+    invalidateSearch: () => { if (finder.visible) finder.close(); }
+  });
+  function switchView(visible) {
     desk.classList.toggle('file-active', visible);
     if (visible) {
       finder.close();
       if (small.matches) showList(false);
     } else if (model().ready) input()?.focus({ preventScroll: true });
     if (model().ready) renderTabs();
-  });
+  }
   const language = element('editor-language');
   language.add(new Option('', 'auto'));
   for (const [mode, label] of Object.entries(languageNames)) language.add(new Option(label, mode));
@@ -164,30 +170,21 @@ export function bindEditor({ model, activate, activateNew, startNew, dropNew, di
   }
 
   function tab(item, name, dirty) {
-    const box = document.createElement('div');
-    box.className = 'memo-tab';
+    const box = editorTab(name, item === token && !external.visible, () => select(item), () => closeTab(item));
     box.dataset.token = item;
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.textContent = name;
-    button.title = name;
-    if (item === token && !external.visible) button.setAttribute('aria-current', 'page');
-    if (dirty) button.dataset.dirty = '';
-    button.addEventListener('click', () => select(item));
-    const close = document.createElement('button');
-    close.type = 'button';
-    close.textContent = '×';
-    close.setAttribute('aria-label', t`${name} 탭 닫기`);
-    close.addEventListener('click', () => closeTab(item));
-    box.append(button, close);
-    // Middle click closes a tab, as in most tabbed editors; stop the autoscroll cursor.
-    box.addEventListener('mousedown', event => { if (event.button === 1) event.preventDefault(); });
-    box.addEventListener('auxclick', event => {
-      if (event.button !== 1) return;
-      event.preventDefault();
-      closeTab(item);
-    });
+    box.firstElementChild.toggleAttribute('data-dirty', dirty);
     return box;
+  }
+
+  function openMemos(ids, selected) {
+    const known = new Set(model().memos.map(memo => memo.id));
+    for (const id of ids) {
+      const key = memoToken(id);
+      if (known.has(id) && !order.includes(key)) order.push(key);
+    }
+    if (known.has(selected)) select(memoToken(selected));
+    else renderTabs();
+    remember();
   }
 
   function newNumber() {
@@ -201,19 +198,22 @@ export function bindEditor({ model, activate, activateNew, startNew, dropNew, di
     const { memos, drafts, buffers } = model();
     const texts = new Map(memos.map(memo => [memoToken(memo.id), drafts.get(memo.id)?.text ?? memo.text]));
     for (const buffer of buffers) texts.set(newToken(buffer.key), buffer.text);
-    return Array.from(tabs.querySelectorAll(':scope > [data-token]'), box => {
+    const entries = Array.from(tabs.querySelectorAll(':scope > [data-token]'), box => {
       const item = box.dataset.token;
       return {
         label: box.firstElementChild.textContent,
-        text: item === token ? input().value : (texts.get(item) ?? '').replace(/\r\n?/g, '\n'),
+        text: item === token && input() ? input().value : (texts.get(item) ?? '').replace(/\r\n?/g, '\n'),
         activate() {
-          if (item !== token && order.includes(item)) {
+          if (!order.includes(item)) return;
+          if (item !== token || external.visible || previewing) {
             select(item);
             cancelScrollRestore();
           }
+          return input();
         }
       };
     });
+    return entries.concat(external.searchTabs());
   }
 
   function renderTabs() {
@@ -394,6 +394,7 @@ export function bindEditor({ model, activate, activateNew, startNew, dropNew, di
     }
     // Cancel any worker that still holds a snapshot of the closed tab.
     if (finder.visible) finder.close();
+    external.invalidateSearch();
     const index = order.indexOf(target);
     if (index < 0) return render();
     order.splice(index, 1);
@@ -533,6 +534,7 @@ export function bindEditor({ model, activate, activateNew, startNew, dropNew, di
       order = order.filter((item, at) => at === index || item !== memoToken(id));
     },
     openFiles: external.openFiles, showMemo: external.hide,
+    reconcileLinks: external.reconcileLinks, selectLinked: external.selectLinked,
     showEditor() { external.hide(); previewing = false; render(); },
     showResult() { external.hide(); previewing = true; setThread(true); render(); }
   };

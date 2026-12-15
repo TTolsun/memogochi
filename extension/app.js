@@ -11,7 +11,7 @@ import { bindReplyDialog, findOriginalReply } from './ui/reply-dialog.js';
 import { DocumentConflictError, DocumentWriteError, folderConnection, copyVaultToFolder, importIntoFolder, inspectFolder, useFolder, reconnectFolder, relinkDocument, restoreStorage, moveProfileToFolder } from './vault.js';
 import { FolderAccessError, readVaultFile } from './folder.js';
 import { FileSet } from './file-set.js';
-import { checkMemoSize, detectFormat, documentChanged, unreadableDocuments, unreadableReasons } from './documents.js';
+import { checkMemoSize, detectFormat, documentChanged, memoIdForHandle, unreadableDocuments, unreadableReasons } from './documents.js';
 import { bindFolderFiles } from './ui/folder-files.js';
 import { applyMemoCare, petHatched, petSubject, petView, PET_FORM_DETAILS } from './pet.js';
 import { bindPet } from './ui/pet.js';
@@ -146,6 +146,14 @@ const desk = editorLayout() && !quickMemo ? bindEditor({
           : !detailId && Boolean(element('memo-input').value);
       }
     };
+  },
+  resolveMemo(handle) {
+    const directory = folderConnection()?.directory;
+    if (!directory || mode !== 'plain') return;
+    return memoIdForHandle(directory, state.memos, handle, async () => {
+      await refresh();
+      return folderConnection()?.directory === directory ? state.memos : [];
+    });
   },
   activate(id) {
     if (id) openArchiveDetail(id);
@@ -1106,6 +1114,7 @@ async function importFiles(read) {
     if (expected !== viewGeneration) return;
     if (imported.length) {
       await change(() => false);
+      if (expected === viewGeneration && folderConnection()?.directory.fileSet) await desk?.reconcileLinks();
       announce('changed');
     }
     if (expected === viewGeneration) {
@@ -1694,6 +1703,7 @@ function openDetail(id, replyId, source) {
 }
 
 function openArchiveDetail(id, replyId, source) {
+  if (!replyId && !source?.dataset.hit && desk?.selectLinked(id)) return;
   desk?.showMemo();
   // In the journal a path-only search also opens the selected note on the
   // first click. Only a second click should collapse it.

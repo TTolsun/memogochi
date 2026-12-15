@@ -189,8 +189,7 @@ export function bindEditorFind(activeInput, prefix = '', openTabs) {
         button.append(doc.label + ' · ' + line + '  ' + before, mark, after.slice(to - from));
         button.addEventListener('click', () => {
           close();
-          doc.activate();
-          const input = activeInput();
+          const input = doc.activate();
           if (input && input.value === doc.text) jump(input, from, to);
         });
         results.append(button);

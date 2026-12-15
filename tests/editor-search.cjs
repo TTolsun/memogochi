@@ -102,6 +102,17 @@ async function checkEditorSearch() {
     await page.click('#external-find-tabs');
     await page.locator('#external-find-results button').click();
     assert.equal(await field.evaluate(selected), 'ID:234');
+    // Either search panel must find and select unsaved text in the other kind of tab.
+    await page.click('#external-open-find');
+    await page.fill('#external-find-text', 'ID:56');
+    await page.click('#external-find-tabs');
+    await page.locator('#external-find-results button').click();
+    assert.equal(await memo.evaluate(selected), 'ID:56');
+    await page.click('#open-find');
+    await page.fill('#find-text', 'ID:234');
+    await page.click('#find-tabs');
+    await page.locator('#find-results button').click();
+    assert.equal(await field.evaluate(selected), 'ID:234');
     await page.evaluate(async () => (await navigator.storage.getDirectory()).removeEntry('a.txt'));
     page.once('dialog', prompt => prompt.accept());
     await page.click('#external-reload');

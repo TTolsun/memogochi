@@ -231,7 +231,7 @@ export const english = {
   '폴더 없이 저장 파일 만들기': 'Create a standalone vault file',
   '기존 저장 파일 열기': 'Open an existing vault file',
   '기존 저장 폴더 찾아 열기': 'Browse for an existing folder',
-  '메모장에서 열기': 'Open in journal',
+  '열기': 'Open',
   '원본 파일 저장': 'Save original file',
   '답장 내용 (Enter로 저장, Shift+Enter로 줄바꿈)': 'Reply (Enter to save, Shift+Enter for a new line)',
   '메모를 삭제할까요?': 'Delete this memo?',

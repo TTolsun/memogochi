@@ -1,3 +1,4 @@
+import { editorTab } from './editor-tab.js';
 import { standaloneHandle } from '../native-fs.js';
 import { bindFolderSearch } from './folder-search.js';
 import { bindComparison } from './compare.js';
@@ -12,7 +13,7 @@ import { bindEditorPosition } from './editor-position.js';
 
 // Handles and history belong to this window. Opt-in recovery stores only
 // detached copies, separate from the memo workspace and its draft writer.
-export function bindExternalEditor(ready, switchView) {
+export function bindExternalEditor({ ready, switchView, resolveMemo, openMemos, searchTabs, invalidateSearch }) {
   function add(parent, tag, name) {
     const node = document.createElement(tag);
     node.id = 'external-' + name;
@@ -64,9 +65,7 @@ export function bindExternalEditor(ready, switchView) {
   const comparison = bindComparison(bar, left.editor.view, right.editor.view);
   let current = left, field = left.input, engine = left.editor;
   const other = () => current === left ? right : left;
-  const finder = bindEditorFind(() => active ? field : null, 'external-', () => files.map(tab => ({
-    label: tab.label, text: tab.text, activate: () => select(tab)
-  })));
+  const finder = bindEditorFind(() => active ? field : null, 'external-', searchTabs);
   const error = add(workspace, 'div', 'error');
   error.setAttribute('role', 'alert');
   const footer = add(workspace, 'div', 'footer');
@@ -238,21 +237,9 @@ export function bindExternalEditor(ready, switchView) {
   function renderTabs() {
     tabs.replaceChildren();
     for (const item of files) {
-      const box = document.createElement('div');
-      box.className = 'memo-tab';
-      const name = document.createElement('button');
-      name.textContent = item.label;
-      name.title = item.file.handle?.nativePath ?? item.label;
-      if (item === active && !workspace.hidden) name.setAttribute('aria-current', 'page');
-      name.addEventListener('click', () => select(item));
-      const close = document.createElement('button');
-      close.textContent = '×';
-      close.setAttribute('aria-label', t`${item.label} 탭 닫기`);
-      close.addEventListener('click', () => closeTab(item));
+      const box = editorTab(item.label, item === active && !workspace.hidden, () => select(item), () => closeTab(item));
+      box.firstElementChild.title = item.file.handle?.nativePath ?? item.label;
       box.toggleAttribute('data-dirty', dirty(item));
-      box.addEventListener('mousedown', event => { if (event.button === 1) event.preventDefault(); });
-      box.addEventListener('auxclick', event => { if (event.button === 1) closeTab(item); });
-      box.append(name, close);
       tabs.append(box);
     }
     tabs.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
@@ -311,6 +298,7 @@ export function bindExternalEditor(ready, switchView) {
   }
 
   function reset() {
+    for (const tab of files) delete tab.linkedMemoId;
     confirm.close();
     target.textContent = '';
     hide();
@@ -331,6 +319,7 @@ export function bindExternalEditor(ready, switchView) {
     update();
     const failures = [];
     const newTabs = [];
+    const memoIds = new Set();
     let selected;
     try {
       const handles = handlesFromDrop ? (await handlesFromDrop).map(handle => standaloneHandle(handle)) : await window.showOpenFilePicker({ multiple: true, id: 'external-editor' });
@@ -344,6 +333,15 @@ export function bindExternalEditor(ready, switchView) {
           }
           if (revision !== generation) return;
           if (!found) {
+            // Resolve by file identity before reading. A memo's open draft may
+            // be newer than the bytes on disk, regardless of how it was opened.
+            const id = await resolveMemo(handle);
+            if (revision !== generation) return;
+            if (id) {
+              memoIds.add(id);
+              selected ??= { memoId: id };
+              continue;
+            }
             const file = await readExternalFile(handle);
             if (revision !== generation) return;
             // Chrome only exposes the basename. Keep each label stable even
@@ -365,7 +363,12 @@ export function bindExternalEditor(ready, switchView) {
     }
     if (revision !== generation || !ready()) return;
     files.push(...newTabs);
-    if (selected) select(selected);
+    if (memoIds.size) {
+      renderTabs();
+      openMemos(memoIds, selected.memoId);
+      if (selected.memoId && newTabs.length) recovery.save(files, active, true);
+    }
+    if (selected && !selected.memoId) select(selected);
     if (failures.length) {
       if (workspace.hidden) {
         window.alert(failures.join('\n'));
@@ -392,6 +395,7 @@ export function bindExternalEditor(ready, switchView) {
         : await saveExternalFile(tab.file, tab.text);
       tab.recovered = tab.changed = false;
       if (as) {
+        delete tab.linkedMemoId;
         tab.label = uniqueLabel(tab.file.name, [], tab);
         if (!workspace.hidden && active) select(active);
       }
@@ -427,6 +431,8 @@ export function bindExternalEditor(ready, switchView) {
       collapse(tab === active ? other().tab : active);
     }
     const index = files.indexOf(tab);
+    invalidateSearch();
+    if (finder.visible) finder.close();
     files.splice(index, 1);
     engine.forget(tab.key);
     if (active === tab) active = left.tab = undefined;
@@ -567,6 +573,35 @@ export function bindExternalEditor(ready, switchView) {
   bindFolderSearch(() => active, () => files, checkDisk);
   return {
     reset, tabs, openFiles,
+    // Linking a file from the picker must not create another editable copy
+    // while its original tab still owns the draft and undo history.
+    async reconcileLinks() {
+      const revision = generation;
+      for (const tab of files) {
+        const handle = tab.file.handle;
+        if (!handle) continue;
+        const id = await resolveMemo(handle);
+        if (revision !== generation) return;
+        if (tab.file.handle === handle) tab.linkedMemoId = id;
+      }
+    },
+    selectLinked(id) {
+      const tab = files.find(item => item.linkedMemoId === id);
+      if (!tab) return false;
+      select(tab);
+      return true;
+    },
+    invalidateSearch() { if (finder.visible) finder.close(); },
+    searchTabs() {
+      return files.map(tab => ({
+        label: tab.label, text: tab.text,
+        activate() {
+          if (!files.includes(tab)) return;
+          select(tab);
+          return field;
+        }
+      }));
+    },
     get visible() { return !workspace.hidden; },
     get index() { return workspace.hidden ? -1 : files.indexOf(active); },
     get count() { return files.length; },

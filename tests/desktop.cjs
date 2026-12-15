@@ -348,11 +348,13 @@ async function checkFileMode(temporary) {
     await page.locator('#external-tabs [aria-current]', { hasText: 'standalone.txt' }).waitFor();
     assert.equal(fs.readFileSync(copy, 'utf8'), 'new contents');
     await page.click('#external-tabs button:last-child');
+    await page.locator('#memo-form .cm-content:focus').waitFor();
     console.log('PASS  desktop Save As leaves the target intact until commit');
     // A new memo stays inside the vault file; file mode never creates files on its own.
     await page.locator('#memo-input').fill('저장 파일 안의 메모');
     await page.locator('#memo-save').click();
-    await page.waitForFunction(async () => (await (await import('./vault.js')).transact()).memos.length === 1);
+    await page.waitForFunction(() => document.querySelector('#detail-original').textContent === '저장 파일 안의 메모');
+    assert.equal((await memos(page)).length, 1);
     assert.deepEqual(fs.readdirSync(saved), ['메모고치.json']);
     assert.match(fs.readFileSync(vault, 'utf8'), /저장 파일 안의 메모/);
     console.log('PASS  desktop file mode creates the vault file from the save dialog and keeps memos inside it');
@@ -452,6 +454,10 @@ async function checkFileMode(temporary) {
     assert.deepEqual(fs.readFileSync(path.join(profile, 'grants.json')), grants);
     console.log('PASS  desktop large standalone files, chunked read and atomic write, bounded folder search');
 
+    await stubDialog(app, path.join(documents, '계획.md'));
+    await page.keyboard.press('Control+o');
+    await page.fill('#external-input', '연결 전 작성본');
+    await page.locator('#memo-tabs > [data-token] button:first-child').first().click();
     await app.evaluate(({ dialog }, files) => {
       dialog.showOpenDialog = async () => ({ canceled: false, filePaths: files });
     }, [path.join(documents, '계획.md'), path.join(elsewhere, '계획.md')]);
@@ -461,13 +467,29 @@ async function checkFileMode(temporary) {
     assert.equal(current.find(memo => memo.documentPath === '계획.md').text, '# 계획\n\n첫 계획\n');
     assert.equal(current.find(memo => memo.documentPath === '계획 (2).md').text, '# 다른 계획\n');
     assert.ok(!current.some(memo => memo.text.includes('고르지 않았습니다')));
+    const firstId = current.find(memo => memo.documentPath === '계획.md').id;
+    await page.locator('.archive-entry[data-memo-id="' + firstId + '"]').click();
+    await page.locator('#external-workspace .cm-content:focus').waitFor();
+    assert.equal(await page.inputValue('#external-input'), '연결 전 작성본');
+    await page.click('#external-tabs button:last-child');
+    await page.click('#external-discard');
+    await page.locator('#desk-body').waitFor();
     // Picking a file grants that file only, not its folder.
     const sibling = await page.evaluate(async file => (await memogochiNative.read(file)).error?.name, path.join(documents, '연결 안 함.md'));
     assert.equal(sibling, 'NotAllowedError');
     console.log('PASS  desktop open dialog links files in place and grants only the picked files');
 
     await page.locator('#home-status').evaluate(node => { node.textContent = ''; });
-    assert.equal(await dropFiles(page, [path.join(elsewhere, '끌어온 메모.md')]), true);
+    // FileSet assigns distinct keys to identically named files. Resolve the
+    // actual dropped handle, keeping the other file open in the same strip.
+    const linked = path.join(elsewhere, '계획.md');
+    const unlinked = path.join(elsewhere, '끌어온 메모.md');
+    assert.equal(await dropFiles(page, [linked, unlinked, linked]), true);
+    await page.waitForFunction(() => document.querySelector('#edit-input').value === '# 다른 계획\n');
+    await page.locator('#edit-form .cm-content:focus').waitFor();
+    assert.equal(await page.locator('#external-tabs .memo-tab').count(), 1);
+    assert.equal(await page.locator('#memo-tabs [aria-current]').count(), 1);
+    assert.equal(await dropFiles(page, [unlinked]), true);
     await page.locator('#desk #external-workspace .cm-content:focus').waitFor();
     assert.equal(await page.locator('dialog[open]').count(), 0);
     assert.equal(await page.isVisible('#desk-body'), false);
@@ -479,13 +501,19 @@ async function checkFileMode(temporary) {
     assert.equal(fs.readFileSync(path.join(elsewhere, '끌어온 메모.md'), 'utf8'), '제자리에서 고친 메모\n');
     assert.deepEqual(fs.readdirSync(saved), ['메모고치.json']);
     assert.deepEqual(external, []);
+  } catch (error) {
+    // Avoid hiding a failed assertion behind a native unsaved-work prompt.
+    page.on('dialog', () => {});
+    await app.evaluate(({ dialog }) => { dialog.showMessageBoxSync = () => 1; });
+    throw error;
   } finally { await app.close(); }
 
   ({ app, page } = await launch(profile));
   try {
     await page.locator('.workspace:visible').waitFor();
-    await page.waitForFunction(async () => (await (await import('./vault.js')).transact()).memos.length === 4);
+    await page.locator('.archive-entry').filter({ hasText: '다른 계획' }).waitFor();
     const reopened = await memos(page);
+    assert.equal(reopened.length, 3);
     assert.equal(await page.evaluate(async file => (await memogochiNative.query(file)).value, independent), 'denied');
     assert.equal(reopened.find(memo => memo.documentPath === '계획 (2).md').text, '# 다른 계획\n');
     assert.ok(!reopened.some(memo => memo.documentPath === '끌어온 메모.md'));
