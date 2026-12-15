@@ -1,5 +1,16 @@
 // Only application strings are translated. Placeholders are filled after lookup.
 export const english = {
+  '같은 단어 강조': 'Highlight matches',
+  '이 단어 강조 지우기': 'Clear this highlight',
+  '모든 강조 지우기': 'Clear all highlights',
+  '복사': 'Copy',
+  '잘라내기': 'Cut',
+  '노랑': 'Yellow',
+  '초록': 'Green',
+  '파랑': 'Blue',
+  '보라': 'Purple',
+  '분홍': 'Pink',
+  '주황': 'Orange',
   '외부 파일': 'External files',
   '파일 열기 (Ctrl+O)': 'Open files (Ctrl+O)',
   '파일 옵션': 'File options',

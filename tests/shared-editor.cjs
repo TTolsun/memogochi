@@ -9,7 +9,7 @@ async function checkSharedEditor() {
     page.on('pageerror', error => errors.push(error.message));
     await page.locator('#memo-form .cm-content:focus').waitFor();
     const sources = {
-      'Prompt.md': '# Prompt',
+      'Prompt.md': '# Prompt\n사과 배 사과 사과즙\n배',
       '다이어그램.mmd': 'graph TD\nA --> B',
       '다이어그램.puml': '@startuml\nA -> B\n@enduml'
     };
@@ -64,6 +64,63 @@ async function checkSharedEditor() {
     const layout = await snapshot();
     assert.ok(layout.geometry[1][2] > 400 && layout.geometry[1][3] > 180);
     const press = key => page.keyboard.press(key);
+    const drag = async (start, end) => {
+      const [a, b] = await input.evaluate(async (field, offsets) => {
+        const { EditorView } = await import('./vendor/editor-engine.mjs');
+        const view = EditorView.findFromDOM(field.parentElement.querySelector('.cm-content'));
+        return offsets.map(offset => {
+          const { left, top, bottom } = view.coordsAtPos(offset);
+          return { x: left + 1, y: (top + bottom) / 2 };
+        });
+      }, [start, end]);
+      await page.mouse.move(a.x, a.y);
+      await page.mouse.down();
+      await page.mouse.move(b.x, b.y, { steps: 5 });
+      await page.mouse.up();
+      await page.mouse.move(a.x + 4, a.y);
+    };
+    const rightClick = async () => {
+      await page.mouse.down({ button: 'right' });
+      await page.mouse.up({ button: 'right' });
+    };
+    const hits = color => page.locator('#edit-form .word-' + color).allTextContents();
+    const menu = page.locator('.word-menu:popover-open');
+    await drag(9, 11);
+    assert.deepEqual(await hits('auto'), ['사과']);
+    await rightClick();
+    await menu.locator('.word-yellow').click();
+    await press('ArrowRight');
+    assert.deepEqual(await hits('yellow'), ['사과', '사과']);
+    await drag(12, 13);
+    await rightClick();
+    await menu.locator('.word-green').click();
+    assert.deepEqual(await hits('green'), ['배', '배']);
+    await open('다이어그램.mmd');
+    assert.equal(await page.locator('#edit-form .word-hit').count(), 0);
+    await open('Prompt.md');
+    assert.deepEqual(await hits('yellow'), ['사과', '사과']);
+    await drag(9, 11);
+    await rightClick();
+    await menu.locator('.word-blue').click();
+    assert.deepEqual(await hits('blue'), ['사과', '사과']);
+    await press('Control+End');
+    await page.keyboard.insertText(' 사과');
+    assert.deepEqual(await hits('blue'), ['사과', '사과', '사과']);
+    await press('Control+z');
+    assert.deepEqual(await hits('blue'), ['사과', '사과']);
+    await drag(9, 11);
+    await rightClick();
+    await menu.getByText('이 단어 강조 지우기').click();
+    await press('ArrowRight');
+    assert.deepEqual(await hits('blue'), []);
+    assert.deepEqual(await hits('green'), ['배', '배']);
+    await drag(12, 13);
+    await rightClick();
+    await menu.getByText('모든 강조 지우기').click();
+    await press('ArrowRight');
+    assert.equal(await page.locator('#edit-form .word-hit').count(), 0);
+    assert.equal(await input.inputValue(), sources['Prompt.md']);
+    console.log('PASS  drag matches, per-tab colors, recolor and clear without changing text');
     await press('Control+End');
     await page.keyboard.insertText(' draft');
     const promptDraft = sources['Prompt.md'] + ' draft';

@@ -1,4 +1,5 @@
 import { Decoration, EditorView, StateEffect, ViewPlugin, WidgetType } from '../vendor/editor-engine.mjs';
+import { wordHighlights } from './word-highlights.js';
 
 const showMatches = StateEffect.define();
 
@@ -73,5 +74,5 @@ const highlights = ViewPlugin.fromClass(class {
 }, { decorations: plugin => plugin.decorations });
 
 export function editorHighlights() {
-  return highlights;
+  return [highlights, wordHighlights];
 }
