@@ -1,5 +1,24 @@
 import { MAX_DOCUMENT_BYTES } from '../documents.js';
 
+// Moving a block ending in a blank line to EOF clips its selected final
+// newline. Only the immediately continued selection should carry that line.
+const clipped = new WeakMap();
+
+function trackClippedSelection(input) {
+  const { selectionStart, selectionEnd } = input;
+  const controller = new AbortController();
+  const options = { signal: controller.signal };
+  function clear() {
+    controller.abort();
+    clipped.delete(input);
+  }
+  clipped.set(input, { selectionStart, selectionEnd, clear });
+  for (const type of ['blur', 'input', 'pointerdown']) input.addEventListener(type, clear, options);
+  input.addEventListener('selectionchange', () => {
+    if (input.selectionStart !== selectionStart || input.selectionEnd !== selectionEnd) clear();
+  }, options);
+}
+
 function lineStart(text, at) {
   return at ? text.lastIndexOf('\n', at - 1) + 1 : 0;
 }
@@ -19,9 +38,10 @@ export function handleLineCommand(event, input) {
 
   const { value, selectionStart: start, selectionEnd: end, selectionDirection } = input;
   const first = lineStart(value, start);
-  // Column one usually excludes the next line. At EOF there is no further
-  // delimiter to select, so a move through EOF includes the final empty line.
-  const throughBlank = move && end > start && end === value.length && value.endsWith('\n');
+  // A manual selection ending at column one excludes that line, even at EOF.
+  const previous = clipped.get(input);
+  const throughBlank = move && previous?.selectionStart === start && previous.selectionEnd === end
+    && end === value.length && value.endsWith('\n');
   const last = lineEnd(value, end > start && !throughBlank ? end - 1 : end);
   const block = value.slice(first, last);
   let from, to, replacement, shift;
@@ -46,10 +66,12 @@ export function handleLineCommand(event, input) {
     shift = to - last;
   }
   // One native edit keeps Ctrl+Z and the existing draft/input listeners working.
+  previous?.clear();
   input.setSelectionRange(from, to);
   const applied = document.execCommand('insertText', false, replacement);
   if (!applied) shift = 0;
   const after = end + shift + (applied && throughBlank ? 1 : 0);
   input.setSelectionRange(start + shift, after, selectionDirection);
+  if (move && after > value.length && block.endsWith('\n')) trackClippedSelection(input);
   return true;
 }

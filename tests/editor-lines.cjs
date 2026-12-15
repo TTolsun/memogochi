@@ -40,6 +40,11 @@ async function checkEditorLines() {
     assert.equal(await memo.inputValue(), '가\n\n나');
     assert.deepEqual(await range(), [0, 3]);
 
+    await memo.fill('가\n나\n');
+    await select(2, 4);
+    await memo.press('Alt+ArrowUp');
+    assert.equal(await memo.inputValue(), '나\n가\n');
+
     await memo.fill('한글🌱\n');
     await select(5);
     await memo.press('Alt+ArrowUp');
