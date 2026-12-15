@@ -1703,7 +1703,7 @@ function openDetail(id, replyId, source) {
 }
 
 function openArchiveDetail(id, replyId, source) {
-  if (!replyId && !source?.dataset.hit && desk?.selectLinked(id)) return;
+  if (!replyId && desk?.selectLinked(id, source?.dataset.hit)) return;
   desk?.showMemo();
   // In the journal a path-only search also opens the selected note on the
   // first click. Only a second click should collapse it.

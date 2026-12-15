@@ -1,3 +1,4 @@
+import { occurrences } from './detail-search.js';
 import { editorTab } from './editor-tab.js';
 import { standaloneHandle } from '../native-fs.js';
 import { bindFolderSearch } from './folder-search.js';
@@ -585,10 +586,14 @@ export function bindExternalEditor({ ready, switchView, resolveMemo, openMemos, 
         if (tab.file.handle === handle) tab.linkedMemoId = id;
       }
     },
-    selectLinked(id) {
+    selectLinked(id, query) {
       const tab = files.find(item => item.linkedMemoId === id);
       if (!tab) return false;
       select(tab);
+      if (query) {
+        const matches = occurrences(tab.text, query);
+        if (matches.count) field.setSelectionRange(...matches.range(0));
+      }
       return true;
     },
     invalidateSearch() { if (finder.visible) finder.close(); },

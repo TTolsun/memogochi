@@ -471,6 +471,12 @@ async function checkFileMode(temporary) {
     await page.locator('.archive-entry[data-memo-id="' + firstId + '"]').click();
     await page.locator('#external-workspace .cm-content:focus').waitFor();
     assert.equal(await page.inputValue('#external-input'), '연결 전 작성본');
+    await page.fill('#archive-search', '첫 계획');
+    await page.locator('.archive-entry[data-hit="첫 계획"]').click();
+    await page.locator('#external-workspace .cm-content:focus').waitFor();
+    assert.equal(await page.inputValue('#external-input'), '연결 전 작성본');
+    assert.equal(await page.locator('#memo-tabs [data-token="id:' + firstId + '"]').count(), 0);
+    await page.fill('#archive-search', '');
     await page.click('#external-tabs button:last-child');
     await page.click('#external-discard');
     await page.locator('#desk-body').waitFor();

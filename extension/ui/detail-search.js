@@ -4,7 +4,7 @@ import { searchText } from './archive.js';
 
 // The archive compares NFC, case-folded strings. Keep textarea offsets in the original
 // UTF-16 string even for decomposed Hangul and characters whose lowercase form expands.
-function occurrences(text, query) {
+export function occurrences(text, query) {
   const folded = searchText(text);
   const starts = [];
   if (query) {
