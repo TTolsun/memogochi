@@ -39,6 +39,8 @@ export function bindEditor({ model, activate, activateNew, startNew, dropNew, di
   let token;
   let current;
   const numbers = new Map();
+  const scrollOffsets = new Map();
+  let scrollFrame;
   const closed = [];
   let preferences;
   let previewing = false;
@@ -100,6 +102,8 @@ export function bindEditor({ model, activate, activateNew, startNew, dropNew, di
     order = [];
     token = current = preferences = undefined;
     numbers.clear();
+    cancelAnimationFrame(scrollFrame);
+    scrollOffsets.clear();
     closed.length = 0;
     pins.clear();
     position.reset();
@@ -168,6 +172,7 @@ export function bindEditor({ model, activate, activateNew, startNew, dropNew, di
     const unsaved = new Map(buffers.map(buffer => [buffer.key, buffer.text]));
     order = order.filter(item => item.startsWith('id:') ? byId.has(item.slice(3)) : unsaved.has(item.slice(4)));
     for (const key of unsaved.keys()) if (!order.includes(newToken(key))) order.push(newToken(key));
+    for (const item of scrollOffsets.keys()) if (!order.includes(item)) scrollOffsets.delete(item);
     for (const key of numbers.keys()) if (!unsaved.has(key)) numbers.delete(key);
     for (const key of unsaved.keys()) if (!numbers.has(key)) numbers.set(key, newNumber());
     const items = order.map(item => {
@@ -215,6 +220,7 @@ export function bindEditor({ model, activate, activateNew, startNew, dropNew, di
     const next = memo ? memoToken(memo.id) : encrypted ? undefined : newToken(composeKey);
     const changed = token !== next;
     if (changed) {
+      cancelAnimationFrame(scrollFrame);
       position.reset();
       token = next;
       current = memo?.id;
@@ -247,6 +253,13 @@ export function bindEditor({ model, activate, activateNew, startNew, dropNew, di
     if (reading && input()) preview();
     renderTabs();
     stats();
+    if (changed && !reading && scrollOffsets.has(token)) {
+      const offset = scrollOffsets.get(token);
+      // Focus and restoring the selection can scroll the caret into view first.
+      scrollFrame = requestAnimationFrame(() => {
+        if (token === next && !previewing && input()) input().scrollTop = offset;
+      });
+    }
   }
 
   function select(item) {
@@ -331,7 +344,11 @@ export function bindEditor({ model, activate, activateNew, startNew, dropNew, di
     }
   }
 
+  for (const field of [compose, edit]) field.addEventListener('scroll', () => {
+    if (token && field === input() && !previewing) scrollOffsets.set(token, field.scrollTop);
+  });
   for (const field of [compose, edit]) field.addEventListener('input', () => {
+    cancelAnimationFrame(scrollFrame);
     finder.refresh();
     const dirty = stats();
     tabs.querySelector('[aria-current]')?.toggleAttribute('data-dirty', dirty);
@@ -431,6 +448,7 @@ export function bindEditor({ model, activate, activateNew, startNew, dropNew, di
     replaceNew(key, id) {
       const index = order.indexOf(newToken(key));
       if (index < 0) return;
+      if (scrollOffsets.has(newToken(key))) scrollOffsets.set(memoToken(id), scrollOffsets.get(newToken(key)));
       order[index] = memoToken(id);
       order = order.filter((item, at) => at === index || item !== memoToken(id));
     },

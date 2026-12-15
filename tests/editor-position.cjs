@@ -30,8 +30,28 @@ async function checkEditorPosition() {
     await number.press('Enter');
     await waitPosition('129행 1열');
     assert.equal(await field.evaluate(node => node.selectionStart), 5 + 127 * 3);
+    const scroll = async (selector, offset) => {
+      await page.locator(selector).evaluate((node, y) => { node.scrollTop = y; }, offset);
+      await checkScroll(selector, offset);
+    };
+    const checkScroll = async (selector, offset) => {
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      assert.equal(await page.locator(selector).evaluate(node => node.scrollTop), offset);
+    };
+    await scroll('#memo-input', 320);
+    await field.press('Control+Alt+m');
+    await field.fill('새 글\n' + text);
+    await scroll('#memo-input', 670);
+    await field.press('Control+Alt+ArrowLeft');
+    await checkScroll('#memo-input', 320);
     await field.press('Control+s');
     await page.locator('#edit-input:focus').waitFor();
+    await checkScroll('#edit-input', 320);
+    await scroll('#edit-input', 510);
+    await page.keyboard.press('Control+Alt+ArrowRight');
+    await checkScroll('#memo-input', 670);
+    await page.keyboard.press('Control+Alt+ArrowLeft');
+    await checkScroll('#edit-input', 510);
     await page.click('#show-preview');
     assert.equal(await position.isVisible(), false);
     await page.click('#show-preview');
