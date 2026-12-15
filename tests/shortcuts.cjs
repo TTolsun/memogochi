@@ -12,6 +12,8 @@ async function checkShortcuts() {
     await page.locator('#shortcut-query:focus').waitFor();
     await page.fill('#shortcut-query', 'ctrl f2');
     assert.equal(await page.locator('#shortcut-list kbd').innerText(), 'Ctrl+F2');
+    await page.fill('#shortcut-query', 'Ctrl+Alt+]');
+    assert.equal(await page.locator('#shortcut-list kbd').innerText(), 'Ctrl+Alt+[ / ]');
     await press('F1');
     await page.locator('#memo-form .cm-content:focus').waitFor();
     assert.equal(await page.inputValue('#memo-input'), '한글');

@@ -9,7 +9,17 @@
 #shortcuts-dialog { width: min(560px, 94vw); max-height: 88dvh; padding: 20px; }
 #shortcuts-dialog[open] { display: flex; flex-direction: column; gap: 14px; }
 #shortcuts-dialog .section-heading { margin: 0; }
-#shortcut-query { width: 100%; flex: none; }
+#shortcut-query {
+  width: 100%;
+  flex: none;
+  padding: 9px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  font: .9rem var(--display);
+}
+#shortcut-query:focus-visible { outline-offset: 0; outline-width: 1px; }
 #shortcut-list { min-height: 0; height: min(54dvh, 510px); overflow: auto; scrollbar-gutter: stable; padding-right: 6px; }
 #shortcut-list h3 { margin: 0 0 5px; font-size: .82rem; color: var(--muted); }
 #shortcut-list section + section { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }

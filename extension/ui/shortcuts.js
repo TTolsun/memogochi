@@ -7,6 +7,7 @@ const groups = [
     ['Ctrl+Alt+M', '새 메모', 'New memo'],
     ['Ctrl+O', '외부 파일', 'External files'],
     ['Ctrl+S', '저장', 'Save'],
+    ['Ctrl+Enter', '메모 저장', 'Save memo'],
     ['Ctrl+Shift+S', '외부 파일 다른 이름으로 저장', 'Save external file as'],
     ['Ctrl+Alt+← / →', '이전 / 다음 메모', 'Previous / next memo'],
     ['Ctrl+0', '기본 배율', 'Reset zoom']
@@ -24,6 +25,7 @@ const groups = [
   ['편집', 'Editing', [
     ['Ctrl+Z', '실행 취소', 'Undo'],
     ['Ctrl+Y', '다시 실행', 'Redo'],
+    ['Ctrl+Shift+Z', '다시 실행', 'Redo'],
     ['Ctrl+D', '줄 복제', 'Duplicate lines'],
     ['Alt+↑ / ↓', '줄 이동', 'Move lines'],
     ['Ctrl+[ / ]', '들여쓰기 줄이기 / 늘리기', 'Outdent / indent'],
@@ -42,6 +44,7 @@ const groups = [
     ['Ctrl+Tab', '다음 탭', 'Next tab'],
     ['Ctrl+Shift+Tab', '이전 탭', 'Previous tab'],
     ['Ctrl+W', '탭 닫기', 'Close tab'],
+    ['Ctrl+Shift+N', '새 창', 'New window'],
     ['Ctrl+Shift+T', '닫은 메모 탭 다시 열기', 'Reopen memo tab']
   ]]
 ];
@@ -64,7 +67,9 @@ function render() {
     section.append(heading);
     for (const [keys, label, translation] of rows) {
       const shortcut = ko ? keys.replace('Click', '클릭').replace('Drag', '드래그') : keys;
-      if (![keys, shortcut, title, english, label, translation].some(value => normalize(value).includes(query))) continue;
+      const alternate = keys.replace(/[^+]+ \/ /, '');
+      if (![keys, alternate, shortcut, title, english, label, translation]
+        .some(value => normalize(value).includes(query))) continue;
       const row = document.createElement('div');
       const key = document.createElement('kbd');
       key.textContent = shortcut;
