@@ -1,3 +1,4 @@
+import { standaloneHandle } from '../native-fs.js';
 import { bindFolderSearch } from './folder-search.js';
 import { t, onLanguage } from '../language.js';
 import { blankFile, readExternalFile, saveExternalFile, saveFileAs } from '../external-file.js';
@@ -239,7 +240,7 @@ export function bindExternalEditor(ready) {
     select(tab);
   }
 
-  async function pick() {
+  async function pick(handleFromFolder) {
     if (!ready() || opening || choosing) return;
     const revision = generation;
     opening = true;
@@ -248,7 +249,7 @@ export function bindExternalEditor(ready) {
     const newTabs = [];
     let selected;
     try {
-      const handles = await window.showOpenFilePicker({ multiple: true, id: 'external-editor' });
+      const handles = handleFromFolder ? [standaloneHandle(handleFromFolder)] : await window.showOpenFilePicker({ multiple: true, id: 'external-editor' });
       for (const handle of handles) {
         if (revision !== generation) return;
         try {
@@ -437,7 +438,11 @@ export function bindExternalEditor(ready) {
   startNew.addEventListener('click', () => resume(true));
   newButton.addEventListener('click', newTab);
   saveAs.addEventListener('click', () => save(active, true));
-  open.addEventListener('click', pick);
+  open.addEventListener('click', () => pick());
+  document.addEventListener('edit-folder-file', async event => {
+    await initial;
+    await pick(event.detail);
+  });
   back.addEventListener('click', hide);
   saveButton.addEventListener('click', () => save(active));
   language.addEventListener('change', () => engine.setLanguage(language.value));

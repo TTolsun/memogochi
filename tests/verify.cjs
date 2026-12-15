@@ -463,6 +463,7 @@ async function run() {
   await require('./code-editor.cjs').checkCodeEditor();
   await require('./editor-multi.cjs').checkEditorMulti();
   await require('./editor-automation.cjs').checkEditorAutomation();
+  await require('./folder-edit.cjs').checkFolderEdit();
   await require('./folder-search.cjs').checkFolderSearch();
   await require('./shortcuts.cjs').checkShortcuts();
   await require('./editor-markers.cjs').checkEditorMarkers();

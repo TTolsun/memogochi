@@ -1,4 +1,4 @@
-import { t } from '../language.js';
+import { language, onLanguage, t } from '../language.js';
 import { VAULT_FILE, scanFiles } from '../folder.js';
 import { element } from './dom.js';
 import { bindDocumentPreview } from './document-preview.js';
@@ -12,6 +12,15 @@ export function bindFolderFiles({ canOpenMemo, openMemo, resolveLink, openLinked
   const preview = element('file-dialog');
   const download = element('file-download');
   const openInJournal = element('open-file-memo');
+  const editFile = document.createElement('button');
+  editFile.id = 'edit-folder-file';
+  editFile.type = 'button';
+  editFile.className = 'document-action';
+  editFile.hidden = true;
+  openInJournal.after(editFile);
+  onLanguage(() => {
+    editFile.textContent = language === 'ko' ? '편집기로 열기' : 'Open in editor';
+  });
   const search = element('file-search');
   let connection, scan, files = [], limit = PAGE_SIZE, skipped = 0, objectUrl, previewId = 0;
   const documentPreview = bindDocumentPreview({
@@ -36,6 +45,8 @@ export function bindFolderFiles({ canOpenMemo, openMemo, resolveLink, openLinked
     objectUrl = undefined;
     openInJournal.hidden = true;
     openInJournal.onclick = null;
+    editFile.hidden = true;
+    editFile.onclick = null;
     download.removeAttribute('href');
     download.removeAttribute('download');
     for (const id of ['file-title', 'file-content', 'file-info']) element(id).textContent = '';
@@ -71,6 +82,15 @@ export function bindFolderFiles({ canOpenMemo, openMemo, resolveLink, openLinked
         (content === undefined ? t('원본 파일을 저장해서 열 수 있습니다.') : (partial ? t('앞부분 128 KiB 미리보기') : t('전체 내용'))
           + (encoding === 'utf-8' ? '' : ' · ' + encodingLabels[encoding]));
       element('file-content').textContent = content ?? '';
+      // The preview may only contain a prefix. Pass the original handle so
+      // the external editor can validate the entire file before editing.
+      if (content !== undefined && openInJournal.hidden && document.body.classList.contains('editor-layout')) {
+        editFile.hidden = false;
+        editFile.onclick = () => {
+          preview.close();
+          document.dispatchEvent(new CustomEvent('edit-folder-file', { detail: entry.handle }));
+        };
+      }
       if (renderable && content !== undefined) {
         documentPreview.update({ documentPath: entry.path, documentFormat: format, text: content });
       }
