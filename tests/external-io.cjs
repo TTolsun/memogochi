@@ -39,8 +39,12 @@ async function checkExternalIO() {
       const original = await readExternalFile(file);
       await write('other');
       results.conflict = await rejected(() => saveExternalFile(original, 'mine')) && await (await file.getFile()).text() === 'other';
+      const large = 'a'.repeat(MAX_DOCUMENT_BYTES + 1);
+      await write(large);
+      await saveExternalFile(await readExternalFile(file), large + '한');
+      results.large = (await readExternalFile(file)).text === large + '한';
       for (const [key, data] of [
-        ['binary', 'text\0data'], ['mixed', 'a\r\nb\n'], ['oversized', new Uint8Array(MAX_DOCUMENT_BYTES + 1)],
+        ['binary', 'text\0data'], ['mixed', 'a\r\nb\n'],
         ['vault', JSON.stringify({ format: 2, mode: 'plain', revision: 1, epoch: 1 })]
       ]) {
         await write(data);

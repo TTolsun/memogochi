@@ -28,7 +28,7 @@ export function blankFile(name, { encoding = 'utf-8', bom = false, ending = '\n'
 
 export async function saveFileAs(file, text, tabs, valid) {
   // A picker may create an empty file. Reject unrepresentable input first.
-  const body = await prepareBody(text.replace(/\r\n?|\n/g, file.original.ending), file.original);
+  const body = await prepareBody(text.replace(/\r\n?|\n/g, file.original.ending), file.original, Infinity);
   if (!valid()) throw new DOMException('', 'AbortError');
   const handle = await window.showSaveFilePicker({ suggestedName: file.name, id: 'external-editor' });
   if (file.handle && await handle.isSameEntry(file.handle)) {
@@ -54,9 +54,9 @@ export async function saveFileAs(file, text, tabs, valid) {
 }
 
 // External tabs never call the memo store, register document bindings or persist handles.
-export async function readExternalFile(handle) {
+export async function readExternalFile(handle, limit = Infinity) {
   let source;
-  try { source = await examine(handle); }
+  try { source = await examine(handle, undefined, limit); }
   catch (error) {
     throw new Error(error.name === 'QuotaExceededError' ? unreadableReasons.size : unreadableReasons.access);
   }
@@ -66,8 +66,8 @@ export async function readExternalFile(handle) {
     throw new Error(t('메모고치 저장소나 백업은 외부 편집기로 열 수 없습니다.'));
   }
   const ending = text.match(/\r\n?|\n/)?.[0] ?? '\n';
-  const normalized = text.replaceAll(ending, '\n');
-  if (normalized.includes('\r') || normalized.replaceAll('\n', ending) !== text) {
+  const normalized = ending === '\n' ? text : text.replaceAll(ending, '\n');
+  if (normalized.includes('\r') || (ending !== '\n' && normalized.replaceAll('\n', ending) !== text)) {
     throw new Error(t('여러 줄바꿈 형식이 섞여 있어 원본을 편집할 수 없습니다.'));
   }
   return {
@@ -77,21 +77,21 @@ export async function readExternalFile(handle) {
   };
 }
 
-export async function saveExternalFile(file, text) {
+export async function saveExternalFile(file, text, limit = Infinity) {
   if (text === file.text) return file;
   const { original } = file;
-  const raw = text.replace(/\r\n?|\n/g, original.ending);
-  const body = await prepareBody(raw, original);
-  return commit(file, text, body);
+  const raw = original.ending === '\n' && !text.includes('\r') ? text : text.replace(/\r\n?|\n/g, original.ending);
+  const body = await prepareBody(raw, original, limit);
+  return commit(file, text, body, limit);
 }
 
-async function commit(file, text, body) {
+async function commit(file, text, body, limit = Infinity) {
   const { original, handle } = file;
   try {
-    await writeDocument(handle, body.bytes, original);
+    await writeDocument(handle, body.bytes, original, limit);
     // A successful close may be followed immediately by another writer. Never
     // adopt that writer's version as the baseline for the next local save.
-    const latest = await examine(handle);
+    const latest = await examine(handle, undefined, limit);
     if (latest.hash !== body.hash) throw conflict();
     return { ...file, text, original: { ...original, hash: latest.hash, time: latest.time } };
   } catch (error) {

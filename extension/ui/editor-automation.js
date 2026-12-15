@@ -70,7 +70,7 @@ function boundary(doc, pos) {
 
 // Simulate on immutable states. A failed step leaves the original document
 // untouched, and dispatching the composition once gives one undo boundary.
-function replay(state, steps) {
+function replay(state, steps, external) {
   let changes = state.changes([]);
   for (const step of steps) {
     let spec;
@@ -92,7 +92,7 @@ function replay(state, steps) {
     changes = changes.compose(tr.changes);
     state = tr.state;
   }
-  if (new TextEncoder().encode(state.doc.toString()).length > MAX_DOCUMENT_BYTES) return;
+  if (!external && new TextEncoder().encode(state.doc.toString()).length > MAX_DOCUMENT_BYTES) return;
   return { changes, selection: state.selection };
 }
 
@@ -200,7 +200,7 @@ const automation = ViewPlugin.fromClass(class {
       this.size = 0;
       this.recording = true;
     } else {
-      const spec = command === 'play' ? replay(state, this.steps) : lineEdit(state, command);
+      const spec = command === 'play' ? replay(state, this.steps, view.dom.closest('#external-dialog')) : lineEdit(state, command);
       if (!spec) alert(label('현재 위치나 문서 크기로는 매크로를 실행할 수 없습니다.',
         'Cannot replay at this position or document size.'));
       else {

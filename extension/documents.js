@@ -358,7 +358,7 @@ export async function openDocuments(directory, payload, force = true, revision) 
   return { bindings, linked, handles, changed: JSON.stringify(bindings) !== JSON.stringify(original ?? {}) };
 }
 
-export async function prepareBody(text, before) {
+export async function prepareBody(text, before, limit = MAX_DOCUMENT_BYTES) {
   if (text.includes('\0')) throw new DocumentWriteError(t('널 문자는 파일에 저장할 수 없습니다.'));
   if (before?.text?.includes('\r\n') && !before.text.replaceAll('\r\n', '').includes('\n')) {
     text = text.replace(/\r?\n/g, '\r\n');
@@ -372,11 +372,11 @@ export async function prepareBody(text, before) {
     view.setUint16(0, 0xfeff, littleEndian);
     for (let index = 0; index < text.length; index++) view.setUint16(2 + 2 * index, text.charCodeAt(index), littleEndian);
   } else bytes = encoder.encode((before?.bom ? '\uFEFF' : '') + text);
-  if (bytes.length > MAX_DOCUMENT_BYTES) throw new DocumentWriteError(t('파일은 4MiB까지 저장할 수 있습니다.'));
+  if (bytes.length > limit) throw new DocumentWriteError(t('파일은 4MiB까지 저장할 수 있습니다.'));
   return { hash: await digest(bytes), text, bytes };
 }
 
-export async function writeDocument(handle, bytes, before) {
+export async function writeDocument(handle, bytes, before, limit = MAX_VAULT_BYTES + 3) {
   let writer;
   try {
     try { writer = await handle.createWritable({ mode: 'exclusive' }); }
@@ -384,10 +384,10 @@ export async function writeDocument(handle, bytes, before) {
       if (error.name !== 'NotAllowedError') throw error;
       throw new DocumentWriteError(t('이 파일에 저장하려면 쓰기 권한이 필요합니다. 「파일 권한 다시 허용」을 누른 뒤 다시 저장해 주세요.'));
     }
-    const current = await inspect(handle, undefined, MAX_VAULT_BYTES + 3);
+    const current = await inspect(handle, undefined, limit);
     if (!current || current.hash !== before.hash || current.time !== before.time) throw new DocumentConflictError();
     await writer.write(bytes);
-    const latest = await inspect(handle, undefined, MAX_VAULT_BYTES + 3);
+    const latest = await inspect(handle, undefined, limit);
     if (!latest || latest.hash !== current.hash || latest.time !== current.time) throw new DocumentConflictError();
     await writer.close();
   } catch (error) {

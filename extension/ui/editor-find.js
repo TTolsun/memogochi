@@ -43,7 +43,7 @@ export function bindEditorFind(activeInput, prefix = '', openTabs) {
   function request(data, show) {
     const worker = new Worker(new URL('./editor-search-worker.js', import.meta.url), { type: 'module' });
     count.textContent = t('검색 중…');
-    const timer = setTimeout(() => fail('timeout'), 2000);
+    const timer = setTimeout(() => fail('timeout'), data.regex ? 2000 : 15000);
     const current = job = {
       cancel() {
         clearTimeout(timer);
@@ -129,7 +129,7 @@ export function bindEditorFind(activeInput, prefix = '', openTabs) {
     const original = input.value;
     const [from, to] = scope ?? [0, original.length];
     if (!all && (input.selectionStart !== from + hits[index] || input.selectionEnd !== from + hits[index + 1])) step(1);
-    const limit = input.maxLength < 0 ? MAX_DOCUMENT_BYTES : input.maxLength;
+    const limit = prefix ? original.length + 32 * 1024 * 1024 : input.maxLength < 0 ? MAX_DOCUMENT_BYTES : input.maxLength;
     const data = {
       ...options(), text: original.slice(from, to), at: all ? undefined : hits[index],
       replacement: replacement.value, budget: limit - (original.length - (to - from))

@@ -56,3 +56,6 @@
 .tok-comment, .tok-meta { color: #65737d; }
 .tok-propertyName, .tok-attributeName, .tok-definition, .tok-strong { color: #804e05; }
 .tok-invalid { text-decoration: wavy underline var(--danger); }
+
+/* Avoid laying out a second full copy of large documents behind CodeMirror. */
+#external-dialog .code-surface[data-large] textarea { content-visibility: hidden; }

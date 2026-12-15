@@ -93,6 +93,7 @@ export function bindCodeEditor(field, documents = new Map()) {
     active.state = change.state;
     if (change.docChanged) {
       active.text = change.state.doc.toString();
+      surface.toggleAttribute('data-large', active.text.length >= 1024 * 1024);
       if (field.value !== active.text) field.value = active.text;
     }
     if (change.selectionSet || change.docChanged) {
@@ -121,6 +122,7 @@ export function bindCodeEditor(field, documents = new Map()) {
       };
       documents.set(token, active);
     }
+    surface.toggleAttribute('data-large', active.text.length >= 1024 * 1024);
     active.detected = detected;
     if (view.state !== active.state) {
       // Saved states can move from the compose view to the existing memo view.
@@ -236,6 +238,7 @@ export function bindCodeEditor(field, documents = new Map()) {
     active = undefined;
     cancelAnimationFrame(restoreFrame);
     view.setState(idle());
+    delete surface.dataset.large;
     delete surface.dataset.language;
     delete surface.dataset.cursors;
   }

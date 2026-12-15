@@ -180,6 +180,7 @@ export function bindExternalEditor(ready) {
       tabs.append(box);
     }
     tabs.querySelector('[aria-current]').scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    field.parentElement.toggleAttribute('data-large', tab.text.length >= 1024 * 1024);
     field.value = tab.text;
     field.setSelectionRange(...tab.range);
     engine.show(tab.key, tab.file.name);
@@ -374,6 +375,13 @@ export function bindExternalEditor(ready) {
     const revision = generation;
     const valid = () => revision === generation && active === tab && file === tab.file && !tab.saving;
     try {
+      if (!replace && file.text.length > 1024 * 1024) {
+        const info = await (file.handle.getMetadata?.() ?? file.handle.getFile());
+        if (!valid()) return;
+        tab.changed = info.lastModified !== file.original.time;
+        update();
+        return;
+      }
       const disk = await readExternalFile(file.handle);
       if (!valid()) return;
       tab.changed = disk.original.hash !== file.original.hash || disk.original.time !== file.original.time;

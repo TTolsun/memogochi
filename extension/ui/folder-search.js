@@ -150,7 +150,7 @@ export function bindFolderSearch(active, tabs, checkDisk) {
             }
             if (!supported.test(name) || name.toLowerCase() === VAULT_FILE) { skipped++; continue; }
             try {
-              const file = await readExternalFile(handle);
+              const file = await readExternalFile(handle, MAX_DOCUMENT_BYTES);
               if (signal.aborted) return;
               const sample = matches(file.text, query.value);
               if (sample) {
@@ -189,7 +189,7 @@ export function bindFolderSearch(active, tabs, checkDisk) {
     try {
       for (const { handle, original, count, outcome } of selected) {
         try {
-          const file = await readExternalFile(handle);
+          const file = await readExternalFile(handle, MAX_DOCUMENT_BYTES);
           if (file.original.hash !== original.hash || file.original.time !== original.time || await isOpen(handle)) {
             throw new Error(label('파일이 변경되었거나 열려 있습니다.', 'File changed or open.'));
           }
@@ -198,7 +198,7 @@ export function bindFolderSearch(active, tabs, checkDisk) {
             throw new Error(label('결과가 너무 큽니다.', 'Result too large.'));
           }
           if (!dialog.open) return;
-          await saveExternalFile(file, file.text.replaceAll(from, () => to));
+          await saveExternalFile(file, file.text.replaceAll(from, () => to), MAX_DOCUMENT_BYTES);
           outcome.textContent = label('저장됨', 'Saved');
           saved++;
         } catch (error) {
