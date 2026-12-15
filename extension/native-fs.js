@@ -132,9 +132,12 @@ export class NativeDirectoryHandle extends NativeHandle {
   }
 
   async *entries() {
-    for (const { name, kind } of await call('list', this.nativePath)) {
+    const search = externalFiles.get(this);
+    for (const { name, kind } of await call('list', this.nativePath, Boolean(search))) {
       const path = child(this.nativePath, name);
-      yield [name, kind === 'directory' ? new NativeDirectoryHandle(path, name) : new NativeFileHandle(path, name)];
+      const handle = kind === 'directory' ? new NativeDirectoryHandle(path, name) : new NativeFileHandle(path, name);
+      if (search) externalFiles.set(handle, { limit: search.limit });
+      yield [name, handle];
     }
   }
 
@@ -179,10 +182,16 @@ function cancelled() {
 }
 
 if (bridge) {
-  window.showDirectoryPicker = async () => {
-    const picked = await call('pickDirectory');
+  window.showDirectoryPicker = async ({ id } = {}) => {
+    const external = id === 'folder-search';
+    const picked = await call('pickDirectory', { external });
     if (!picked) throw cancelled();
-    return handleFrom(picked, 'directory');
+    const directory = handleFrom(picked, 'directory');
+    if (external) {
+      const { MAX_DOCUMENT_BYTES } = await import('./documents.js');
+      externalFiles.set(directory, { limit: MAX_DOCUMENT_BYTES });
+    }
+    return directory;
   };
   window.showOpenFilePicker = async ({ multiple = false, types, id } = {}) => {
     const external = id === 'external-editor';

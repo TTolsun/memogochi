@@ -18,6 +18,12 @@ let grants;
 let grantsFile;
 // Independent file access belongs to the picking window, never grants.json.
 const editorFiles = new WeakMap();
+const searchRoots = new WeakMap();
+
+function inSearch(window, target) {
+  const root = searchRoots.get(window);
+  return Boolean(root && inside(root, target));
+}
 
 function key(target) {
   const resolved = path.resolve(target);
@@ -75,7 +81,7 @@ async function allowed(target, window) {
   if (typeof target !== 'string' || !path.isAbsolute(target)) return false;
   const real = await realTarget(target).catch(() => null);
   if (!real) return false;
-  if (editorFiles.get(window)?.has(key(real))) return true;
+  if (editorFiles.get(window)?.has(key(real)) || inSearch(window, real)) return true;
   return loadGrants().some(entry => entry.kind === 'directory' ? inside(entry.path, real) : key(entry.path) === key(real));
 }
 
@@ -131,10 +137,11 @@ async function renameOver(source, target, expected, mode) {
 }
 
 const operations = {
-  async pickDirectory(window) {
+  async pickDirectory(window, { external = false } = {}) {
     const result = await dialog.showOpenDialog(window, { properties: ['openDirectory', 'createDirectory'] });
     if (result.canceled || !result.filePaths[0]) return null;
-    const real = await grant(result.filePaths[0], 'directory');
+    const real = external ? await fs.promises.realpath(result.filePaths[0]) : await grant(result.filePaths[0], 'directory');
+    if (external && !window.isDestroyed()) searchRoots.set(window, real);
     return { path: real, name: path.basename(real) || real };
   },
 
@@ -217,12 +224,13 @@ const operations = {
     } finally { await handle.close(); }
   },
 
-  async list(window, target) {
-    await guard(target);
+  async list(window, target, search = false) {
+    await guard(target, window);
     const entries = [];
     for (const entry of await fs.promises.readdir(target, { withFileTypes: true })) {
       let kind = entry.isDirectory() ? 'directory' : entry.isFile() ? 'file' : null;
       if (entry.isSymbolicLink()) {
+        if (search) continue;
         const full = path.join(target, entry.name);
         // Links that lead outside the granted folder are left out of scans.
         if (!await allowed(full)) continue;
@@ -271,7 +279,7 @@ const operations = {
     const directory = path.dirname(target);
     const temporary = path.join(directory, '.' + path.basename(target) + '.' + crypto.randomUUID().slice(0, 8) + '.memogochi-tmp');
     // Keep execute and privacy bits on independently opened scripts and config files.
-    const mode = process.platform !== 'win32' && editorFiles.get(window)?.has(key(target))
+    const mode = process.platform !== 'win32' && (editorFiles.get(window)?.has(key(target)) || inSearch(window, target))
       ? (await fs.promises.stat(target)).mode & 0o777 : undefined;
     if (mode !== undefined) await fs.promises.access(target, fs.constants.W_OK);
     const handle = await fs.promises.open(temporary, 'wx', mode === undefined ? undefined : 0o600);

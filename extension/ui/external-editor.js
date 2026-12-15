@@ -1,3 +1,4 @@
+import { bindFolderSearch } from './folder-search.js';
 import { t, onLanguage } from '../language.js';
 import { blankFile, readExternalFile, saveExternalFile, saveFileAs } from '../external-file.js';
 import { createRecovery } from '../external-session.js';
@@ -467,5 +468,6 @@ export function bindExternalEditor(ready) {
     event.preventDefault();
     event.returnValue = true;
   });
+  bindFolderSearch(() => active, () => files, checkDisk);
   return { reset };
 }

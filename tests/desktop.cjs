@@ -391,6 +391,26 @@ async function checkFileMode(temporary) {
     assert.ok(!fs.readFileSync(path.join(profile, 'grants.json'), 'utf8').includes('source.js'));
     console.log('PASS  external file edits leave vault and persistent grants untouched');
 
+    const searchRoot = path.join(temporary, 'search-only');
+    const sample = path.join(searchRoot, 'sub', 'example.txt');
+    fs.mkdirSync(path.dirname(sample), { recursive: true });
+    fs.writeFileSync(sample, 'before\r\n');
+    const grants = fs.readFileSync(path.join(profile, 'grants.json'));
+    await stubDialog(app, searchRoot);
+    await page.evaluate(async () => {
+      const root = await showDirectoryPicker({ id: 'folder-search', mode: 'readwrite' });
+      const { readExternalFile, saveExternalFile } = await import('./external-file.js');
+      for await (const dir of root.values()) {
+        for await (const handle of dir.values()) {
+          const file = await readExternalFile(handle);
+          await saveExternalFile(file, file.text.replace('before', 'after'));
+        }
+      }
+    });
+    assert.equal(fs.readFileSync(sample, 'utf8'), 'after\r\n');
+    assert.deepEqual(fs.readFileSync(path.join(profile, 'grants.json')), grants);
+    console.log('PASS  desktop recursive folder search writes only with a window-scoped grant');
+
     await app.evaluate(({ dialog }, files) => {
       dialog.showOpenDialog = async () => ({ canceled: false, filePaths: files });
     }, [path.join(documents, '계획.md'), path.join(elsewhere, '계획.md')]);
