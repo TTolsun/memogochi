@@ -34,6 +34,7 @@ async function checkHighMiss(session) {
       await petButton(page, 'b');
       const scene = page.locator('#pet-habitat[data-high-miss]');
       await scene.waitFor();
+      await page.locator('#pet-pixels:visible').waitFor();
       const pose = await scene.getAttribute('data-high-miss');
       if (form === 'fire-runner') assert.equal(pose, 'play');
       if (form === 'fire-scout') assert.equal(pose, 'explore');
@@ -44,7 +45,7 @@ async function checkHighMiss(session) {
         for (const motion of motions) { motion.pause(); motion.currentTime = ms; }
         const box = habitat.getBoundingClientRect();
         const panelTop = habitat.querySelector('#pet-game').getBoundingClientRect().top;
-        const items = ['#pet-sprite', '#pet-game-ball'].map(id => habitat.querySelector(id).getBoundingClientRect());
+        const items = ['#pet-pixels', '#pet-game-ball'].map(id => habitat.querySelector(id).getBoundingClientRect());
         return {
           count: motions.length,
           visible: items.every(r => r.width > 0 && r.height > 0 && r.top >= box.top - 1 && r.bottom <= Math.min(box.bottom, panelTop) + 1

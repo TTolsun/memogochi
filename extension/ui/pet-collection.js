@@ -1,5 +1,4 @@
 import { t, onLanguage, language } from '../language.js';
-import { PIXEL_FAMILIES } from '../pixel-friends.js';
 import { PET_FORM_DETAILS } from '../pet.js';
 import { element } from './dom.js';
 import { FAMILY_NAMES } from './pet-family-motion.js';
@@ -39,7 +38,7 @@ function node(tag, className, text) {
 
 function portraitOf(form) {
   const portrait = document.createElement('img');
-  portrait.src = `art/${PIXEL_FAMILIES[PET_FORM_DETAILS[form].lineage] || form}.png`;
+  portrait.src = `art/${form}.png`;
   portrait.alt = '';
   return portrait;
 }

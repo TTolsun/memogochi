@@ -18,10 +18,34 @@ export function pixelNames() {
   return Object.fromEntries(friends.map(([id, ko, en]) => [id, language === 'ko' ? ko : en]));
 }
 
+// Each group contains the first growth followed by play, exploration and affection.
+const growthNames = {
+  puff: '볼차기 팡팡볼 으쓱별 볼베개 큰걸음 구름발 별대장 둥실품 배빵이 콩콩배 볼등불 빵긋이',
+  doze: '잠꼬대 꿈질주 별잠이 귀마개 밤보초 달뜀이 새벽귀 자장귀 꾸벅잠 꿈틀귀 초승잠 이불귀',
+  pout: '종종부리 툭차기 힐끔새 빗장부리 삐쭉새 휘파람 먼눈이 부리품 소매콕 뒤뚱씨 눈치별 슬쩍콩',
+  gulp: '와앙이 한입골 냠냠별 간식통 킁덥이 바삭발 두입이 맛지기 오물콩 우물짝 별사탕 포식이',
+  gaze: '뒤늦이 뒷북이 반짝눈 웃음보 두눈콩 눈굴림 멀리봄 곁눈잠 말똥이 깔깔콩 동그란밤 눈맞춤',
+  drop: '빗방울 첨벙이 빗별이 비옷콩 조심발 물수제비 이슬눈 젖은손 미안콩 또르륵 물안개 보듬방울',
+  fold: '딱지콩 종이날개 접은별 쪽지품 주름길 바람접이 지도귀 책갈피 꼬깃품 편지발 비밀쪽지 종이솜',
+  blink: '깜박발 번쩍이 신호별 반딧품 불켜미 불똥발 등대눈 밤지기 깜빡잠 켜짐이 달빛등 취침등',
+  dots: '점프콩 통통점 꼬리별 마침콩 잇점이 쉼표발 별자리 쌍점이 도란점 말풍콩 귓속말 말랑점'
+};
+
+const touch = {
+  puff: ['한쪽 볼을 베개로 내줘요.', 'Offers one puffed cheek as a pillow.'],
+  doze: ['졸린 귀를 손바닥에 내려놔요.', 'Rests one sleepy ear on your palm.'],
+  pout: ['모른 척 소매를 살짝 붙잡아요.', 'Quietly holds your sleeve.'],
+  gulp: ['아껴 둔 마지막 한 입을 건네요.', 'Shares the last bite.'],
+  gaze: ['한 박자 늦게 눈을 맞춰요.', 'Meets your gaze a beat late.'],
+  drop: ['손끝에 물방울을 올려 줘요.', 'Places a droplet on your fingertip.'],
+  fold: ['접어 둔 쪽지를 손에 쥐여 줘요.', 'Slips a folded note into your hand.'],
+  blink: ['눈부실까 봐 불빛을 낮춰 줘요.', 'Dims the light for you.'],
+  dots: ['꼬리 끝에서 제일 밝은 점을 건네요.', 'Gives you the brightest dot.']
+};
 const paths = [
-  ['runner', 'play', '통통', 'Bounce', '먼저 달려가서 같이 오나 돌아봐요.', 'Runs ahead and checks if you follow.'],
-  ['scout', 'explore', '두리', 'Scout', '낯선 길에 작은 표시를 남겨요.', 'Marks unfamiliar paths.'],
-  ['cuddler', 'affection', '포근', 'Cozy', '옆자리를 데워 놓고 기다려요.', 'Keeps a warm spot for you.']
+  ['runner', 'play', 'Bounce', '먼저 달려가서 같이 오나 돌아봐요.', 'Runs ahead and checks if you follow.'],
+  ['scout', 'explore', 'Scout', '낯선 길에 작은 표시를 남겨요.', 'Marks unfamiliar paths.'],
+  ['cuddler', 'affection', 'Cozy', '옆자리를 데워 놓고 기다려요.', 'Keeps a warm spot for you.']
 ];
 
 export function pixelForms() {
@@ -29,19 +53,22 @@ export function pixelForms() {
   const ko = language === 'ko';
   for (const [id, name, en, bio, bioEn, play, playEn] of friends) {
     const root = PIXEL_FAMILIES[id];
-    const base = { lineage: id, ballReaction: ko ? play : playEn };
+    const names = growthNames[id].split(' ');
+    const base = { lineage: id, ballReaction: ko ? play : playEn, petReaction: touch[id][ko ? 0 : 1] };
     forms[root] = { ...base, stage: 1, parent: 'egg', name: ko ? name : en, description: ko ? bio : bioEn };
-    for (const [first, habit, prefix, title, line, lineEn] of paths) {
+    for (const [first, habit, title, line, lineEn] of paths) {
       const parent = id + '-' + first;
+      const firstName = names.shift();
       forms[parent] = {
-        ...base, stage: 2, parent: root, habit, name: ko ? prefix + name : title + ' ' + en,
-        description: ko ? line : lineEn
+        ...base, stage: 2, parent: root, habit, name: ko ? firstName : title + ' ' + en,
+        description: ko ? bio + ' ' + line : bioEn + ' ' + lineEn
       };
-      for (const [second, nextHabit, suffix, next, detail, detailEn] of paths) {
+      for (const [second, nextHabit, next, detail, detailEn] of paths) {
+        const finalName = names.shift();
         forms[parent + '-' + second] = {
           ...base, stage: 3, parent, habit: nextHabit,
-          name: ko ? prefix + suffix + name : title + ' ' + next + ' ' + en,
-          description: ko ? bio + ' ' + detail : bioEn + ' ' + detailEn
+          name: ko ? finalName : title + ' ' + next + ' ' + en,
+          description: (ko ? detail : detailEn) + ' ' + (nextHabit === 'affection' ? base.petReaction : base.ballReaction)
         };
       }
     }

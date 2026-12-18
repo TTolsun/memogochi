@@ -3,6 +3,21 @@ const { launch } = require('./browser.cjs');
 const { liftPet } = require('./pet-controls.cjs');
 
 async function checkPixels() {
+  const { PET_FORMS } = await import('../extension/pet.js');
+  const { PIXEL_POSES } = await import('../extension/pixel-poses.js');
+  const { readFileSync } = require('node:fs');
+  const portraits = new Set();
+  for (const form of PET_FORMS.slice(1)) {
+    const base = __dirname + '/../extension/art/' + form;
+    const portrait = readFileSync(base + '.png');
+    assert.equal(portrait.readUInt32BE(16), 32);
+    assert.equal(portrait.readUInt32BE(20), 32);
+    portraits.add(portrait.toString('base64'));
+    const atlas = readFileSync(base + '-frames.png');
+    assert.equal(atlas.readUInt32BE(16), 128);
+    assert.equal(atlas.readUInt32BE(20), 32 * PIXEL_POSES.length);
+  }
+  assert.equal(portraits.size, 156);
   const { context, tab, external } = await launch('');
   try {
     const page = await tab();

@@ -48,6 +48,7 @@ export function bindPixelPet() {
   const outputs = ['pet-sprite', 'pet-mini-image'].map(id => {
     const image = element(id);
     const canvas = document.createElement('canvas');
+    if (id === 'pet-sprite') canvas.id = 'pet-pixels';
     canvas.width = canvas.height = 32;
     canvas.hidden = true;
     canvas.setAttribute('aria-hidden', 'true');
@@ -60,14 +61,28 @@ export function bindPixelPet() {
   let timer;
   let idleCount = 0;
   let watching = 0;
+  let nextBlink = 6;
+  let returnUntil = 0;
+  let savedUntil = 0;
+  let gamePose;
 
   function tick() {
     clearTimeout(timer);
-    if (!form || document.hidden || !atlas.naturalWidth) return;
+    if (!form || document.hidden || !atlas.complete || !atlas.naturalWidth) return;
     const idle = pose === 'idle';
     const cycle = idleCount % 32;
-    const action = !idle ? pose : performance.now() < watching ? 'watch'
-      : cycle === 10 || cycle === 25 ? 'blink' : cycle >= 28 ? 'special' : 'idle';
+    const blink = idleCount >= nextBlink;
+    if (blink) nextBlink = idleCount + 6 + Math.floor(Math.random() * 8);
+    let action = pose;
+    if (gamePose) action = gamePose;
+    else if (idle && !reduced.matches) {
+      const now = performance.now();
+      if (now < savedUntil) action = 'memo';
+      else if (now < returnUntil) action = 'special';
+      else if (now < watching) action = 'watch';
+      else if (cycle >= 28) action = 'special';
+      else if (blink) action = 'blink';
+    }
     const row = PIXEL_POSES.indexOf(action);
     for (const { image, canvas, ctx } of outputs) {
       ctx.clearRect(0, 0, 32, 32);
@@ -83,8 +98,9 @@ export function bindPixelPet() {
 
   function reset() {
     clearTimeout(timer);
-    form = undefined;
-    watching = idleCount = 0;
+    form = gamePose = undefined;
+    watching = idleCount = returnUntil = savedUntil = 0;
+    nextBlink = 6;
     for (const { image, canvas } of outputs) {
       canvas.hidden = true;
       image.classList.remove('pixel-source');
@@ -100,7 +116,7 @@ export function bindPixelPet() {
     }
   });
 
-  function update(next, motion, condition) {
+  function update(next, motion, condition, returning) {
     if (!next) {
       if (form) reset();
       return;
@@ -110,6 +126,7 @@ export function bindPixelPet() {
     if (next !== form) {
       reset();
       form = next;
+      if (returning) returnUntil = performance.now() + 1250;
       pose = nextPose;
       frame = 0;
       atlas.src = 'art/' + form + '-frames.png';
@@ -119,5 +136,17 @@ export function bindPixelPet() {
       tick();
     }
   }
-  return { update, reset };
+  function celebrate() {
+    if (!form || reduced.matches) return;
+    savedUntil = performance.now() + 700;
+    tick();
+  }
+  function showCatch(hit) {
+    const next = hit === undefined ? undefined : hit ? 'play' : 'sulk';
+    if (next === gamePose) return;
+    gamePose = next;
+    frame = 0;
+    tick();
+  }
+  return { update, reset, celebrate, showCatch };
 }
