@@ -34,7 +34,10 @@ async function petAction(page, action, place = 'grass') {
     // Bringing an egg runs on the icon tap itself; petting an egg still goes through its menu.
     if (action !== 'adopt') await option.click();
   }
-  if (action === 'adopt') await page.locator('#pet-picker [value="classic"]').click();
+  if (action === 'adopt') {
+    await page.locator('#pet-picker [value="classic"]').click();
+    await page.locator('#pet-status').getByText(/알을 데려왔어요/).waitFor();
+  }
   if (action === 'explore') await page.locator('[data-pet-action="' + place + '"]').click();
   await ready.waitFor();
 }
