@@ -3,6 +3,7 @@ import { MAX_VAULT_BYTES } from './crypto.js';
 import { scanFiles } from './folder.js';
 import { readDocumentHandle, rememberDocumentHandles } from './last-folder.js';
 import { localDate } from './store.js';
+import { documentStem, legacyDocumentStem } from './memo-title.js';
 
 export const MAX_DOCUMENT_BYTES = 4 * 1024 * 1024;
 const MAX_PREFIX_BYTES = 32 * 1024 * 1024;
@@ -509,29 +510,22 @@ export function relinkInPayload(payload, documents, id, path) {
   annotate(missing, documents.bindings[id], file, payload);
 }
 
-// The part of a new memo's file name taken from its text.
-function documentStem(text, format) {
-  // A diagram's first line is its @start or header keyword, which says nothing about the content.
-  const title = format === 'plantuml' || format === 'mermaid' ? t('다이어그램') : text.trimStart().split(/\r?\n/, 1)[0]
-    .replace(/[<>:"/\\|?*.\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim();
-  return Array.from(title).slice(0, 48).join('').trim() || t('메모');
-}
-
 function newDocumentPath(text, format = 'markdown') {
   return `${documentStem(text, format)}-${crypto.randomUUID().slice(0, 8)}.${extensions[format] ?? 'md'}`;
 }
 
 // True when the app named the memo's file after its first line (recorded as `titled`), or, for
 // files saved before that was recorded, when the name is the one newDocumentPath would give the
-// current text. Either way the name only repeats the title. A file the user named keeps its name.
+// current text, now or under the rule of earlier versions (`# 장보기-0a1b2c3d.md`). Either way
+// the name only repeats the title. A file the user named keeps its name.
 export function namedAfterText(memo) {
   const path = memo.documentPath;
   if (!path) return false;
   if (memo.documentTitled) return true;
   const format = memoFormat(memo);
-  const stem = documentStem(memo.text, format);
-  return path.startsWith(stem)
-    && new RegExp(`^-[0-9a-f]{8}\\.${extensions[format] ?? 'md'}$`).test(path.slice(stem.length));
+  const suffix = new RegExp(`^-[0-9a-f]{8}\\.${extensions[format] ?? 'md'}$`);
+  return [documentStem(memo.text, format), legacyDocumentStem(memo.text, format)]
+    .some(stem => path.startsWith(stem) && suffix.test(path.slice(stem.length)));
 }
 
 async function assertPathAvailable(directory, path) {

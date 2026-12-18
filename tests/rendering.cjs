@@ -157,6 +157,7 @@ async function checkRendering(session) {
       return (await handle.getFile()).text();
     }, {folder, fileName});
     assert.equal(saved, '#111');
+    assert.match(fileName, /^111-[0-9a-f]{8}\.md$/, 'heading markers stay out of generated file names');
     await openSource(page, '그림/목차.markdown');
     await page.locator('#detail-preview').getByRole('heading', {name: '문서 목차', level: 1}).waitFor();
     await openSource(page, markdownPath);

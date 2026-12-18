@@ -169,6 +169,13 @@ export function bindDocumentPreview({ folder, hasDocument, openDocument, resolve
           link.addEventListener('click', () => openMemo(entry.id, link));
           node.append(link);
         } else node.append(token.content);
+      } else if (token.type === 'task_checkbox') {
+        const box = document.createElement('input');
+        box.type = 'checkbox';
+        box.className = 'markdown-task';
+        box.checked = token.meta.checked;
+        box.disabled = true;
+        node.append(box);
       } else if (token.type === 'hardbreak' || token.type === 'hr') {
         node.append(document.createElement(token.tag));
       } else if (token.type === 'code_inline') {
@@ -203,6 +210,7 @@ export function bindDocumentPreview({ folder, hasDocument, openDocument, resolve
           if (token.tag === 'ol' && /^\d+$/.test(start ?? '')) child.start = Number(start);
           const alignment = /^text-align:(left|right|center)$/.exec(token.attrGet('style') ?? '');
           if (alignment) child.classList.add('markdown-align-' + alignment[1]);
+          if (token.meta?.task) child.classList.add('markdown-task-item');
         }
         if (child) node.append(child);
         stack.push(child || node);

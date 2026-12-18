@@ -344,6 +344,9 @@ h1 { font-weight: 700; }
 .markdown-align-left { text-align: left; }
 .markdown-align-right { text-align: right; }
 .markdown-align-center { text-align: center; }
+.markdown-task-item { list-style: none; }
+.markdown-task { margin: 0 0.4em 0 -1.4em; vertical-align: -0.1em; accent-color: var(--action); }
+.markdown-task:disabled { opacity: 1; }
 .markdown-image-alt { color: var(--muted); }
 .markdown-link { padding: 0; border: 0; background: transparent; color: var(--action); text-decoration: underline; }
 .document-preview img { max-width: 100%; height: auto; }

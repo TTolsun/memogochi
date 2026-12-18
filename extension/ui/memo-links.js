@@ -1,7 +1,8 @@
 import { editorField } from './dom.js';
 import { memoFormat, detectFormat } from '../documents.js';
 import { t } from '../language.js';
-import { markdown, markdownTitle, wikiPattern } from './markdown.js';
+import { markdown, wikiPattern } from './markdown.js';
+import { memoName } from '../memo-title.js';
 
 const fold = text => text.trim().normalize('NFC').toLowerCase();
 
@@ -32,14 +33,16 @@ function describeMemo(memo) {
   const path = memo.documentPath;
   const basename = path?.split('/').pop().replace(/\.[^.]+$/, '');
   const excerpt = memo.text.trimStart().slice(0, 200);
-  const title = (markdownTitle(memo) || excerpt.split(/\r?\n/, 1)[0] || basename || t('빈 문서')).slice(0, 80);
+  const firstLine = excerpt.split(/\r?\n/, 1)[0].trim();
+  const title = memoName(memo).slice(0, 80);
   const target = path && !/[\[\]|\r\n]/.test(path) ? path : 'memo:' + memo.id;
   const label = title.replace(/[\[\]|]/g, ' ').trim() || t('메모');
   const detail = path || excerpt.split(/\r?\n/).slice(1).join(' ').trim().slice(0, 80) || memo.createdOn;
   return {
     id: memo.id, title, detail, markup: '[[' + target + '|' + label + ']]',
     search: fold(title + '\n' + detail), targets: outgoing(memo),
-    names: new Set([title, basename, path?.replace(/\.[^./]+$/, '')].filter(Boolean).map(fold))
+    // The raw first line keeps resolving links written before titles dropped Markdown markup.
+    names: new Set([title, firstLine, basename, path?.replace(/\.[^./]+$/, '')].filter(Boolean).map(fold))
   };
 }
 

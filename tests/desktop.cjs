@@ -267,6 +267,33 @@ async function checkDiagrams(page) {
   console.log('PASS  Mermaid and PlantUML render inside opaque-origin sandbox frames');
 }
 
+// The desktop app asks where to save a backup before reporting it exported (#73): cancelling the
+// save dialog leaves no file and no success message.
+async function checkBackupExport(app, page, temporary) {
+  const target = path.join(temporary, '백업.json');
+  const password = 'test-only-desktop-backup';
+  const exportWith = async answer => {
+    await app.evaluate(({ dialog }, answer) => { dialog.showSaveDialog = async () => answer; }, answer);
+    await page.locator('#export-backup').click();
+    await page.locator('#backup-password').fill(password);
+    await page.locator('#backup-password-confirm').fill(password);
+    await page.locator('#backup-password-submit').click();
+    await page.locator('#backup-password-dialog').waitFor({ state: 'hidden', timeout: 30000 });
+  };
+  await page.locator('#open-settings').click();
+  await page.evaluate(() => { document.querySelector('#settings-status').textContent = ''; });
+  await exportWith({ canceled: true, filePath: '' });
+  assert.equal(await page.locator('#settings-status').textContent(), '', 'a cancelled save reports nothing');
+  assert.equal(fs.existsSync(target), false);
+  await exportWith({ canceled: false, filePath: target });
+  await page.locator('#settings-status').getByText('암호화 백업을 내보냈어요.').waitFor();
+  const backup = JSON.parse(fs.readFileSync(target, 'utf8'));
+  assert.equal(backup.format, 'memo-alley-encrypted');
+  await page.keyboard.press('Escape');
+  await page.locator('#settings-dialog').waitFor({ state: 'hidden' });
+  console.log('PASS  desktop backup export writes the chosen file before reporting success');
+}
+
 async function memos(page) {
   return page.evaluate(async () => (await (await import('./vault.js')).transact()).memos);
 }
@@ -596,6 +623,7 @@ async function run() {
       await checkVaultAndSync(session.app, session.page, folder);
       await checkNativeSafety(session.page, folder, outside);
       await checkDiagrams(session.page);
+      await checkBackupExport(session.app, session.page, temporary);
       await checkUnload(session.app, session.page, outside);
       assert.deepEqual(session.external, [], 'no request may leave the app');
     } finally { await session.app.close(); }

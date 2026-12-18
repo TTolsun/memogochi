@@ -1,6 +1,7 @@
 import { t } from '../language.js';
 import { createTime, element, memoExcerpt } from './dom.js';
 import { namedAfterText } from '../documents.js';
+import { titledByFileName } from '../memo-title.js';
 
 const graphemes = new Intl.Segmenter('ko', { granularity: 'grapheme' });
 
@@ -134,7 +135,8 @@ export function renderArchive(memos, selectedId, openDetail, pins) {
     // While searching, a path shows only when the path search matched it. Otherwise a file name the
     // app made from the memo's first line only repeats the title, so it is left out. A hidden path
     // stays available as the row's tooltip, and the detail view always names the file.
-    const showPath = path && (query ? matchedPath : !namedAfterText(memo));
+    // A diagram titled by its file name already shows that name as its title.
+    const showPath = path && (query ? matchedPath : !namedAfterText(memo) && !titledByFileName(memo));
     if (path && !showPath) row.title = path;
     if (memo.id === selectedId) row.setAttribute('aria-current', 'true');
     const text = document.createElement('span');
