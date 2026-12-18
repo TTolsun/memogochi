@@ -1,9 +1,11 @@
 import { t, onLanguage } from '../language.js';
 import { PET_FORM_DETAILS } from '../pet.js';
 
+import { pixelNames } from '../pixel-friends.js';
+
 export let FAMILY_NAMES;
 onLanguage(() => {
-  FAMILY_NAMES = { fire: t('불 강아지'), water: t('물 고양이'), grass: t('풀 햄스터') };
+  FAMILY_NAMES = { fire: t('불 강아지'), water: t('물 고양이'), grass: t('풀 햄스터'), ...pixelNames() };
 });
 const ACTIONS = { play: 'play', explore: 'explore', affection: 'pet' };
 const MOVEMENTS = {

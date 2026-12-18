@@ -712,6 +712,7 @@ bindTextForm('memo-form', 'memo-input', 'memo-save', 'home-status', async (text,
   if (composeKey === key && !quickMemo) renewCompose();
   const { care } = saved;
   if (care && !quickMemo) pet.readMemo(care);
+  else if (!quickMemo) pet.reactToReading();
   return care ? t('메모를 남겼어요. ') + care : t('메모를 남겼어요.');
 }, input => input.value);
 
@@ -827,6 +828,7 @@ bindTextForm('reply-form', 'reply-input', 'reply-save', 'detail-status', async (
   creationIds.delete('reply-' + memoId);
   if (detailId === memoId && document.activeElement === document.body) element('reply-input').focus();
   if (care) pet.readMemo(care);
+  else pet.reactToReading();
   return care ? t('답장을 저장했어요. ') + care : t('답장을 저장했어요.');
 });
 

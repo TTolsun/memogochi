@@ -386,6 +386,15 @@
     </section>
 
   </main>
+  <dialog id="pet-picker" aria-labelledby="pet-picker-title">
+    <h2 id="pet-picker-title">어떤 친구를 키울까요?</h2>
+    <div id="pet-starters"></div>
+    <p id="pet-trait" aria-live="polite"></p>
+    <form method="dialog">
+      <button value="classic">기존 세 계열 중 무작위</button>
+      <button value="">취소</button>
+    </form>
+  </dialog>
 
   <main class="lock-screen panel" id="lock-screen" hidden>
     <img src="icon-32.png" width="36" height="36" alt="">

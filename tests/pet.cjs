@@ -72,12 +72,15 @@ async function checkGrowthPaths() {
   const firstAt = hatchedAt + FIRST_GROWTH_MS;
   const finalAt = firstAt + SECOND_GROWTH_MS;
   const act = (state, action, time) => assert.ok(applyPetAction(state, action, time).changed, action);
-  for (const [index, [family, draw]] of families.entries()) {
+  const { PIXEL_FAMILIES } = await import('../extension/pixel-friends.js');
+  const { emptyState, validateBackup } = await import('../extension/store.js');
+  const starters = [...families, ...Object.keys(PIXEL_FAMILIES).map(id => [id, 0.25])];
+  for (const [index, [family, draw]] of starters.entries()) {
     const child = PET_FAMILIES[family];
     for (const [first, firstAction] of stages) {
       for (const [second, secondAction] of stages) {
         const state = {};
-        assert.ok(applyPetAction(state, 'adopt', noon, () => draw).changed);
+        assert.ok(applyPetAction(state, 'adopt', noon, () => draw, family).changed);
         assert.equal(state.pet.lineage, family);
         assert.equal(petView(state.pet, noon).lineage, undefined);
         assert.equal(petView(state.pet, hatchedAt - 1).form, 'egg');
@@ -98,6 +101,8 @@ async function checkGrowthPaths() {
         state.pet = petEvolution(state.pet, finalAt).pet;
         const evolved = family + '-' + first + '-' + second;
         assert.equal(state.pet.form, evolved);
+        const backup = JSON.parse(JSON.stringify({ ...emptyState(), pet: state.pet }));
+        assert.deepEqual(validateBackup(backup).pet.discovered, state.pet.discovered);
         assert.equal(state.pet.startedAt, finalAt);
         assert.equal(petView(state.pet, finalAt).nextGrowthAt, null);
         const farewell = finalAt + 24 * 60 * MINUTE;
@@ -130,9 +135,9 @@ async function checkGrowthPaths() {
   assert.deepEqual([clean.pet.play, clean.pet.explore, clean.pet.affection], [0, 0, 0]);
   assert.equal(petView(clean.pet, firstAt - 1).form, 'fire-pup');
   assert.equal(PET_FORM_DETAILS[petView(clean.pet, firstAt).form].stage, 2);
-  assert.equal(Object.keys(PET_FORM_DETAILS).length, 40);
-  assert.equal(Object.values(PET_FORM_DETAILS).filter(form => form.stage === 3).length, 27);
-  console.log('PASS  exact growth boundaries for all 40 forms and 27 ordered final paths');
+  assert.equal(Object.keys(PET_FORM_DETAILS).length, 157);
+  assert.equal(Object.values(PET_FORM_DETAILS).filter(form => form.stage === 3).length, 108);
+  console.log('PASS  exact growth boundaries for all 157 forms and 108 ordered final paths');
 }
 
 async function checkGrowthStability() {
@@ -528,7 +533,7 @@ async function checkPet(session) {
     await showForm('fire-runner-scout');
     assert.equal(await page.locator('#pet').getAttribute('data-preference'), 'explore');
     assert.ok((await readPet(peer)).discovered.includes('fire-runner-scout'));
-    assert.match(await page.locator('#pet-collection-count').innerText(), /4 \/ 40/);
+    assert.match(await page.locator('#pet-collection-count').innerText(), /4 \/ 157/);
 
     await liftPet(page);
     await page.locator('#pet-icon-strip [data-pet-menu="status"]').click();
@@ -622,7 +627,7 @@ async function checkPet(session) {
     assert.equal(await page.locator('#pet').getAttribute('data-preference'), 'affection');
     const migrated = ['egg', 'grass-hamster', 'grass-cuddler-cuddler'];
     assert.deepEqual((await readPet(page)).discovered, migrated);
-    assert.match(await page.locator('#pet-collection-count').innerText(), /3 \/ 40/);
+    assert.match(await page.locator('#pet-collection-count').innerText(), /3 \/ 157/);
     await openCollection.click();
     await collection.locator('[data-discovered-form="grass-cuddler-cuddler"]').getByText('돌보는 중').waitFor();
     assert.equal(await collection.locator('[data-discovered-form="grass-cuddler-cuddler"] img').count(), 2);
@@ -659,7 +664,7 @@ async function checkFamilyCollection(session) {
       await page.locator('#pet-status').getByText(/알을 데려왔어요/).waitFor();
       await page.locator('#pet-lcd-name').getByText('알', {exact: true}).waitFor();
       await page.locator('#pet-sprite[src$="/egg.png"]').waitFor();
-      assert.match(await page.locator('#pet-collection-count').textContent(), /1 \/ 40/);
+      assert.match(await page.locator('#pet-collection-count').textContent(), /1 \/ 157/);
       await layPet(page);
       await page.locator('#pet-collection-open').click();
       await collection.locator('[data-discovered-form="egg"]').waitFor();
@@ -670,7 +675,7 @@ async function checkFamilyCollection(session) {
       await page.locator('#pet-habitat[data-form="' + child + '"]').waitFor({state:'attached'});
       await page.locator('#pet-dock #pet-sprite[src*="/' + child + '"]').evaluate(img => img.decode());
       await collection.locator('[data-discovered-form="' + child + '"]').getByText('돌보는 중').waitFor();
-      assert.match(await page.locator('#pet-collection-count').textContent(), /2 \/ 40/);
+      assert.match(await page.locator('#pet-collection-count').textContent(), /2 \/ 157/);
       for (const [other] of families) {
         if (family !== other) assert.equal(await collection.locator('img[src*="' + other + '-"]').count(), 0);
       }

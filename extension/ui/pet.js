@@ -3,6 +3,8 @@ import { petView, applyPetAction, petEvolution, dominantPetHabit, cherishGoal, P
 import { element } from './dom.js';
 import { FINDS, rememberedFind } from '../pet-finds.js';
 import { bindPetCollection } from './pet-collection.js';
+import { bindStarters, bindPixelPet } from './pixel-pet.js';
+import { PIXEL_FAMILIES } from '../pixel-friends.js';
 import { bindPetDevice } from './pet-device.js';
 import { FAMILY_NAMES, familyHabit, familyPrecursor, familyReaction } from './pet-family-motion.js';
 
@@ -120,6 +122,8 @@ export function bindPet(change, saveError, editorReturn) {
   const habitat = element('pet-habitat');
   const sprite = element('pet-sprite');
   const spriteButton = element('pet-sprite-button');
+  const picker = bindStarters(act);
+  const pixel = bindPixelPet();
   const device = bindPetDevice(act, editorReturn, () => {
     rest = undefined;
     clearEffect();
@@ -240,10 +244,12 @@ export function bindPet(change, saveError, editorReturn) {
     const pose = stage === 1 ? (pet.sleeping ? 'sleep' : actionPose || idlePose)
       : stage === 2 && preview ? 'habit-' + shown
         : modern && shown === 'play' ? 'play' : '';
+    const pixelForm = PIXEL_FAMILIES[pet?.lineage] || '';
+    pixel.update(pixelForm, motion, pet?.sleeping ? 'sleep' : idlePose);
     spriteButton.hidden = atGrave;
     if (atGrave) sprite.removeAttribute('src');
     else {
-      const source = `art/${form}${pose ? '-' + pose : ''}.png`;
+      const source = pixelForm ? 'art/' + pixelForm + '.png' : `art/${form}${pose ? '-' + pose : ''}.png`;
       if (sprite.getAttribute('src') !== source) sprite.src = source;
     }
     sprite.alt = name;
@@ -357,6 +363,10 @@ export function bindPet(change, saveError, editorReturn) {
 
   async function act(action, gameOwner, choice) {
     if (!active || pending) return;
+    if (!choice && (action === 'adopt' || action === 'newEgg')) {
+      picker.open(action);
+      return;
+    }
     const request = {};
     pending = request;
     render(current);
@@ -428,6 +438,8 @@ export function bindPet(change, saveError, editorReturn) {
 
   function reset() {
     active = false;
+    picker.reset();
+    pixel.reset();
     offeredFind = undefined;
     element('pet-souvenir').removeAttribute('src');
     for (const id of ['pet-remember', 'pet-souvenir']) {

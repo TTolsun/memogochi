@@ -1,4 +1,5 @@
 import { t, onLanguage } from './language.js';
+import { PIXEL_FAMILIES, pixelForms } from './pixel-friends.js';
 import { WATER_FORMS, GRASS_FORMS } from './pet-family-forms.js';
 import { FINDS, FAMILIAR_PLAY, exploreGarden, rememberedFind, validateFinds } from './pet-finds.js';
 
@@ -72,7 +73,8 @@ onLanguage(() => {
       ballReaction: t('호빵이가 둥근 갈기 사이로 앞발을 내밀어 공을 이쪽으로 살살 밀어 줬어요.')
     },
     ...WATER_FORMS,
-    ...GRASS_FORMS
+    ...GRASS_FORMS,
+    ...pixelForms()
   };
 });
 export const PET_FORMS = Object.keys(PET_FORM_DETAILS);
@@ -86,7 +88,7 @@ const STORED_FORMS = new Set([...PET_FORMS, ...RETIRED_FORMS.keys()]);
 function currentForms(forms) {
   return [...new Set(forms.map(form => RETIRED_FORMS.get(form) ?? form))];
 }
-export const PET_FAMILIES = { fire: 'fire-pup', water: 'water-kitten', grass: 'grass-hamster' };
+export const PET_FAMILIES = { fire: 'fire-pup', water: 'water-kitten', grass: 'grass-hamster', ...PIXEL_FAMILIES };
 export const PET_TICK_MS = 20 * 60_000;
 export const PET_HATCH_MS = 2 * 60_000;
 export const PET_FIRST_GROWTH_MS = 24 * 60 * 60_000;
@@ -156,10 +158,13 @@ function newEgg(now, lineage, growthSeed, discovered = ['egg']) {
   };
 }
 
-function adoptEgg(now, random, discovered) {
-  const roll = random() * FAMILY_KEYS.length;
+// Keep the original three-way draw for classic eggs and existing deterministic seeds.
+const classic = FAMILY_KEYS.filter(key => !Object.hasOwn(PIXEL_FAMILIES, key));
+function adoptEgg(now, random, discovered, choice) {
+  if (Object.hasOwn(PIXEL_FAMILIES, choice)) return newEgg(now, choice, Math.floor(random() * SEED_SPACE), discovered);
+  const roll = random() * classic.length;
   const family = Math.floor(roll);
-  return newEgg(now, FAMILY_KEYS[family], Math.floor((roll - family) * SEED_SPACE), discovered);
+  return newEgg(now, classic[family], Math.floor((roll - family) * SEED_SPACE), discovered);
 }
 
 export function validatePet(value) {
@@ -395,7 +400,7 @@ function awayGreeting(saved, pet, now) {
   const sleeping = pet.sleepUntil > now && pet.sleepStartedAt > saved.tickAt;
   const text = sleeping ? t`${name} 기다리다가 혼자 잠들었어요.`
     : pet.hunger >= 75 ? t`${name} 빈 밥그릇 옆에서 기다렸어요.`
-      : t`${name} ${AWAY_PLACES[pet.lineage ?? 'legacy']} 기다렸어요.`;
+      : t`${name} ${AWAY_PLACES[pet.lineage] ?? AWAY_PLACES.legacy} 기다렸어요.`;
   return { hours, text: lead + text };
 }
 
@@ -419,7 +424,7 @@ export function petView(pet, now = Date.now()) {
 export function applyPetAction(state, action, now = Date.now(), random = Math.random, choice) {
   if (!state.pet) {
     if (action !== 'adopt') return { changed: false, event: '' };
-    state.pet = adoptEgg(now, random);
+    state.pet = adoptEgg(now, random, undefined, choice);
     return { changed: true, event: t('따뜻한 알을 데려왔어요.') };
   }
   const { pet, event: evolution } = settle(state.pet, now);
@@ -430,7 +435,7 @@ export function applyPetAction(state, action, now = Date.now(), random = Math.ra
   let event;
   let discovery;
   if (action === 'newEgg') {
-    state.pet = adoptEgg(now, random, pet.discovered);
+    state.pet = adoptEgg(now, random, pet.discovered, choice);
     if (pet.cherished) state.pet.cherished = [...pet.cherished];
     return { changed: true, event: t('새 알을 데려왔어요. 만난 펫은 도감에 남아요.') };
   }
