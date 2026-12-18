@@ -478,6 +478,7 @@ async function run() {
   await require('./undo.cjs').checkLegacyFieldOrder();
   await require('./pet.cjs').checkPetClock();
   await require('./pet.cjs').checkGrowthPaths();
+  await require('./pixel-pet.cjs').checkPixels();
   await require('./pet.cjs').checkGrowthStability();
   await require('./pet.cjs').checkAdoptionBackups();
   await require('./pet.cjs').checkLegacyPetBackups();

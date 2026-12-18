@@ -34,6 +34,7 @@ async function petAction(page, action, place = 'grass') {
     // Bringing an egg runs on the icon tap itself; petting an egg still goes through its menu.
     if (action !== 'adopt') await option.click();
   }
+  if (action === 'adopt') await page.locator('#pet-picker [value="classic"]').click();
   if (action === 'explore') await page.locator('[data-pet-action="' + place + '"]').click();
   await ready.waitFor();
 }
@@ -81,6 +82,7 @@ async function confirmNewEgg(page) {
   await page.locator('#pet-device[data-mode="confirm"]').waitFor();
   await petButton(page, 'a');
   await petButton(page, 'b');
+  await page.locator('#pet-picker [value="classic"]').click();
 }
 
 module.exports = {petAction, petButton, liftPet, layPet, finishBallGame, confirmNewEgg};

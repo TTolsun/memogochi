@@ -1,5 +1,7 @@
 // Only application strings are translated. Placeholders are filled after lookup.
 export const english = {
+  '어떤 친구를 키울까요?': 'Who will you raise?',
+  '기존 세 계열 중 무작위': 'Random classic pet',
   '연결한 파일은 원본에 저장됩니다.': 'Changes are saved to the linked file.',
   '불러온 파일은 저장 폴더에 복사됩니다.': 'Imported files are copied to the memo folder.',
   '모두 찾기': 'Find all',
