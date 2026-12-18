@@ -1,5 +1,5 @@
 import { t, language, onLanguage } from '../language.js';
-import { markdownTitle } from './markdown.js';
+import { memoTitle } from '../memo-title.js';
 
 export const element = (id) => document.getElementById(id);
 
@@ -18,7 +18,7 @@ export function createTime(date) {
 
 export function memoExcerpt(memo, limit) {
   if (memo.documentMissing) return t('파일 연결 끊김 · ') + memo.documentPath;
-  const text = markdownTitle(memo) || memo.text;
+  const text = memoTitle(memo) || memo.text;
   const characters = Array.from(text.slice(0, 2 * limit + 2));
   return characters.length > limit ? characters.slice(0, limit).join('') + '…' : text;
 }

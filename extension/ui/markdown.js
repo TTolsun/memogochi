@@ -1,5 +1,5 @@
 import MarkdownIt from '../vendor/markdown-it-15.0.3.mjs';
-import { diagramBlock, memoFormat } from '../documents.js';
+import { diagramBlock } from '../documents.js';
 
 export const markdown = MarkdownIt({ html: false });
 
@@ -59,10 +59,22 @@ markdown.block.ruler.after('heading', 'compact_heading', (state, line, endLine, 
   return true;
 }, { alt: ['paragraph', 'reference', 'blockquote'] });
 
-export function markdownTitle(memo) {
-  if (!/^ {0,3}#/.test(memo.text) || memoFormat(memo) !== 'markdown') return;
-  const end = memo.text.search(/[\r\n]/);
-  const line = end < 0 ? memo.text : memo.text.slice(0, end);
-  const [open, inline] = markdown.parse(line, {});
-  if (open?.type === 'heading_open') return markdown.renderer.renderInlineAsText(inline.children);
-}
+// Task list items (`- [ ] 할 일`, `- [x] 한 일`) show a read-only checkbox in place of the
+// marker. The checkbox is a token of its own, so the preview builds it with DOM APIs like
+// every other token and `html: false` stays untouched.
+const taskMarker = /^\[([ xX])\](?:[ \t]+|$)/;
+markdown.core.ruler.after('inline', 'task_list', state => {
+  const tokens = state.tokens;
+  for (let i = 2; i < tokens.length; i++) {
+    const inline = tokens[i];
+    if (inline.type !== 'inline' || tokens[i - 1].type !== 'paragraph_open' || tokens[i - 2].type !== 'list_item_open') continue;
+    const first = inline.children?.[0];
+    const match = first?.type === 'text' && taskMarker.exec(first.content);
+    if (!match) continue;
+    first.content = first.content.slice(match[0].length);
+    const box = new state.Token('task_checkbox', 'input', 0);
+    box.meta = { checked: match[1] !== ' ' };
+    inline.children.unshift(box);
+    tokens[i - 2].meta = { ...tokens[i - 2].meta, task: true };
+  }
+});

@@ -594,6 +594,10 @@ async function run() {
     session = await launch(path.join(directory, 'rendering-profile'));
     await require('./rendering.cjs').checkRendering(session);
     assert.deepEqual(session.external, []);
+    await session.context.close();
+    session = await launch(path.join(directory, 'memo-title-profile'));
+    await require('./memo-title.cjs').checkMemoTitle(session);
+    assert.deepEqual(session.external, []);
   } finally {
     if (session) await session.context.close();
     const resolved=await fs.realpath(directory);

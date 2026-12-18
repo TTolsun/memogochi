@@ -247,7 +247,9 @@ if (bridge) {
     return handles;
   };
   window.showSaveFilePicker = async ({ suggestedName, types, id } = {}) => {
-    const external = id === 'external-editor';
+    // A backup goes outside the storage location, like a file saved from the editor: the target is
+    // created if missing but not truncated, and no lasting access is recorded for it.
+    const external = id === 'external-editor' || id === 'backup';
     const picked = await call('pickSave', { suggestedName, types, external, markdown: id === 'memo-markdown' });
     if (!picked) throw cancelled();
     const handle = handleFrom(picked, 'file');

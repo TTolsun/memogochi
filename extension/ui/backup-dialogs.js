@@ -4,6 +4,7 @@ import { mergeImport, undoImport } from '../imports.js';
 import { backupSnapshot, validateBackup } from '../store.js';
 import { LockedError, folderConnection, readPayload } from '../vault.js';
 import { element } from './dom.js';
+import { nativeStorage } from '../native-fs.js';
 
 export function bindBackupDialogs({ activeView, today, setStatus, announce, renderResult }) {
   const passwordDialog = element('backup-password-dialog');
@@ -36,15 +37,38 @@ export function bindBackupDialogs({ activeView, today, setStatus, announce, rend
     if (expected !== activeView()) throw new LockedError();
   }
 
-  function downloadBackup(backup) {
+  // Returns false when the user cancelled the save. The extension hands the file to Chrome's
+  // downloads, which report nothing back. The desktop app asks for the location first and writes
+  // the file itself, so it reports success only once the backup is on disk.
+  async function saveBackup(backup, expected) {
     const blob = new Blob([JSON.stringify(backup)], { type: 'application/json' });
     if (blob.size > MAX_BACKUP_BYTES) throw new Error(t('백업이 가져오기 제한인 48 MiB를 넘습니다.'));
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = t('메모고치-') + today() + '.json';
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    const name = t('메모고치-') + today() + '.json';
+    if (!nativeStorage) {
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = name;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      return true;
+    }
+    let handle;
+    try {
+      handle = await window.showSaveFilePicker({
+        id: 'backup', suggestedName: name, types: [{ description: 'JSON', accept: { 'application/json': ['.json'] } }]
+      });
+    } catch (error) {
+      if (error.name === 'AbortError') return false;
+      throw error;
+    }
+    // The picker can stay open for a while; another tab may have locked the vault meanwhile.
+    await readPayload();
+    rejectStaleView(expected);
+    const writable = await handle.createWritable();
+    await writable.write(blob);
+    await writable.close();
+    return true;
   }
 
   async function createPreview(backup, expected) {
@@ -151,9 +175,9 @@ export function bindBackupDialogs({ activeView, today, setStatus, announce, rend
         // Recheck access after encryption in case another tab locked the vault.
         await readPayload();
         rejectStaleView(expected);
-        downloadBackup(backup);
+        const saved = await saveBackup(backup, expected);
         passwordDialog.close();
-        setStatus('settings-status', t('암호화 백업을 내보냈어요.'));
+        if (saved) setStatus('settings-status', t('암호화 백업을 내보냈어요.'));
       } else if (action === 'import') {
         const backup = validateBackup(await decryptBackup(envelope, password));
         const next = await createPreview(backup, expected);
