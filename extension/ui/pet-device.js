@@ -64,7 +64,7 @@ function faceY(box, image, bottomAligned) {
   return box.top + (box.height - height) * (bottomAligned ? 1 : 0.5) + height * 0.4;
 }
 
-export function bindPetDevice(act, editorReturn, startGame) {
+export function bindPetDevice(act, editorReturn, startGame, showCatch) {
   const shell = element('pet-device');
   const trigger = element('pet-expand');
   const popover = element('pet-popover');
@@ -269,6 +269,7 @@ export function bindPetDevice(act, editorReturn, startGame) {
     const panel = element('pet-game');
     const ball = element('pet-game-ball');
     const cue = element('pet-game-cue');
+    showCatch(mode === 'game' && game?.phase === 'result' ? game.lastHit : undefined);
     if (!game || mode !== 'game') {
       delete habitat.dataset.highMiss;
       delete panel.dataset.phase;
@@ -286,7 +287,7 @@ export function bindPetDevice(act, editorReturn, startGame) {
     let highMiss;
     if (phase === 'result' && !lastHit && direction === 'high') {
       const form = PET_FORM_DETAILS[pet.form];
-      highMiss = form.habit || STARTER_MISS_HABITS[form.lineage];
+      highMiss = form.habit || STARTER_MISS_HABITS[form.lineage] || 'play';
       habitat.dataset.highMiss = highMiss;
     } else {
       delete habitat.dataset.highMiss;

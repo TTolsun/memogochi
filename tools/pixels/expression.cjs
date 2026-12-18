@@ -1,7 +1,8 @@
 const faces = [
   [10, 20, 14, 15, 16], [6, 14, 16, 11, 18], [14, 16, 14, 8, 16],
   [8, 21, 10, 15, 17], [9, 21, 14, 15, 19], [9, 19, 18, 14, 21],
-  [10, 19, 14, 15, 18], [9, 16, 15, 14, 19], [5, 12, 15, 9, 18]
+  [10, 19, 14, 15, 18], [9, 16, 15, 14, 19], [5, 12, 15, 9, 18],
+  [15, 21, 13, 18, 16], [10, 20, 17, 15, 19], [16, 22, 14, 19, 18]
 ];
 
 function expression(index, grid, stamp, pose, frame) {
@@ -12,7 +13,7 @@ function expression(index, grid, stamp, pose, frame) {
   const wide = ['wake', 'explore', 'surprise'].includes(pose);
   const beat = [0, 1, 2, 1][frame % 4];
   if (shut || happy || upset || wide || pose === 'watch') {
-    const fill = [1, 4, 4, 1, 4, 1, 1, 1, 1][index];
+    const fill = [1, 4, 4, 1, 4, 1, 1, 1, 1, 1, 1, 1][index];
     for (const x of index === 2 ? [left] : [left, right]) {
       const top = index === 7 && x === right ? y - 1 : y;
       const width = index === 7 && x === right ? 5 : 3;
@@ -82,10 +83,23 @@ function expression(index, grid, stamp, pose, frame) {
         stamp(18, 3, '4444/4444/4444/4444/4444');
         stamp(23, 4, '.6/666/.6');
         break;
+      case 9:
+        stamp(3, 18 - beat, '..6/.66/5666/55661/.55511');
+        break;
+      case 10:
+        stamp(25, 11 - beat, '.3/343/.3');
+        break;
+      case 11:
+        stamp(5, 16, '33/33');
+        break;
       case 8:
         stamp(22, 7 + beat, '66/66');
         break;
     }
+  }
+  if (beat && ['surprise', 'sulk', 'sick', 'hungry'].includes(pose)) {
+    const x = index === 7 ? 4 : index === 5 ? 6 : 24;
+    stamp(x, 5 - beat, pose === 'surprise' ? '6/6/./6' : '3/43/3');
   }
   if (pose === 'walk' && beat) {
     const start = frame === 1 ? 0 : 16;

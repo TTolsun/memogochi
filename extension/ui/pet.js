@@ -129,7 +129,7 @@ export function bindPet(change, saveError, editorReturn) {
     clearEffect();
     status.textContent = '';
     render(current);
-  });
+  }, pixel.showCatch);
   const collection = bindPetCollection();
   const status = element('pet-status');
   const meters = METERS.map(key => [key, element('pet-' + key)]);
@@ -244,8 +244,8 @@ export function bindPet(change, saveError, editorReturn) {
     const pose = stage === 1 ? (pet.sleeping ? 'sleep' : actionPose || idlePose)
       : stage === 2 && preview ? 'habit-' + shown
         : modern && shown === 'play' ? 'play' : '';
-    const pixelForm = PIXEL_FAMILIES[pet?.lineage] || '';
-    pixel.update(pixelForm, motion, pet?.sleeping ? 'sleep' : idlePose);
+    const pixelForm = PIXEL_FAMILIES[pet?.lineage] ? form : '';
+    pixel.update(stage > 0 ? form : '', motion, pet?.sleeping ? 'sleep' : idlePose, pet?.away);
     spriteButton.hidden = atGrave;
     if (atGrave) sprite.removeAttribute('src');
     else {
@@ -489,6 +489,11 @@ export function bindPet(change, saveError, editorReturn) {
     if (device.isIdle()) showEffect('memo');
   }
 
+  function reactToSave() {
+    const pet = petView(current);
+    if (pet?.stage > 0 && !pet.sleeping && !pending && !habitat.dataset.motion) pixel.celebrate();
+  }
+
   function reactToReading() {
     const pet = petView(current);
     if (pet?.stage > 0 && !pet.sleeping && device.isIdle() && !pending && habitat.dataset.motion !== 'evolve') {
@@ -496,5 +501,5 @@ export function bindPet(change, saveError, editorReturn) {
     }
   }
 
-  return { render, reset, readMemo, reactToReading };
+  return { render, reset, readMemo, reactToReading, reactToSave };
 }

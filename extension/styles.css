@@ -43,7 +43,7 @@ h1, h2, h3 { margin: 0; letter-spacing: -.035em; }
 }
 .brand { letter-spacing: -.045em; display: flex; align-items: center; gap: 9px; font-size: 1.45rem; font-weight: 750; white-space: nowrap; }
 .brand img { padding: 1px; image-rendering: pixelated; }
-.lock-screen > img, #pet-sprite, #pet-collection li img { image-rendering: pixelated; }
+.lock-screen > img, :is(#pet-sprite, #pet-pixels), #pet-collection li img { image-rendering: pixelated; }
 nav { display: flex; align-items: center; gap: 8px; }
 nav button, nav a, .jump-alley, .detail-actions button {
   border: 1px solid transparent;
@@ -737,7 +737,7 @@ dialog button:disabled, #unlock-submit:disabled { opacity: .56; }
   background: transparent;
 }
 #pet-sprite-button:focus-visible { outline: 3px solid #fff2be; box-shadow: 0 0 0 5px #384d36; }
-#pet-sprite {
+:is(#pet-sprite, #pet-pixels) {
   position: absolute;
   left: 50%;
   bottom: 0;
@@ -751,30 +751,30 @@ dialog button:disabled, #unlock-submit:disabled { opacity: .56; }
   animation: pet-idle 3.2s ease-in-out infinite;
 }
 .pet-habitat[data-form="egg"] #pet-sprite-button { width: min(50%, 265px); height: 69%; }
-.pet-night #pet-sprite { filter: brightness(.86) drop-shadow(0 6px 5px #121a328c); }
-.pet-sleeping #pet-sprite { filter: brightness(.82) drop-shadow(0 6px 5px #1f32218c); }
-.pet-sleeping #pet-sprite, .pet-sick #pet-sprite { animation-duration: 4.5s; }
-.pet-habitat[data-motion="feed"] #pet-sprite { animation: pet-munch .28s ease-in-out 4; }
-.pet-habitat[data-motion="snack"] #pet-sprite { animation: pet-pup-tap .75s ease-out; }
-.pet-habitat:is([data-motion="play"], [data-motion="wake"], [data-motion="adopt"], [data-motion="newEgg"]) #pet-sprite { animation: pet-jump .65s ease-out 2; }
-.pet-habitat[data-motion="explore"] #pet-sprite { animation: pet-look .5s ease-in-out 2; }
-.pet-habitat:is([data-motion="pet"], [data-motion="memo"], [data-motion="heal"], [data-motion="clean"]) #pet-sprite { animation: pet-nuzzle .5s ease-in-out 2; }
-.pet-habitat[data-reaction="dash"] #pet-sprite { animation: pet-dash .95s ease-in-out; }
-.pet-habitat[data-reaction="flutter"] #pet-sprite { animation: pet-flutter .63s cubic-bezier(.3, .25, .5, 1) 2; }
-.pet-habitat[data-reaction="beacon"] #pet-sprite { animation: pet-beacon 1.15s ease-in-out; }
-.pet-habitat[data-reaction="sniff"] #pet-sprite { animation: pet-sniff 1.15s ease-in-out; }
-.pet-habitat[data-reaction="nestle"] #pet-sprite { animation: pet-nestle 1.15s ease-in-out; }
-.pet-habitat[data-reaction="pup-tap"] #pet-sprite { animation: pet-pup-tap 1.3s both; }
-.pet-habitat[data-reaction="look-back"] #pet-sprite { animation: pet-look-back 1.3s both; }
-.pet-habitat[data-reaction="nose-first"] #pet-sprite { animation: pet-nose-first 1.3s both; }
-.pet-habitat[data-reaction="paw-rest"] #pet-sprite { animation: pet-paw-rest 1.3s both; }
-.pet-habitat[data-reaction="water-ripple"] #pet-sprite { animation: pet-water-ripple 1.2s ease-in-out; }
-.pet-habitat[data-reaction="water-glide"] #pet-sprite { animation: pet-water-glide 1.25s ease-in-out; }
-.pet-habitat[data-reaction="water-curl"] #pet-sprite { animation: pet-water-curl 1.2s ease-in-out; }
-.pet-habitat[data-reaction="grass-hop"] #pet-sprite { animation: pet-grass-hop .57s ease-out 2; }
-.pet-habitat[data-reaction="grass-sniff"] #pet-sprite { animation: pet-grass-sniff 1.2s ease-in-out; }
-.pet-habitat[data-reaction="grass-tuck"] #pet-sprite { animation: pet-grass-tuck 1.2s ease-in-out; }
-.pet-habitat[data-motion="evolve"] #pet-sprite { animation: pet-evolve 1.6s ease-out; }
+.pet-night :is(#pet-sprite, #pet-pixels) { filter: brightness(.86) drop-shadow(0 6px 5px #121a328c); }
+.pet-sleeping :is(#pet-sprite, #pet-pixels) { filter: brightness(.82) drop-shadow(0 6px 5px #1f32218c); }
+.pet-sleeping :is(#pet-sprite, #pet-pixels), .pet-sick :is(#pet-sprite, #pet-pixels) { animation-duration: 4.5s; }
+.pet-habitat[data-motion="feed"] :is(#pet-sprite, #pet-pixels) { animation: pet-munch .28s ease-in-out 4; }
+.pet-habitat[data-motion="snack"] :is(#pet-sprite, #pet-pixels) { animation: pet-pup-tap .75s ease-out; }
+.pet-habitat:is([data-motion="play"], [data-motion="wake"], [data-motion="adopt"], [data-motion="newEgg"]) :is(#pet-sprite, #pet-pixels) { animation: pet-jump .65s ease-out 2; }
+.pet-habitat[data-motion="explore"] :is(#pet-sprite, #pet-pixels) { animation: pet-look .5s ease-in-out 2; }
+.pet-habitat:is([data-motion="pet"], [data-motion="memo"], [data-motion="heal"], [data-motion="clean"]) :is(#pet-sprite, #pet-pixels) { animation: pet-nuzzle .5s ease-in-out 2; }
+.pet-habitat[data-reaction="dash"] :is(#pet-sprite, #pet-pixels) { animation: pet-dash .95s ease-in-out; }
+.pet-habitat[data-reaction="flutter"] :is(#pet-sprite, #pet-pixels) { animation: pet-flutter .63s cubic-bezier(.3, .25, .5, 1) 2; }
+.pet-habitat[data-reaction="beacon"] :is(#pet-sprite, #pet-pixels) { animation: pet-beacon 1.15s ease-in-out; }
+.pet-habitat[data-reaction="sniff"] :is(#pet-sprite, #pet-pixels) { animation: pet-sniff 1.15s ease-in-out; }
+.pet-habitat[data-reaction="nestle"] :is(#pet-sprite, #pet-pixels) { animation: pet-nestle 1.15s ease-in-out; }
+.pet-habitat[data-reaction="pup-tap"] :is(#pet-sprite, #pet-pixels) { animation: pet-pup-tap 1.3s both; }
+.pet-habitat[data-reaction="look-back"] :is(#pet-sprite, #pet-pixels) { animation: pet-look-back 1.3s both; }
+.pet-habitat[data-reaction="nose-first"] :is(#pet-sprite, #pet-pixels) { animation: pet-nose-first 1.3s both; }
+.pet-habitat[data-reaction="paw-rest"] :is(#pet-sprite, #pet-pixels) { animation: pet-paw-rest 1.3s both; }
+.pet-habitat[data-reaction="water-ripple"] :is(#pet-sprite, #pet-pixels) { animation: pet-water-ripple 1.2s ease-in-out; }
+.pet-habitat[data-reaction="water-glide"] :is(#pet-sprite, #pet-pixels) { animation: pet-water-glide 1.25s ease-in-out; }
+.pet-habitat[data-reaction="water-curl"] :is(#pet-sprite, #pet-pixels) { animation: pet-water-curl 1.2s ease-in-out; }
+.pet-habitat[data-reaction="grass-hop"] :is(#pet-sprite, #pet-pixels) { animation: pet-grass-hop .57s ease-out 2; }
+.pet-habitat[data-reaction="grass-sniff"] :is(#pet-sprite, #pet-pixels) { animation: pet-grass-sniff 1.2s ease-in-out; }
+.pet-habitat[data-reaction="grass-tuck"] :is(#pet-sprite, #pet-pixels) { animation: pet-grass-tuck 1.2s ease-in-out; }
+.pet-habitat[data-motion="evolve"] :is(#pet-sprite, #pet-pixels) { animation: pet-evolve 1.6s ease-out; }
 #pet-effect, #pet-poop { position: absolute; z-index: 1; bottom: 15%; left: 70%; font-size: clamp(1.25rem, 4vw, 2.4rem); }
 #pet-need-symbol { position: absolute; z-index: 1; top: 10%; right: 7%; padding: 6px 9px; border: 1px solid #7a815a; border-radius: 50%; background: #fffcf3; font-size: 1rem; }
 #pet-need-symbol[data-wish="true"] { border-style: dashed; border-color: #b5832f; }
@@ -792,7 +792,7 @@ dialog button:disabled, #unlock-submit:disabled { opacity: .56; }
 @keyframes pet-nose-dip { 40% { rotate: 9deg; translate: 3% 3%; } }
 @keyframes pet-follow { 32%, 72% { translate: 10% -5%; rotate: -5deg; } }
 @keyframes pet-drift { 0% { translate: -17px 8px; } 55% { translate: 8px -5px; } 100% { translate: 17px -12px; } }
-.pet-habitat[data-motion="remember"] #pet-sprite { animation: pet-nuzzle .7s ease-in-out; }
+.pet-habitat[data-motion="remember"] :is(#pet-sprite, #pet-pixels) { animation: pet-nuzzle .7s ease-in-out; }
 .pet-habitat[data-discovery] #pet-need-symbol { visibility: hidden; }
 .pet-habitat[data-motion="remember"][data-discovery="acorn"] #pet-effect { bottom: 15%; animation: pet-gift-roll 1.3s ease-in-out both; }
 .pet-habitat[data-motion="remember"][data-discovery="seed"] #pet-effect { animation: pet-seed-spin 1.3s ease-out both; }
@@ -894,13 +894,13 @@ dialog button:disabled, #unlock-submit:disabled { opacity: .56; }
 #pet-habitat:has(#pet-game[data-phase="aim"][data-target="center"]) #pet-sprite-button { bottom: 13%; }
 #pet-habitat:has(#pet-game[data-phase="aim"][data-target="low"]) #pet-sprite-button { scale: 1.12 .62; bottom: 5%; }
 #pet-habitat:has(#pet-game[data-phase="aim"][data-target="high"]) #pet-sprite-button { scale: .86 1.08; bottom: 16%; }
-#pet-habitat:has(#pet-game[data-phase="aim"][data-target="high"]) #pet-sprite { animation: pet-paw-lift .65s ease-in-out infinite; }
+#pet-habitat:has(#pet-game[data-phase="aim"][data-target="high"]) :is(#pet-sprite, #pet-pixels) { animation: pet-paw-lift .65s ease-in-out infinite; }
 #pet-game-lanes:has(button[hidden]) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-#pet-habitat:has(#pet-game[data-phase="aim"][data-target="center"]) #pet-sprite { animation: pet-paw-lift .85s ease-in-out infinite; }
+#pet-habitat:has(#pet-game[data-phase="aim"][data-target="center"]) :is(#pet-sprite, #pet-pixels) { animation: pet-paw-lift .85s ease-in-out infinite; }
 #pet-habitat:has(#pet-game[data-phase="result"][data-direction="left"]) #pet-sprite-button { left: 17%; }
 #pet-habitat:has(#pet-game[data-phase="result"][data-direction="right"]) #pet-sprite-button { left: 83%; }
 #pet-habitat:has(#pet-game-ball[data-hit="false"]:not([hidden])) #pet-sprite-button { transition: left .48s .22s ease-in-out; }
-#pet-habitat:has(#pet-game-ball[data-hit="true"]:not([hidden])) #pet-sprite { animation: pet-jump .45s ease-out; }
+#pet-habitat:has(#pet-game-ball[data-hit="true"]:not([hidden])) :is(#pet-sprite, #pet-pixels) { animation: pet-jump .45s ease-out; }
 #pet-device[data-mode="game"] :is(#pet-need-symbol, #pet-effect, #pet-poop) { display: none; }
 #pet-game-ball {
   --ball-lane: 50%;
@@ -937,10 +937,10 @@ dialog button:disabled, #unlock-submit:disabled { opacity: .56; }
   left: var(--miss-x); bottom: 13%; width: 32%; height: 65%;
   transform: var(--miss-pose); transform-origin: center; transition: none;
 }
-#pet-habitat[data-high-miss] #pet-sprite { animation: none; }
+#pet-habitat[data-high-miss] :is(#pet-sprite, #pet-pixels) { animation: none; }
 #pet-habitat[data-form="fire-scout"][data-high-miss] #pet-sprite { content: url('art/fire-scout-play.png'); }
 /* Grass pets face left in their original art. Orient them toward the throw. */
-#pet-habitat[data-high-miss][data-form^="grass-"] #pet-sprite { transform: translateX(-50%) scaleX(-1); }
+#pet-habitat[data-high-miss][data-form^="grass-"] :is(#pet-sprite, #pet-pixels) { transform: translateX(-50%) scaleX(-1); }
 #pet-habitat[data-high-miss] #pet-game-ball { left: var(--miss-ball-x); bottom: 12%; animation: none; }
 @media (prefers-reduced-motion: no-preference) {
   #pet-device[data-mode="game"] #pet-habitat[data-high-miss] #pet-sprite-button {
@@ -1089,7 +1089,7 @@ dialog button:disabled, #unlock-submit:disabled { opacity: .56; }
   #pet[data-preference="play"] { --pet-rest-motion: pet-double-bound 2.4s ease-in-out infinite; }
   #pet[data-preference="explore"] { --pet-rest-motion: pet-survey 4.8s ease-in-out infinite; }
   #pet[data-preference="affection"] { --pet-rest-motion: pet-settle-in 4.8s ease-in-out infinite; }
-  #pet[data-preference] #pet-device[data-mode="idle"] .pet-habitat:not([data-motion]) #pet-sprite {
+  #pet[data-preference] #pet-device[data-mode="idle"] .pet-habitat:not([data-motion]) :is(#pet-sprite, #pet-pixels) {
     transform-origin: center bottom;
     animation: var(--pet-rest-motion);
   }
@@ -1177,7 +1177,7 @@ dialog button:disabled, #unlock-submit:disabled { opacity: .56; }
 }
 @keyframes pet-paw-lift { 50% { transform: translate(-50%, -5%) scale(.97, 1.04); } }
 @media (prefers-reduced-motion: reduce) {
-  #pet #pet-device #pet-habitat #pet-sprite, #pet .pet-habitat #pet-effect, #pet #pet-game-ball { animation: none; }
+  #pet #pet-device #pet-habitat :is(#pet-sprite, #pet-pixels), #pet .pet-habitat #pet-effect, #pet #pet-game-ball { animation: none; }
   #pet #pet-device #pet-habitat #pet-sprite-button { animation: none; transition: none; }
 }
 .found-note { display: flex; gap: 12px; align-items: flex-start; margin-top: 12px; padding: 12px 14px; border: 1px solid var(--line); border-left: 3px solid #a992c1; border-radius: 10px; background: var(--surface); }
@@ -1254,15 +1254,6 @@ dialog button:disabled, #unlock-submit:disabled { opacity: .56; }
   #pet-picker { --ink: #fcf5ed; --surface: #252332; --raised: #373342; --line: #595265; --action: #ffd379; }
 }
 .pixel-source { visibility: hidden; }
-#pet-sprite-button canvas {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-  object-position: center bottom;
-  image-rendering: pixelated;
-  pointer-events: none;
-}
+#pet-pixels { pointer-events: none; }
 .pet-mini .pixel-source { display: none; }
 .pet-mini canvas { width: 32px; height: 32px; image-rendering: pixelated; }

@@ -28,4 +28,4 @@ function png(rows) {
   ]);
 }
 
-module.exports = { png };
+module.exports = { png, chunk, integer };
