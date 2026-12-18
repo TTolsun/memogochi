@@ -1,3 +1,5 @@
+const { expression } = require('./expression.cjs');
+
 const cast = [
   ['뿌둥이', '세 걸음 걷고 뿌듯해서 볼이 빵빵.', 'ffb449 e87540 ffe693'],
   ['꾸벅이', '안 잔다더니 귀부터 잠들었다.', '9b8be3 7061b7 cfc3ff'],
@@ -10,7 +12,7 @@ const cast = [
   ['또점이', '못다 한 말이 꼬리에 한 점씩 쌓인다.', 'b6a1f6 8164c9 e1ccff']
 ];
 
-function draw(index) {
+function draw(index, pose = 'idle', frame = 0) {
   const colors = ['30233e', ...cast[index][2].split(' '), 'fff9e9', 'ff7860', 'ffda57', '9f3b54'];
   const grid = Array.from({ length: 32 }, () => Array(32).fill(' '));
   function stamp(x, y, rows) {
@@ -123,6 +125,7 @@ function draw(index) {
       feet(6, 15, 25);
       break;
   }
+  expression(index, grid, stamp, pose, frame);
   const pixels = grid.map((row, y) => row.map((v, x) => {
     if (v !== ' ') return colors[v];
     return [grid[y-1]?.[x], grid[y+1]?.[x], row[x-1], row[x+1]].some(n => n && n !== ' ') ? colors[0] : null;
