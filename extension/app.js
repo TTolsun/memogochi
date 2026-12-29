@@ -7,7 +7,7 @@ import { LockedError, ProfileMovedError, readPayload, saveMemoMarkdown, vaultSta
 import { createTime, element, formatDate, longDate, memoExcerpt } from './ui/dom.js';
 import { focusArchiveReturn, newestMemos, renderArchive, resetArchive, setArchiveOpen } from './ui/archive.js';
 import { bindBackupDialogs } from './ui/backup-dialogs.js';
-import { bindReplyDialog, findOriginalReply } from './ui/reply-dialog.js';
+import { bindReplyDialog, findOriginalReply, replyEditKey } from './ui/reply-dialog.js';
 import { DocumentConflictError, DocumentWriteError, folderConnection, copyVaultToFolder, importIntoFolder, inspectFolder, useFolder, reconnectFolder, relinkDocument, restoreStorage, moveProfileToFolder } from './vault.js';
 import { FolderAccessError, readVaultFile } from './folder.js';
 import { FileSet } from './file-set.js';
@@ -24,6 +24,7 @@ import { openDraftStorage } from './draft-storage.js';
 import { draftWriter } from './ui/draft-writer.js';
 import { bindDetailSearch } from './ui/detail-search.js';
 import { bindEditor, editorLayout } from './ui/editor.js';
+import { threadPreferences } from './ui/thread-choices.js';
 import { bindLinkSuggestions, indexMemoLinks } from './ui/memo-links.js';
 
 const params = new URLSearchParams(location.search);
@@ -99,7 +100,7 @@ const clearLinkSuggestions = ['memo', 'edit'].map(kind => bindLinkSuggestions(
   element(kind + '-input'), element(kind + '-link-options'), () => workspaceReady ? memoLinks() : undefined
 ));
 const header = document.querySelector('.site-header');
-const replyDialog = bindReplyDialog(change);
+const replyDialog = bindReplyDialog(change, () => writer?.schedule());
 const editorReturn = bindEditorReturn(id => {
   if (!workspaceReady || lockPending) return undefined;
   if (id === 'memo-input') return viewGeneration;
@@ -300,6 +301,7 @@ function clearSensitive(showLock) {
   element('startup-status').hidden = showLock;
   if (!showLock) setStatus('startup-status', t('메모고치를 여는 중입니다.'));
   replyDialog.reset();
+  replyDialog.parked.clear();
   pet.reset();
   folderFiles.reset();
   documentPreview.reset();
@@ -389,10 +391,14 @@ async function renderPayload(result, date, storageMode = mode) {
   const resumed = !workspaceReady;
   let snapshot;
   let draftLocation;
+  let threads;
   if (resumed) {
     const expected = viewGeneration;
     try {
       const storage = await openDraftStorage(folderConnection().draftDirectory, storageMode, draftCodec(storageMode), quickMemo ? 'quick' : '');
+      if (desk && expected === viewGeneration) {
+        threads = await threadPreferences(storage.location, draftCodec(storageMode, 'reply-visibility')).catch(() => null);
+      }
       if (expected !== viewGeneration || workspaceReady) { storage.release(); return; }
       snapshot = storage.snapshot;
       draftLocation = storage.location;
@@ -421,7 +427,7 @@ async function renderPayload(result, date, storageMode = mode) {
   element('refresh-documents').hidden = mode !== 'plain';
   element('file-import').hidden = mode !== 'plain';
   element('capture-drop').hidden = mode !== 'plain';
-  const previous = resumed && desk?.restore(draftLocation, fromWorkTab);
+  const previous = resumed && desk?.restore(draftLocation, fromWorkTab, threads);
   renderStorageLabels();
   render(date);
   if (resumed && ['#journal', '#pet'].includes(location.hash)) {
@@ -992,15 +998,16 @@ function renderDetail() {
   const replies = [...memo.replies].sort((a, b) => a.createdOn.localeCompare(b.createdOn) || a.createdAt - b.createdAt);
   const container = element('detail-replies');
   const focused = container.contains(document.activeElement) ? document.activeElement : undefined;
-  container.replaceChildren();
+  const previous = [...container.children];
+  let editingRow;
   replyPreviews.prune(new Set(replies.map(reply => reply.id)));
-  if (!replies.length) return;
   const label = document.createElement('h3');
   label.textContent = t('답장');
-  container.append(label);
+  if (replies.length) container.append(label);
   for (const reply of replies) {
     const article = document.createElement('article');
     article.dataset.replyId = reply.id;
+    if (reply.id === replyDialog.editingId()) editingRow = article;
     if (reply.id === linkedReply) {
       article.className = 'linked-reply';
       const tag = document.createElement('span');
@@ -1014,6 +1021,7 @@ function renderDetail() {
     const actions = element('reply-actions-template').content.cloneNode(true);
     for (const button of actions.querySelectorAll('button')) {
       const action = button.dataset.action;
+      if (action === 'edit') replyDialog.updateEditButton(button, memo.id, reply.id);
       button.addEventListener('click', () => {
         if (action === 'copy') copyText(reply.text);
         else openReplyAction(action, reply);
@@ -1026,6 +1034,8 @@ function renderDetail() {
       article.querySelector(`[data-action="${focused.dataset.action}"]`).focus({ preventScroll: true });
     }
   }
+  replyDialog.reattach(editingRow);
+  for (const child of previous) child.remove();
 }
 
 async function copyText(text) {
@@ -1315,6 +1325,7 @@ function unsavedDrafts() {
   for (const [memoId, draft] of editDrafts) {
     if (memoId !== detailId && draft.text !== editorText(draft.base.text)) drafts.push({ ...draft, kind: 'edit' });
   }
+  for (const draft of replyDialog.parked.values()) drafts.push({...draft, kind: 'reply-edit'});
   const replyEdit = replyDialog.editDraft();
   if (replyEdit) drafts.push({ ...replyEdit, kind: 'reply-edit' });
   return drafts;
@@ -1417,7 +1428,7 @@ function creationId(key) {
 
 function draftKey(entry) {
   if (entry.kind === 'memo') return entry.key ?? 'memo';
-  if (entry.kind === 'reply-edit') return 'reply-edit-' + entry.replyId;
+  if (entry.kind === 'reply-edit') return replyEditKey(entry.memoId, entry.replyId);
   return entry.kind + '-' + (entry.memoId ?? entry.base.id);
 }
 
@@ -1458,6 +1469,7 @@ function restoreDraftSnapshot(snapshot) {
       editDrafts.set(memo.id, {...entry, conflict: !sameDocument(entry.base, memo)});
     } else if (entry.kind === 'reply-edit') {
       if (!memo.replies.some(reply => reply.id === entry.replyId && reply.text !== entry.text.trim())) continue;
+      replyDialog.parked.set(key, {...entry, editorSession: Symbol()});
     } else continue;
     if (entry.selection) selections.set(key, entry.selection);
     if (key === snapshot.lastEditor || !latest || entry.kind === 'reply-edit') latest = entry;
@@ -1467,10 +1479,9 @@ function restoreDraftSnapshot(snapshot) {
   selectDraft(element('memo-input'), composeKey);
   const memoId = latest.memoId ?? latest.base?.id;
   if (memoId) openDetail(memoId);
-  if (latest.kind === 'reply' || latest.kind === 'reply-edit') desk?.setThread(true);
+  if (latest.kind === 'reply' || latest.kind === 'reply-edit') desk?.restoreThread(memoId);
   if (latest.kind === 'reply-edit') {
     replyDialog.open('edit', memoId, {id: latest.replyId, text: latest.original});
-    element('reply-edit-input').value = latest.text;
   }
   const input = element(latest.kind + '-input');
   lastEditor = draftKey(latest);
@@ -1667,7 +1678,7 @@ function openDetail(id, replyId, source) {
   if (detailId !== id) {
     rememberDetailDrafts();
     if (!element('home-status').querySelector('[data-captured-memo]')) setStatus('home-status', '');
-    replyDialog.reset();
+    replyDialog.park();
     element('reply-input').value = replyDrafts.get(id) ?? '';
     selectDraft(element('reply-input'), 'reply-' + id);
     replyDrafts.delete(id);
@@ -1769,7 +1780,8 @@ function closeDetail(restoreFocus = true, { keepReplyEditor = false } = {}) {
   captureReturn = undefined;
   rememberDetailDrafts();
   pendingArchiveChoice = undefined;
-  if (!keepReplyEditor) replyDialog.reset();
+  if (keepReplyEditor) replyDialog.reattach();
+  else replyDialog.park();
   if (restoreFocus && returnFocus?.dataset.memoId) {
     focusArchiveReturn(detailId);
   } else if (restoreFocus && returnFocus?.isConnected && !returnFocus.closest('[hidden]') && !returnFocus.disabled) {
@@ -1833,7 +1845,6 @@ function hideEdit() {
   (element('edit-memo').disabled ? element('detail-title') : element('edit-memo')).focus();
 }
 element('edit-cancel').addEventListener('click', () => { hideEdit(); writer?.schedule(); });
-element('reply-dialog').addEventListener('close', () => writer?.schedule());
 element('edit-input').addEventListener('input', () => renderEditConflict(currentMemo()));
 element('use-disk-edit').addEventListener('click', () => {
   const memo = currentMemo();

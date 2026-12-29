@@ -45,6 +45,8 @@ export function bindEditor({ model, resolveMemo, parkMemo, activate, activateNew
   let current;
   const numbers = new Map();
   const scrollOffsets = new Map();
+  let threadChoices = new Map();
+  let threadStore;
   let scrollFrame;
   const closed = [];
   let preferences;
@@ -234,7 +236,9 @@ export function bindEditor({ model, resolveMemo, parkMemo, activate, activateNew
     try { return JSON.parse(localStorage.getItem(preferences + key)); } catch { return null; }
   }
 
-  function restore(location, fromWork) {
+  function restore(location, fromWork, threads) {
+    threadStore = threads;
+    threadChoices = threads?.values ?? new Map();
     const {memos, encrypted} = model();
     if (!location || encrypted) return;
     preferences = 'memogochi.editor.' + location;
@@ -258,6 +262,8 @@ export function bindEditor({ model, resolveMemo, parkMemo, activate, activateNew
     numbers.clear();
     cancelScrollRestore();
     scrollOffsets.clear();
+    threadStore = undefined;
+    threadChoices = new Map();
     for (const engine of engines.values()) engine.reset();
     language.value = 'auto';
     language.options[0].textContent = '';
@@ -428,7 +434,7 @@ export function bindEditor({ model, resolveMemo, parkMemo, activate, activateNew
       if (current && !order.includes(token)) order.push(token);
       previewing = false;
       finder.close();
-      setThread(Boolean(element('reply-input').value));
+      setThread(threadChoices.get(current) ?? Boolean(element('reply-input').value));
       body.scrollTop = 0;
       if (small.matches) showList(false);
       remember();
@@ -595,6 +601,10 @@ export function bindEditor({ model, resolveMemo, parkMemo, activate, activateNew
   tabs.addEventListener('dblclick', event => { if (event.target === tabs) newMemo(); });
   element('toggle-replies').addEventListener('click', () => {
     setThread(thread.hidden);
+    if (current) {
+      threadChoices.set(current, !thread.hidden);
+      threadStore?.save(current, !thread.hidden).catch(() => {});
+    }
     if (!thread.hidden) thread.scrollIntoView({block: 'nearest'});
   });
   element('pin-memo').addEventListener('click', () => {
@@ -695,6 +705,7 @@ export function bindEditor({ model, resolveMemo, parkMemo, activate, activateNew
   });
   return {
     pins, restore, reset, render, setThread, refreshFind: finder.refresh,
+    restoreThread(id) { setThread(threadChoices.get(id) ?? true); },
     replaceNew(key, id) {
       dock.rename(newToken(key), memoToken(id));
       const index = order.indexOf(newToken(key));

@@ -455,6 +455,7 @@ async function run() {
   (await import('../extension/language.js')).setLanguage('ko');
   await require('./language.cjs').checkLanguage();
   await require('./workspace.cjs').checkWorkspace();
+  await require('./reply-edit.cjs').checkReplyEdit();
   await require('./workspace.cjs').checkEditorTabs();
   await require('./editor-lines.cjs').checkEditorLines();
   await require('./editor-position.cjs').checkEditorPosition();
@@ -493,6 +494,7 @@ async function run() {
   const directory=await fs.mkdtemp(path.join(tmpRoot,'jjokmun-verify-'));
   let session;
   try {
+    await require('./reply-edit.cjs').checkThreadRestart(path.join(directory, 'reply-profile'));
     const { checkProfileStorage, checkLargeProfile } = require('./profile-storage.cjs');
     await checkProfileStorage(directory);
     await checkLargeProfile();

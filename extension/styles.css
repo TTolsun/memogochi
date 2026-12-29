@@ -546,9 +546,36 @@ dialog p { margin: 8px 0 13px; font-size: .9rem; line-height: 1.6; color: var(--
 #storage-start button { margin-block: 8px 4px; padding: 7px 10px; border: 1px solid var(--muted); border-radius: 6px; color: var(--ink); background: transparent; font: inherit; cursor: pointer; }
 #storage-start #reopen-last-folder, #reopen-last-folder[hidden] + #choose-first-folder { background: var(--action); border-color: var(--action); border-radius: 32px; color: white; padding-inline: 16px; }
 .lock-screen form { margin-top: 19px; }
-/* The reply field grows like the memo field; the edit dialog gives a fixed, resizable area. */
 #reply-input { field-sizing: content; min-height: 40px; max-height: 40vh; resize: none; overflow-y: auto; line-height: 1.45; }
-#reply-edit-input { resize: vertical; line-height: 1.5; }
+.replies article:has(> #reply-modal) { border-color: var(--action); }
+.replies article:has(> #reply-modal) :is(.reply-body, .reply-heading .detail-actions) { display: none; }
+.replies #reply-modal:not([open]) {
+  display: block;
+  position: static;
+  width: 100%;
+  max-height: none;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+#reply-modal:not([open]) .section-heading { margin: 0 0 6px; }
+#reply-modal:not([open]) #reply-dialog-title { font-size: .95rem; }
+#reply-expand { color: var(--action); font-size: .84rem; padding: 6px 9px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); }
+#reply-edit-input { display: block; field-sizing: content; min-height: 4lh; max-height: 45dvh; resize: vertical; line-height: 1.6; }
+#reply-modal[open]:has(#reply-edit-field:not([hidden])) {
+  width: min(1080px, calc(100% - 28px));
+  height: min(90dvh, calc(100% - 30px));
+  padding: clamp(12px, 3vw, 28px);
+}
+#reply-modal[open]:has(#reply-edit-field:not([hidden])) #reply-dialog { height: 100%; }
+#reply-modal[open] :is(#reply-dialog, #reply-dialog-form, #reply-edit-field) {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1;
+}
+#reply-modal[open] #reply-edit-input { flex: 1; min-height: 3lh; max-height: none; field-sizing: fixed; resize: none; font: 1rem/1.7 var(--display); padding: 14px; }
+#reply-dialog-status:empty { display: none; }
 .lock-screen input, #backup-password-form input, #reply-edit-input {
   color: var(--ink);
   background: var(--surface);

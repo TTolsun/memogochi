@@ -447,23 +447,28 @@
     <a id="file-download" download>원본 파일 저장</a>
   </dialog>
 
-  <dialog id="reply-dialog" aria-labelledby="reply-dialog-title">
-    <div class="section-heading"><h2 id="reply-dialog-title"></h2></div>
-    <form id="reply-dialog-form" autocomplete="off">
-      <div id="reply-edit-field">
-        <label class="field-label" for="reply-edit-input">답장 내용 (Enter로 저장, Shift+Enter로 줄바꿈)</label>
-        <textarea id="reply-edit-input" rows="6" maxlength="65536" required></textarea>
+  <dialog id="reply-modal" aria-labelledby="reply-dialog-title">
+    <div id="reply-dialog">
+      <div class="section-heading">
+        <h2 id="reply-dialog-title"></h2>
+        <button type="button" id="reply-expand" aria-expanded="false">넓게 펼치기</button>
       </div>
-      <div id="reply-delete-preview" hidden>
-        <blockquote id="reply-delete-text"></blockquote>
-        <p id="reply-delete-message"></p>
-      </div>
-      <div class="confirm-actions">
-        <button id="reply-dialog-cancel" type="button">취소</button>
-        <button id="reply-dialog-confirm" type="submit"></button>
-      </div>
-    </form>
-    <p id="reply-dialog-status" class="status" role="status"></p>
+      <form id="reply-dialog-form" autocomplete="off">
+        <div id="reply-edit-field">
+          <label class="field-label" for="reply-edit-input">답장 내용 (Enter로 저장, Shift+Enter로 줄바꿈)</label>
+          <textarea id="reply-edit-input" rows="3" maxlength="65536" required></textarea>
+        </div>
+        <div id="reply-delete-preview" hidden>
+          <blockquote id="reply-delete-text"></blockquote>
+          <p id="reply-delete-message"></p>
+        </div>
+        <div class="confirm-actions">
+          <button id="reply-dialog-cancel" type="button">취소</button>
+          <button id="reply-dialog-confirm" type="submit"></button>
+        </div>
+      </form>
+      <p id="reply-dialog-status" class="status" role="status"></p>
+    </div>
   </dialog>
 
   <dialog id="delete-dialog" aria-labelledby="delete-title" aria-describedby="delete-target delete-message">

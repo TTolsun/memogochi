@@ -419,14 +419,14 @@ export async function unlockVault(password) {
 }
 
 // Drafts stay in this Chrome profile. Use the unlocked vault key and a distinct AES-GCM purpose.
-export function draftCodec(mode) {
+export function draftCodec(mode, purpose = 'editor-drafts') {
   if (mode === 'plain') return { encode: value => value, decode: value => value };
   if (!session || session.location !== connection?.id) throw new LockedError();
   const { key, salt } = session;
   return {
     salt,
-    encode: value => seal(value, key, salt, 'editor-drafts'),
-    decode: value => unseal(value, key, 'editor-drafts')
+    encode: value => seal(value, key, salt, purpose),
+    decode: value => unseal(value, key, purpose)
   };
 }
 
