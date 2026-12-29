@@ -141,7 +141,7 @@ async function checkProfileStorage(temporary, editInDesktop) {
     await page.reload();
     await page.locator('[data-memo-id="' + memo.id + '"]').first().click();
     await page.click('#show-preview');
-    await page.click('#toggle-replies');
+    if (await page.locator('#thread-content').isHidden()) await page.click('#toggle-replies');
     await page.locator(':is(#detail-original, #detail-preview):visible').getByText(updated).waitFor();
     await page.locator('#detail-replies').getByText(reply).waitFor();
     assert.deepEqual(session.external, []);

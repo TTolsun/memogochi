@@ -25,6 +25,10 @@ npm test                               # Run verify.cjs
 
 To use an existing Chrome for Testing installation, set `MEMO_CHROME_PATH` to its executable and skip the browser install. Tests use Playwright Core, Node’s strict assertions, and temporary profiles. Add scenarios to `verify.cjs` or call a focused `.cjs` module from it, as with `undo.cjs`. Use synthetic memos. Cover affected behavior, especially legacy imports, multi-tab locking, and blocked network requests. The suite has no numeric coverage threshold.
 
+## Chrome Web Store Releases
+
+Use only the Codex in-app browser for Chrome Web Store submissions. Keep the user's regular Chrome windows untouched. If sign-in or file selection requires user interaction, hand off in the in-app browser.
+
 ## Windows Releases
 
 When releasing from this Windows PC, keep the default desktop shortcut update enabled in `npm run dist:win` or `npm run dist:win:release` from `desktop/`. Use `-- --no-local` only for a package-only build when the user wants the local copy left unchanged. Before reporting a release complete, resolve `메모고치 (portable).lnk` in the Windows Desktop special folder and verify that its target executable and bundled `resources/extension/manifest.json` match the released version.
